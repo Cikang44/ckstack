@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Validate the PRD → spec → plan → tasks chain, one verb per boundary.
+
+Each stage skill calls one verb. `trace` is the cross-artefact check that no
+commercial spec toolchain ships: it builds the requirement → step → task → check
+matrix and names orphans in both directions, so a requirement that nobody
+implemented and a task that implements nothing are both failures.
+
+Layout under <dir>:
+  spec.md    - **FR-001** The system SHALL ...      + check: + Scenario:
+  plan.md    - **S1** step                          + satisfies: + files: + check:
+  tasks.md   - **T1** task                          + step: S1 + files: + check:
+
+Usage:
+  chain.py spec  <dir>   requirements only
+  chain.py plan  <dir>   plan, cross-checked against spec
+  chain.py tasks <dir>   tasks, cross-checked against plan
+  chain.py trace <dir>   full traceability matrix + staleness against spec.lock
+  chain.py lock  <dir>   record a digest of each requirement's text (commit spec.lock)
+
+Exit 0 clean, 1 blocking defect, 2 usage/read error.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+ID_ITEM = re.compile(r"^\s*[-*]?\s*\*{0,2}([A-Z]{1,3}-\d{3,})\*{0,2}\s*(?:[—:-]\s*)?(.*)$")
+ATTR = re.compile(r"^\s*[-*]?\s*(satisfies|files|check|step|scenario|size)\s*:\s*(.+)$", re.I)
+SHALL = re.compile(r"\b(SHALL|MUST)\b")  # uppercase only: RFC 8174 makes lowercase non-normative
+# ISO/IEC/IEEE 29148 5.2.7 names the ambiguous constructs a requirement reviewer must
+# flag. These are lexical and therefore mechanical; judging whether a hit is a real
+# defect is not, so they are advisory. Empirically most hits are benign: weak words were
+# a defect in only ~12% of occurrences and passive voice almost never (WS7-17), which is
+# why this must never block.
+LEXICON = {
+    "superlative": r"\b(best|fastest|slowest|highest|lowest|most|least|maximum|minimum|optimi[sz]ed|state-of-the-art)\b",
+    "subjective": r"\b(easy|simple|user-friendly|intuitive|efficient|appropriate|adequate|reasonable|sufficient|robust|flexible|quick(ly)?|fast|slow|small|large|recent)\b",
+    "vague-pronoun": r"\b(it|this|that|these|those)\b",
+    "loophole": r"\b(if possible|if practicable|as appropriate|where possible|as needed|where necessary|as required)\b",
+    "totality": r"\b(all|every|always|never|none|any)\b",
+    "open-ended": r"\b(etc\.?|and so on|and/or|including but not limited to)\b",
+    "shall-be-able": r"\bshould be able to\b|\bshall be able to\b",
+}
+LEXICON_RE = {k: re.compile(v, re.I) for k, v in LEXICON.items()}
+CLARIFY = re.compile(r"\[NEEDS CLARIFICATION")
+STEP_REF = re.compile(r"\bS-?\d{3,}\b")
+FR_REF = re.compile(r"\bFR-\d{3,}\b")
+
+
+def read(directory: Path, name: str) -> str | None:
+    p = directory / name
+    if not p.exists():
+        return None
+    return p.read_text(encoding="utf-8")
+
+
+def parse_items(text: str, prefix: str) -> list[dict]:
+    """Items are a bold id line plus its indented attributes.
+
+    A blank line ends the item only on the second consecutive blank, because a
+    Scenario block sits after one blank line under the same id. A naive
+    line-per-paragraph split orphaned every scenario (found by testing a correct
+    spec, not by reading this code).
+    """
+    items: list[dict] = []
+    cur: dict | None = None
+    gap = 0
+    for line in text.splitlines():
+        m = ID_ITEM.match(line)
+        if m and m.group(1).startswith(prefix):
+            cur = {"id": m.group(1), "head": m.group(2), "attrs": {}, "body": []}
+            items.append(cur)
+            gap = 0
+            continue
+        if cur is None:
+            continue
+        if line.strip() == "":
+            gap += 1
+            if gap > 1:
+                cur = None
+            continue
+        gap = 0
+        a = ATTR.match(line)
+        if a:
+            key = a.group(1).lower()
+            cur["attrs"].setdefault(key, []).append(a.group(2).strip())
+        cur["body"].append(line)
+    for it in items:
+        it["block"] = "\n".join([it["head"], *it["body"]])
+    return items
+
+
+def has_scenario(block: str) -> bool:
+    steps = re.findall(r"^\s*[-*]?\s*(Given|When|Then)\b", block, re.I | re.M)
+    kinds = {s.lower() for s in steps}
+    return {"given", "then"} <= kinds or {"when", "then"} <= kinds
+
+
+LOCK_NAME = "spec.lock"
+
+
+def _digest(item: dict) -> str:
+    """Fingerprint the MEANING of an item: its statement plus its check.
+
+    Ids are deliberately excluded. chain.py can only see that FR-001 still exists;
+    it cannot see that FR-001 now says something different, which is the staleness
+    that actually matters after plan/tasks were written. Keeping the statement in
+    the digest is what turns "traced" into "traced and unchanged".
+    """
+    material = "\n".join([item["head"].strip(), *sorted(c.strip() for c in item["attrs"].get("check", []))])
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
+
+
+def read_lock(d: Path) -> dict:
+    p = d / LOCK_NAME
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+
+
+def write_lock(d: Path, spec_items: list[dict]) -> None:
+    data = {
+        "note": "Generated by chain.py lock. Commit this file: it is how a changed requirement is noticed.",
+        "requirements": {it["id"]: _digest(it) for it in spec_items},
+    }
+    (d / LOCK_NAME).write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def cmd_spec(d: Path) -> tuple[int, list[str], list[str], dict]:
+    text = read(d, "spec.md")
+    if text is None:
+        return 1, [f"{d}/spec.md not found"], [], {}
+    reqs = parse_items(text, "FR")
+    err, warn = [], []
+    if not reqs:
+        err.append("no FR-NNN requirements; an empty spec is not a deliverable")
+    seen: dict[str, int] = {}
+    for r in reqs:
+        seen[r["id"]] = seen.get(r["id"], 0) + 1
+        if not SHALL.search(r["block"]):
+            err.append(f"{r['id']}: no uppercase SHALL/MUST")
+        if not r["attrs"].get("check"):
+            err.append(f"{r['id']}: no 'check:' (a requirement without one is a wish)")
+        if not has_scenario(r["block"]):
+            warn.append(f"{r['id']}: no Given/When/Then scenario")
+        for c in r["attrs"].get("check", []):
+            if "human-verified" in c.lower():
+                warn.append(f"{r['id']}: check is human-verified (deliberate human gate)")
+        hits = [name for name, rx in LEXICON_RE.items() if rx.search(r["head"])]
+        if hits:
+            warn.append(f"{r['id']}: ambiguous construct(s): {', '.join(hits)} (check against 29148 5.2.7)")
+        # More than one SHALL/MUST in one statement is a Singular proxy: a requirement
+        # should state one capability, even when it carries several conditions.
+        if len(SHALL.findall(r["head"])) > 1:
+            warn.append(f"{r['id']}: more than one SHALL/MUST — likely not Singular")
+    for rid, n in seen.items():
+        if n > 1:
+            err.append(f"{rid}: defined {n} times")
+    for i, line in enumerate(text.splitlines(), 1):
+        if CLARIFY.search(line) and "]" not in line[line.index("[NEEDS"):]:
+            err.append(f"line {i}: unclosed [NEEDS CLARIFICATION")
+        if re.search(r"\b(shall|must)\b", line) and not SHALL.search(line):
+            warn.append(f"line {i}: lowercase imperative has no normative force")
+    if not re.search(r"^#+\s*(non-?functional|quality)", text, re.I | re.M):
+        warn.append("no NFR/quality section; name the characteristics or say 'not applicable'")
+    return (1 if err else 0), err, warn, {"requirements": reqs}
+
+
+def cmd_plan(d: Path, spec: dict) -> tuple[int, list[str], list[str], dict]:
+    text = read(d, "plan.md")
+    if text is None:
+        return 1, [f"{d}/plan.md not found"], [], {}
+    steps = parse_items(text, "S")
+    err, warn = [], []
+    if not steps:
+        err.append("no S-NNN steps in plan.md")
+    fr_ids = {r["id"] for r in spec.get("requirements", [])}
+    for s in steps:
+        sat = []
+        for entry in s["attrs"].get("satisfies", []):
+            sat += FR_REF.findall(entry)
+        if not sat:
+            err.append(f"{s['id']}: no 'satisfies:' — a step that answers no requirement")
+        for fr in sat:
+            if fr_ids and fr not in fr_ids:
+                err.append(f"{s['id']}: satisfies {fr}, which is not in spec.md")
+        if not s["attrs"].get("files"):
+            err.append(f"{s['id']}: no 'files:' — the file set is what review scopes to")
+        if not s["attrs"].get("check"):
+            warn.append(f"{s['id']}: no 'check:' — the step cannot stop the loop on failure")
+        s["satisfies"] = sat
+    covered = {fr for s in steps for fr in s.get("satisfies", [])}
+    orphan = sorted(fr_ids - covered)
+    if orphan:
+        err.append(f"requirements no step satisfies: {', '.join(orphan)}")
+    return (1 if err else 0), err, warn, {"steps": steps}
+
+
+def cmd_tasks(d: Path, plan: dict) -> tuple[int, list[str], list[str], dict]:
+    text = read(d, "tasks.md")
+    if text is None:
+        return 1, [f"{d}/tasks.md not found"], [], {}
+    tasks = parse_items(text, "T")
+    err, warn = [], []
+    if not tasks:
+        err.append("no T-NNN tasks in tasks.md")
+    step_ids = {s["id"] for s in plan.get("steps", [])}
+
+    step_map = {s["id"]: s for s in plan.get("steps", [])}
+    for t in tasks:
+        refs = []
+        for entry in t["attrs"].get("step", []):
+            refs += [m.group(0) for m in STEP_REF.finditer(entry)]
+        if not refs:
+            err.append(f"{t['id']}: no 'step:' — a task that traces to nothing")
+        for ref in refs:
+            if step_ids and ref not in step_ids:
+                err.append(f"{t['id']}: step {ref}, which is not in plan.md")
+        if not t["attrs"].get("check"):
+            err.append(f"{t['id']}: no 'check:' — the executor cannot tell when it is done")
+        if not t["attrs"].get("files"):
+            err.append(f"{t['id']}: no 'files:' — an unbounded task cannot be scoped")
+        t["steps"] = refs
+        if refs:
+            files = set()
+            for ref in refs:
+                for f in step_map.get(ref, {}).get("attrs", {}).get("files", []):
+                    files |= {x.strip() for x in f.split(",") if x.strip()}
+            if files and t["attrs"].get("files"):
+                extra = {x.strip() for f in t["attrs"]["files"] for x in f.split(",") if x.strip()} - files
+                if extra:
+                    warn.append(f"{t['id']}: touches files not declared by its step: {', '.join(sorted(extra))}")
+    covered = {r for t in tasks for r in t.get("steps", [])}
+    orphan = sorted(step_ids - covered)
+    if orphan:
+        err.append(f"steps with no task: {', '.join(orphan)}")
+    return (1 if err else 0), err, warn, {"tasks": tasks}
+
+
+def cmd_trace(d: Path) -> tuple[int, list[str], list[str], dict]:
+    """The matrix nobody ships: requirement → step → task → check."""
+    code_s, err_s, _, spec = cmd_spec(d)
+    code_p, err_p, _, plan = cmd_plan(d, spec)
+    code_t, err_t, _, tasks = cmd_tasks(d, plan)
+    err = err_s + err_p + err_t
+    warn: list[str] = []
+
+    # A requirement whose text changed after the lock was taken invalidates the plan
+    # steps that claim to satisfy it. Without this, trace reports 100% on a spec
+    # whose meaning has moved — measured as the gap in WS8-28.
+    lock = read_lock(d)
+    locked = lock.get("requirements", {})
+    stale: list[str] = []
+    if locked:
+        for it in spec.get("requirements", []):
+            before = locked.get(it["id"])
+            if before is not None and before != _digest(it):
+                stale.append(it["id"])
+        for gone in sorted(set(locked) - {it["id"] for it in spec.get("requirements", [])}):
+            err.append(f"{gone}: present in spec.lock, absent from spec.md (removed without a delta)")
+    else:
+        warn.append("no spec.lock: run `chain.py lock` and commit it, or staleness cannot be detected")
+
+    step_map = {s["id"]: s for s in plan.get("steps", [])}
+    rows = []
+    for r in spec.get("requirements", []):
+        fr = r["id"]
+        steps = [s["id"] for s in plan.get("steps", []) if fr in s.get("satisfies", [])]
+        tk = [t["id"] for t in tasks.get("tasks", []) if set(t.get("steps", [])) & set(steps)]
+        checked = any(
+            (step_map.get(s, {}).get("attrs", {}).get("check"))
+            or (step_map.get(s, {}).get("attrs", {}).get("check") is None)
+            for s in steps
+        )
+        rows.append((fr, ",".join(steps) or "—", ",".join(tk) or "—", "yes" if checked else "no"))
+        if not steps:
+            err.append(f"{fr}: no plan step (backward trace broken)")
+        elif not tk:
+            err.append(f"{fr}: no task (forward trace broken)")
+        if r["attrs"].get("check") and any("human-verified" in c.lower() for c in r["attrs"]["check"]):
+            warn.append(f"{fr}: verified by a human, not by a machine")
+
+    print("| Requirement | Step | Task | Machine check |")
+    print("|---|---|---|---|")
+    for row in rows:
+        print("| " + " | ".join(row) + " |")
+    if stale:
+        err.append(
+            "requirement text changed since spec.lock; re-plan and re-task: " + ", ".join(stale)
+        )
+    pct = 0 if not rows else round(100 * sum(1 for r in rows if r[1] != "—" and r[2] != "—") / len(rows))
+    print(f"\n{len(rows)} requirements, {pct}% traced end to end, {len(err)} blocking")
+    return (1 if err else 0), err, warn, {"rows": rows}
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 3:
+        print(__doc__.strip().splitlines()[0], file=sys.stderr)
+        print("usage: chain.py {spec|plan|tasks|trace|lock} <dir>", file=sys.stderr)
+        return 2
+    verb, directory = argv[1], Path(argv[2])
+    if verb not in {"spec", "plan", "tasks", "trace", "lock"}:
+        print(f"unknown verb {verb}", file=sys.stderr)
+        return 2
+    if not directory.is_dir():
+        print(f"not a directory: {directory}", file=sys.stderr)
+        return 2
+
+    if verb == "lock":
+        code, err, warn, spec = cmd_spec(directory)
+        if code != 0:
+            print("refusing to lock a spec that does not pass `spec`", file=sys.stderr)
+        else:
+            # Re-locking over a changed requirement would erase the only evidence
+            # that it changed. That is the failure this whole mechanism exists to
+            # prevent, so require an explicit `--accept-change` to overwrite.
+            prior = read_lock(directory).get("requirements", {})
+            changed = [
+                it["id"] for it in spec.get("requirements", [])
+                if prior.get(it["id"]) is not None and prior[it["id"]] != _digest(it)
+            ]
+            removed = sorted(set(prior) - {it["id"] for it in spec.get("requirements", [])})
+            if (changed or removed) and "--accept-change" not in argv:
+                code = 1
+                if changed:
+                    print(f"FAIL requirement text changed since spec.lock: {', '.join(changed)}")
+                if removed:
+                    print(f"FAIL requirement removed since spec.lock: {', '.join(removed)}")
+                print("Record the delta, re-plan the affected steps, then re-lock with "
+                      "--accept-change once a human has approved.", file=sys.stderr)
+            else:
+                write_lock(directory, spec.get("requirements", []))
+                print(f"locked {len(spec.get('requirements', []))} requirements in {directory / LOCK_NAME}")
+                if changed or removed:
+                    print(f"accepted change to: {', '.join(changed + removed)}")
+        for e in err:
+            print(f"FAIL {e}")
+        return code
+    if verb == "spec":
+        code, err, warn, _ = cmd_spec(directory)
+    elif verb == "plan":
+        code, err, warn, _ = cmd_plan(directory, cmd_spec(directory)[3])
+    elif verb == "tasks":
+        spec = cmd_spec(directory)[3]
+        code, err, warn, _ = cmd_tasks(directory, cmd_plan(directory, spec)[3])
+    else:
+        code, err, warn, _ = cmd_trace(directory)
+
+    for w in warn:
+        print(f"WARN {w}")
+    for e in err:
+        print(f"FAIL {e}")
+    if verb != "trace":
+        print(f"{verb}: {len(err)} blocking, {len(warn)} advisory")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

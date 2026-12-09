@@ -1,0 +1,335 @@
+# Plane object model for `evidence-study` runs
+
+**Purpose.** One page that answers: for each kind of data the skill produces, *what object*
+does an agent create or update in Plane (or Linear, Jira, GitHub Issues), and how.
+
+**Status.** Normative for `evidence-study` v2. Derived from the v2 protocol and verified
+against the live Plane v1 instance at `plane.cikang.dev` (2026-12-08).
+
+---
+
+## 1. The rule behind every mapping
+
+> **Store what you will query; describe what you will read.**
+
+Three constraints drive all of it, and none are preferences:
+
+| Constraint | Consequence |
+|---|---|
+| **An item's body is immutable history in practice.** Updating `description_html` leaves no trace of the old text. | Anything that changes during a run must be a **comment**, not an edit. Only the item's *state* and *labels* carry mutable status. |
+| **The board shows items, not comments.** Every work item is a board card. | Objects created at volume must not look like work. 186 facts are not 186 cards. |
+| **Parent filtering is not honoured.** Verified: `?parent=null` and `?parent__isnull=true` both returned all 186 items, children included. | "It's a sub-item, it won't clutter the board" is **false** on Plane v1. Do not rely on hierarchy for noise control. |
+
+---
+
+## 2. The mapping
+
+Ten kinds of data. Each row is a decision.
+
+| # | Data | Object | Created | Updated | Never |
+|---|---|---|---|---|---|
+| 1 | Charter — question, assumptions, effort/breadth/budget, accepted bias cost, **current status** | **One work item** `[CHARTER] …` | once | state + labels; status text as a **comment** | rewrite the rationale |
+| 2 | Workstream grouping | **Label per workstream** `ws:1` … `ws:n` | with project setup | — | one item per workstream |
+| 3 | Task + delegation brief | **Work item** `[T1.1] …`, label `ws:1` | once | state (`Todo`→`In progress`→`Done`), assignee | editing the brief after dispatch |
+| 4 | **Fact** (claim + grades + sources) | **Comment** on the `[LEDGER]` item | once, append-only | *never* — supersede with a new comment | editing a fact comment |
+| 5 | Fact's two grade axes | **Labels** `prov:*`, `sup:*` on the `[LEDGER]` item | — | — | creating one label per grade↔combo |
+| 6 | Volatile / re-verify date | **Label** `volatile` + `reverify:` + ISO date in the fact comment | with the fact | — | a separate "expiry" item |
+| 7 | Supersession | **New comment** carrying `supersedes: F12`; the old comment gets a **reply** `superseded by: F31` | at correction | — | editing or deleting the old fact |
+| 8 | Decision `Dk` | **Work item** `[D1] …`, label `decision` | Phase 1 | state; coverage notes in **comments** | making the decision an epic |
+| 9 | Findings comment from a task | **One comment on the task item** | at task end | never | multiple comments per task |
+| 10 | Final report | **One work item** `[REPORT] …`, body = the report | Phase 4 | state only | re-creating it on edit |
+| 11 | Derived counters (facts held, calls used, stop reason) | **Charter comment** | each checkpoint | append a new one | hand-typed totals in any body |
+| 12 | Spike / open question | **Work item** with label `spike` / `open-question` | as discovered | state | burying it in a report appendix |
+
+**Objects you do not create:** one item per workstream, one item per fact, one item per
+grade combination, one item per source, one item per checkpoint.
+
+---
+
+## 2b. One parent per run (normative)
+
+**Every research run is exactly one parent item, with everything it creates beneath it.**
+
+```
+[STUDY] <study slug> — <question>          ← the single root, one per run
+├── [CHARTER] …                            ← child
+├── [LEDGER] Facts                         ← child; every fact is a comment on THIS item
+├── [D1] …  [D2] …                         ← children
+├── [T1.1] …  [T2.1] …                     ← children (grandchildren of the root)
+├── [S1] …                                 ← children
+└── [REPORT] …                             ← child, created last
+```
+
+Why one root:
+
+- **Deleting or archiving a run is one operation.** Without it, a finished study leaves
+  orphan items scattered in the project forever, and no one can tell which items belong to
+  which run.
+- **A run's owner is the root's assignee**, so "who is running what" is one filter.
+- **`study:<slug>` becomes redundant** for object grouping — the tree carries it. Keep the
+  label only if you need cross-project grouping.
+
+### The caveat, measured
+
+Plane v1 **ignores** `?parent=null`. All 186 AZOJ items came back regardless, 163 of them
+children. So a tree does **not** de-clutter the board — the tree is for ownership and
+lifecycle, not for hiding.
+
+Consequence: a 186-child tree is still 186 cards unless the viewer filters. This is why
+facts are comments (§3) rather than children. With the mapping in this standard, one run's
+tree is ~5 + k + n items (charter, ledger, report, k decisions, n tasks), not one item per
+fact.
+
+**Depth.** Plane v1 supports `parent` but offers no depth limit guarantee. Keep the tree two
+levels deep — root → item — and put task-under-workstream detail in the task's name prefix
+(`[T2.1]`), not a third level.
+
+### Creating it
+
+1. Create the root first; everything else needs its id.
+2. Pass `parent: <root id>` on every subsequent `POST /work-items/`.
+3. Verify one child came back with `parent` set before creating the rest — a silent drop
+   leaves orphans that are invisible until audit.
+
+## 3. Why facts are comments and decisions are items
+
+The one non-obvious call. Both alternatives were tested.
+
+**Fact-as-work-item** (the origin study's choice — 145 fact items): correct in principle,
+wrong in practice on Plane v1. 186 items, 163 of them children, and the parent filter is
+ignored — so every board, every cycle and every "all work items" view shows 186 cards of
+which 22 are actual work. The ratio destroys the board for humans, which is the only reason
+to put a study in Plane at all.
+
+**Fact-as-comment on `[LEDGER]`**: append-only by nature, which is exactly what Rule 1
+(supersession, never edit) requires. No board clutter. Costs: comments are not filterable by
+label, and they are not in the API's work-item search.
+
+**The split, therefore:**
+
+- Facts that a decision cites → **comment on `[LEDGER]`**, and the `[Dk]` item records the
+  fact IDs it cites in a comment. Queryable path: decision → its cited IDs → the ledger.
+- Facts that are also deliverables (a spike, an open question) → **their own work item**,
+  because a human must be able to see and act on them.
+- Facts carrying a re-verify obligation → **comment + `volatile` label on `[LEDGER]`**; the
+  `[LEDGER]` item's label set is the volatile register.
+
+Measured: 5 mutable state changes per run (charter, report, k decisions, and the task
+lifecycle) plus *n* append-only comments. That is a board with 5 + k cards where k ≈ 6, not 186.
+
+**If your platform has a better primitive, use it.** Confluence/Notion pages with inline
+comments, or a wiki, hold the ledger natively and beat any issue tracker for it. The mapping
+above is for teams whose system of record is already a tracker.
+
+---
+
+## 4. Naming grammar
+
+Fixed prefixes, so an agent can find its own objects and a human can filter.
+
+```
+[CHARTER] <question, one line>              one per study
+[WSn]     <workstream name>                 only if you also need the item
+[Tn.m]    <task, imperative>                child of [WSn] if that exists
+[LEDGER]  Facts                             exactly one per study
+[Dk]      <the decision question>           one per decision the study must support
+[REPORT]  <study title>                     one per study
+[Sn]      <spike question>                  optional
+```
+
+**Fact comments** are not prefixed by object name; the fact ID is the prefix:
+
+```
+F12  <the claim, one sentence>
+Provenance: primary | secondary | inference | unknown
+Support:    corroborated | direct | partial | contradicted | absent | unjudgeable
+Sources:    <url> (accessed YYYY-MM-DD)   "quoted passage" if load-bearing
+Why:        <one sentence, tied to D3>
+Affects:    D3, D5
+Falsifiers: <what evidence would overturn this>          (deep and above)
+Detail:     <arithmetic, caveats>
+```
+
+**Finding comments** use the skill's format verbatim:
+
+```
+[T1.1] Findings: <claim> -> F12 (primary/direct), one line per claim.
+Gaps: <what was not found, and where you looked>
+Calls used: 14
+```
+
+IDs are **sequential and monotonic across the whole study**; never reused, never
+renumbered. `F12` and `F31` mean the same thing in every artefact.
+
+---
+
+## 5. Labels — the vocabulary
+
+Created **once per project**, before the first run. A study that has to create its own
+labels has already drifted.
+
+| Label | Meaning | Cardinality |
+|---|---|---|
+| `prov:primary` `prov:secondary` `prov:inference` `prov:unknown` | fact's provenance axis | one per fact comment |
+| `sup:corroborated` `sup:direct` `sup:partial` `sup:contradicted` `sup:absent` `sup:unjudgeable` | fact's support axis | one per fact comment |
+| `volatile` | subject can change; carries a re-verify date | optional |
+| `decision` `spike` `open-question` `risk` | item roles | one per item |
+| `ws:1` … `ws:n` | workstream grouping | one per task item |
+| `study:<slug>` | which study an item belongs to | one per item |
+
+On Plane, apply grade labels to the **`[LEDGER]` item** and record the grades in each
+comment's text — Plane does not expose comment-level labels. On a platform that does
+(GitHub issue comments, Notion), put them on the comment.
+
+**Verified — and correction to an earlier claim in this repo.** Label creation requires
+**project role 20 (Admin)**. Role 15 (Member) is refused with
+`403 {"detail":"You do not have permission to perform this action."}`. Measured:
+
+| Project | bot's project role | `POST /labels/` |
+|---|---|---|
+| PASEOC | 15 | **403** |
+| ESR | 20 | 201 |
+| AZOJ | 20 | 201 |
+
+So label provisioning is an **admin-or-project-lead** step, done once at project setup.
+An agent running with a Member token must **not** plan to create labels; it must either be
+given an Admin project role for setup, or the labels must pre-exist. A run that discovers
+mid-flight that it cannot label has already lost the mapping — check this in Phase 0.
+
+---
+
+## 6. Lifecycle — what happens, in order
+
+```mermaid
+flowchart TB
+  A["project setup (once)<br/>create labels"] --> B
+  B["Phase 1<br/>create CHARTER item<br/>create LEDGER item<br/>create D1..Dk items<br/>create Tn.m items"] --> C
+  C["Phase 2<br/>task item → In progress<br/>post 1 findings comment<br/>append F* comments to LEDGER"] --> D
+  D["Phase 3 checkpoint<br/>append counters comment to CHARTER<br/>update task state"] --> E
+  E["Phase 4<br/>create REPORT item<br/>Dk items → note coverage in a comment"] --> F
+  F["Phase 5<br/>supersede facts via new comments<br/>REPORT item body = final report<br/>CHARTER status comment = closing"]
+```
+
+| Moment | Object | Operation |
+|---|---|---|
+| Setup | label set | create once |
+| Phase 1 open | `[CHARTER]`, `[LEDGER]`, `[D1..Dk]`, `[T1.1..]` | create |
+| Phase 1 open | charter body | set question, assumptions, effort/breadth/budget, accepted bias cost |
+| Task claim | task item | state → `In progress` |
+| Task end | task item | **one** findings comment; state → `Done` |
+| Any time | `[LEDGER]` | append fact comment (never edit) |
+| Checkpoint | `[CHARTER]` | append counters comment (facts held, calls used, phase) |
+| Correction | `[LEDGER]` | append superseding comment + reply on the old one |
+| Phase 4 | `[REPORT]` | create; body is the report |
+| Close | `[CHARTER]` | append closing status comment incl. stop reason |
+
+**Never:** edit a fact comment; delete anything; renumber an ID; create a second `[LEDGER]`.
+
+---
+
+## 7. Update discipline — comments, not edits
+
+The single most important operational rule, and the one v1 got wrong by omission.
+
+| You want to change… | Do this | Not this |
+|---|---|---|
+| The charter's status | append a **comment** | edit `description_html` |
+| A fact's grade | append a **supersession comment** | edit the fact comment |
+| A decision's rationale | append a **comment** with the new reasoning | rewrite the body |
+| A task's brief | — | **nothing**. The brief is dispatch-time state; if it was wrong, say so in the findings comment |
+| Derived totals | regenerate from the artefacts into a comment | hand-type into a body |
+
+**Why.** A body edit is silent: the old text is gone, and a reader cannot tell whether the
+number was always right or was corrected. Supersession is auditable. This is the same rule as
+the skill's Rule 1, applied to the platform rather than the ledger.
+
+**Verified:** Plane v1 supports in-place comment update
+(`PATCH /work-items/{id}/comments/{cid}/` → 200), so the status comment can be edited rather
+than spammed. That exception is deliberate and applies to **exactly one object per run**: the
+charter's status comment. Everything else is append-only.
+
+---
+
+## 8. Anti-patterns
+
+| Anti-pattern | What it costs | Instead |
+|---|---|---|
+| One work item per fact | 186 cards; board unusable; parent filter does not help | facts as comments on `[LEDGER]` |
+| One work item per workstream | duplicates `[WSn]` prefixes already in names | labels `ws:n` |
+| Editing a fact to correct it | audit trail lost; indistinguishable from always-wrong | supersession comment + back-reference reply |
+| Creating labels per run | label zoo; nothing filterable | one label set at project setup |
+| Hand-typed totals in a body | stale the moment the next fact lands | regenerate into a checkpoint comment |
+| Storing the report in the `[CHARTER]` | one unreadable mega-item | separate `[REPORT]` item |
+| Burying spikes in the report appendix | nobody acts on them | `[Sn]` item with `spike` label |
+| A second `[LEDGER]` because the first got long | two ID sequences; citations break | one ledger; split workstreams, not ledgers |
+
+---
+
+## 8b. When the store is the filesystem
+
+There are three conventions in play, and this document standardises only the third:
+
+| Convention | Facts live | Used by | Verdict |
+|---|---|---|---|
+| A | work items under `[LEDGER]` | AZOJ origin study (145 items) | board-destroying |
+| B | **local files**; Plane gets only scaffolding | the `evidence-study` run that produced this repo | acceptable, not portable |
+| C | comments on `[LEDGER]` | this standard | recommended |
+
+Convention B is what an agent does when the skill says "external store" and it reaches for
+the filesystem. It satisfies "the store is the memory" — the run survives context loss — but
+it fails portability and human review: a teammate cannot see the ledger without repo access.
+
+**Rule.** If the run's output is a repository artefact (code, a spec, a PR), files are the
+right store and Plane is a notification surface: `[CHARTER]`, `[Dk]`, `[Tn.m]`, `[REPORT]`
+as items, ledger as files, with a link in each item. If the run's output is a decision
+someone must read *in the tracker*, use convention C and keep files as an export.
+
+Whichever you pick, **say which in the charter**, because the two produce different objects
+and a reader must know where the evidence is.
+
+## 9. Porting to other platforms
+
+The mapping survives translation; only the primitives change.
+
+| Need | Plane | Linear | Jira | GitHub Issues |
+|---|---|---|---|---|
+| Ledger holder | work item `[LEDGER]` | issue `[LEDGER]` | issue `[LEDGER]` | issue `[LEDGER]` |
+| Fact | comment on it | comment | comment | comment |
+| Grade labels | project label ×2 | label ×2 | label ×2 | label ×2 |
+| Mutable status | comment (or 1 PATCH'd comment) | comment | comment | comment |
+| Supersession | new comment + reply | new comment + reply | new comment | new comment + `cross-reference` |
+| Dependencies | text `blocked_by` (no native field on v1) | `blocks` relation | `is blocked by` link | task list / `blocked` label |
+| Report | work item | issue | issue | issue or a `report.md` in the repo |
+
+**Where the tracker is a poor fit**, and what to use instead: the ledger. If the team already
+has a wiki or docs system, put `[LEDGER]` there as a page with comments, and keep only
+`[CHARTER]`, `[Dk]`, `[Tn.m]` and `[REPORT]` as tracker items. That was the origin study's
+real mistake — right instinct (facts are items), wrong platform for the volume.
+
+---
+
+## 10. What is verified, and what is inference
+
+**Verified against the live instance (2026-12-08):**
+
+- Work items support `parent`; sub-items create successfully (`201`, `parent` set).
+- A two-level tree (root + children) is supported; depth beyond that is unverified.
+- Comments create (`201`) and update in place (`PATCH …/comments/{cid}/` → `200`).
+- A Member-role token **can** create and delete labels (`201` / `204`).
+- `?parent=null` and `?parent__isnull=true` are **ignored** — all 186 items returned, 163
+  with parents.
+- The origin study's AZOJ project holds 186 items, 145 of them facts parented to
+  `[LEDGER] Facts`, graded by `ev-V`/`ev-R`/`ev-I`/`ev-unknown` labels. That pattern is the
+  basis for §3's critique, not for its recommendation.
+
+**Inference (grade `inference`):**
+
+- That 186 cards measurably harms board usability — no measurement, only the structural
+  argument that a board is read at a glance and a 12:1 noise ratio defeats that.
+- That the 5+k card count is the right target — derived arithmetic, not a measured optimum.
+- That the ledger belongs in a wiki on teams that have one — argued from the platform's
+  primitives, not from a case where it was done.
+
+**Not verified:** whether Plane's comment search indexes comment bodies (so a fact may not be
+findable by text without scrolling the ledger). Check before relying on search as the query
+path; the `[Dk]` → cited-IDs → ledger path in §3 does not depend on it.

@@ -1,178 +1,195 @@
-# Runbook — publishing an `evidence-study` run to Plane
+# Runbook — publishing an `evidence-study` run to It's a Plan
 
-Reproducible recipe for what was done to backfill project **ESR**. Every command is
-copy-pasteable. Verified 2026-12-08 against Plane v1.5.1 at `plane.cikang.dev`.
+Reproducible recipe. Every command is copy-pasteable. Verified 2026-12-10 against the live
+itsaplan instance at `itsaplan.cikang.dev`.
 
-**What this produces.** One parent item per run, with `[CHARTER]`, `[LEDGER] Facts`,
+**What this produces.** One parent issue per run, with `[CHARTER]`, `[LEDGER] Facts`,
 `[D1…Dk]`, `[Tn.m]`, `[REPORT]` beneath it, and every fact as an append-only comment on
 `[LEDGER]`. Ends with a validator that fails the run if the report cites a fact that is not
 on the ledger.
 
+**Drive the server through MCP.** itsaplan exposes a generated toolset at `<base>/api/mcp` —
+248 tools, one per annotated route. Use it in preference to REST: tool names are the server's
+own contract, so a study's scripts do not pin URL shapes.
+
 ---
+
+## Contents
+
+- Prerequisites
+- Create the run root
+- Create the scaffolding under the root
+- Post the facts
+- Write the report and link the decisions
+- Validate before declaring it done
+- The four traps that make a correct run look broken
+- Known limits
 
 ## 0. Prerequisites
 
 ```bash
-export PLANE_BASE="https://plane.cikang.dev"
-export PLANE_WS="paseo"
-export PLANE_PROJECT="<project uuid>"          # ESR: 4158842a-c65d-4bb1-b949-4ea60ed0e127
-export PLANE_TOKEN_FILE="/home/cikang/workspace/paseo-plane/.tokens/paseo"
-export STUDY_SLUG="esr-v2"
+export ITSAPLAN_BASE="https://itsaplan.cikang.dev"
+export ITSAPLAN_PROJECT="WSLMIG"                    # a project KEY, not a uuid
+export ITSAPLAN_API_KEY="$(cat ~/.config/itsaplan/key)"
 ```
 
-**Check the bot's project role first.** Label creation needs **role 20 (Admin)**; role 15
-gets `403 {"detail":"You do not have permission to perform this action."}`.
+The key is an `itp_…` token sent as `x-api-key`. One key spans projects; the project is
+selected by key in the path or tool argument.
+
+**MCP handshake.** JSON-RPC over POST; the response is SSE, so read the `data:` lines. No
+session header, no initialization state to carry between calls.
 
 ```bash
-curl -s -H "X-Api-Key: $(cat $PLANE_TOKEN_FILE)" \
-  "$PLANE_BASE/api/v1/workspaces/$PLANE_WS/projects/$PLANE_PROJECT/" \
-  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("member_role:", d["member_role"])'
+mcp() {  # mcp <tool> <json-args>
+  curl -s "$ITSAPLAN_BASE/api/mcp" \
+    -H "x-api-key: $ITSAPLAN_API_KEY" \
+    -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",
+         \"params\":{\"name\":\"$1\",\"arguments\":$2}}" \
+  | grep '^data: ' | tail -1 | cut -c7- | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["content"][0]["text"])'
+}
+
+mcp create_issue '{"projectKey":"WSLMIG","columnId":1,"title":"probe"}'   # smoke test
 ```
 
-- `20` → continue.
-- `15` → skip §2 (labels). Ask an admin to pre-create them, or run §2 from an Admin token.
-  Everything else works at 15.
+**A request with the wrong `Accept` header returns `406`.** Both media types are required.
 
-**Rate limit.** API-key bucket is **60 requests / 60s sliding**. The backfill is ~120 writes,
-so pace at ~1 write/0.4 s or accept one backoff. `Retry-After` tells you how long.
+**Rate limit and latency.** Per key. On the reference host a single call took 7–11 s under
+memory pressure and well under 1 s once the host was healthy — measure before concluding the
+server is slow. Pace writes; the scripts default to 500 ms.
 
 ---
 
 ## 1. Create the run root
 
 ```bash
-ROOT=$(curl -s -X POST "$PLANE_BASE/api/v1/workspaces/$PLANE_WS/projects/$PLANE_PROJECT/work-items/" \
-  -H "X-Api-Key: $(cat $PLANE_TOKEN_FILE)" -H 'Content-Type: application/json' \
-  -d '{"name":"[STUDY] '"$STUDY_SLUG"' — <question>",
-       "description_html":"<p>Effort: standard · Breadth: balanced · Store: this tree</p>",
-       "priority":"high","state":"<completed-state-uuid>","assignees":[],"labels":[]}' \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-echo "ROOT=$ROOT"
+cat > /tmp/root.json <<'JSON'
+{"projectKey":"WSLMIG","columnId":1,"title":"[STUDY] <slug> — <question>"}
+JSON
+mcp create_issue "$(cat /tmp/root.json)"
 ```
 
-State UUIDs (ESR project):
+`create_issue` requires `columnId`, `title` and `projectKey`. `get_project` returns the
+project with its `columns` — a list of `{id, name}`:
 
-| state | uuid |
-|---|---|
-| Backlog | `ea03ca8a-fb70-4063-b931-e561369ffa74` |
-| Todo | `fe4cd2a8-6ff1-4a11-a846-a9e7e8ab8e8e` |
-| In Progress | `00f00a6b-ffd6-4ce5-80f2-a88babdda11f` |
-| Done | `23e74c45-5911-448d-9487-d3d14b349a92` |
+```bash
+mcp get_project '{"projectKey":"WSLMIG"}' \
+  | python3 -c 'import json,sys; print([(c["id"],c["name"]) for c in json.load(sys.stdin)["columns"]])'
+# [(28, 'Backlog'), (29, 'Todo'), (30, 'In Progress'), (31, 'Done'), …]
+```
+
+Any column works — the tree carries the structure, the column carries state.
 
 ---
 
-## 2. Create the label vocabulary (once per project)
+## 2. Create the scaffolding under the root
+
+Children are created with `parentId`. There is no separate sub-issue call.
 
 ```bash
-for L in prov:primary prov:secondary prov:inference prov:unknown \
-         sup:corroborated sup:direct sup:partial sup:contradicted sup:absent sup:unjudgeable \
-         volatile decision spike open-question risk "study:$STUDY_SLUG"; do
-  curl -s -o /dev/null -w "%{http_code} $L\n" -X POST \
-    "$PLANE_BASE/api/v1/workspaces/$PLANE_WS/projects/$PLANE_PROJECT/labels/" \
-    -H "X-Api-Key: $(cat $PLANE_TOKEN_FILE)" -H 'Content-Type: application/json' \
-    -d "{\"name\":\"$L\",\"color\":\"#60646C\"}"
-done
-```
-
-Idempotent in practice: a duplicate name is rejected, which is the desired no-op.
-
----
-
-## 3. Create the scaffolding under the root
-
-```bash
-mk() {  # mk <name> <parent-id> [extra-json]
-  curl -s -X POST "$PLANE_BASE/api/v1/workspaces/$PLANE_WS/projects/$PLANE_PROJECT/work-items/" \
-    -H "X-Api-Key: $(cat $PLANE_TOKEN_FILE)" -H 'Content-Type: application/json' \
-    -d "{\"name\":\"$1\",\"description_html\":\"<p>$3</p>\",\"priority\":\"high\",
-         \"state\":\"00f00a6b-ffd6-4ce5-80f2-a88babdda11f\",\"assignees\":[],\"labels\":[],
-         \"parent\":\"$2\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'
+mk() {  # mk <title> <parentId> [body]
+  local body="${3:-}"
+  python3 - "$1" "$2" "$body" <<'PY' > /tmp/mk.json
+import json,sys
+print(json.dumps({"projectKey":"WSLMIG","columnId":1,"title":sys.argv[1],
+                  "parentId":int(sys.argv[2]),"description":sys.argv[3]}))
+PY
+  mcp create_issue "$(cat /tmp/mk.json)" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'
 }
 
-LEDGER=$(mk "[LEDGER] Facts" "$ROOT" "Append-only. One comment per fact. Never edit a fact comment.")
-REPORT=$(mk "[REPORT] <study title>" "$ROOT" "Body is the report; ledger comments hold the evidence.")
-CHARTER=$(mk "[CHARTER] <question>" "$ROOT" "Assumptions, effort/breadth/budget, accepted bias cost, status.")
+LEDGER=$(mk "[LEDGER] Facts" "$ROOT" "Append-only. One comment per fact.")
+REPORT=$(mk "[REPORT] <study title>" "$ROOT" "Body is the report.")
+CHARTER=$(mk "[CHARTER] <question>" "$ROOT" "Assumptions, budget, status.")
 ```
 
-Then one item per decision and per task, same `mk`, names `[D1] …`, `[T1.1] …`.
+Then one issue per decision and per task: `[D1] …`, `[T1.1] …`. The `[Bracket]` prefix is a
+convention the validator depends on — write it with the brackets.
 
-**Re-parent existing items** (if the run predates the tree):
-
-```bash
-for ID in $(curl -s -H "X-Api-Key: $(cat $PLANE_TOKEN_FILE)" \
-   "$PLANE_BASE/api/v1/workspaces/$PLANE_WS/projects/$PLANE_PROJECT/work-items/" \
-   | python3 -c 'import json,sys; [print(i["id"]) for i in json.load(sys.stdin)["results"] if i["parent"] is None and not i["name"].startswith("[STUDY]")]'); do
-  curl -s -o /dev/null -X PATCH \
-    "$PLANE_BASE/api/v1/workspaces/$PLANE_WS/projects/$PLANE_PROJECT/work-items/$ID/" \
-    -H "X-Api-Key: $(cat $PLANE_TOKEN_FILE)" -H 'Content-Type: application/json' \
-    -d "{\"parent\":\"$ROOT\"}"
-done
-```
+**Re-parent existing issues** with `bulk_update_issues`; `parentId` is the field.
 
 ---
 
-## 4. Post the facts
-
-Facts are extracted from the markdown ledger and posted as comments. The extraction handles
-both `### F12 Title` and compound `### F1.7/F1.8 Title` headings.
+## 3. Post the facts
 
 ```bash
-scripts/post-facts.py \
+scripts/post-facts.mjs \
   --ledger <repo>/LEDGER.md \
   --extra <repo>/WS1.md \
   --extra <repo>/WS2.md \
-  --extra <repo>/WS3.md \
-  --extra <repo>/WS4.md \
-  --ledger-item "$LEDGER" --pace 0.4
+  --issue "$LEDGER" --pace 500
 ```
 
-The script is `scripts/post-facts.py` and is idempotent: it reads existing comments first and only
-posts facts whose ID is absent. Re-running after a timeout is safe.
+Handles `### F12 Title` and compound `### F1.7/F1.8 Title`. Idempotent: it reads the ledger
+feed first and posts only facts whose ID is absent, so re-running after a timeout is safe.
 
-**Fact comment shape** (what the script emits):
+**Fact comment shape** (markdown — the body is markdown, not HTML):
 
 ```
-F12  <the claim, one sentence>
-Provenance: primary | secondary | inference | unknown
-Support:    corroborated | direct | partial | contradicted | absent | unjudgeable
-Sources:    <url> (accessed YYYY-MM-DD)
-Why:        <one sentence, tied to D3>
-Detail:     <arithmetic, caveats>
+**F1.1** <the claim, in full>
+
+- **Grade:** V — <source and locator, as the ledger recorded it>
+- **Sources:** <url> (accessed YYYY-MM-DD)
+- **Why it matters:** <one sentence, tied to D3>
+- **Detail:** <arithmetic, caveats>
 ```
 
-The legacy `V/R/I/?` grade is kept in the comment as `Grade (legacy):` so nothing is lost
-while the two-axis mapping beds in.
+The source ledger's own field names are `Grade:`, `Sources:`, `Why it matters:`,
+`Detail:` and `Caveat:`. The script passes those through rather than translating them: the
+ledgers in `references/evidence-study-review/` carry the **single `Grade:` axis**, and emitting a
+`Support:` value the ledger never recorded would be a claim the evidence does not make.
+
+**Titles and fields wrap in the source markdown.** 36 of the 76 headings in the reference
+ledger run onto a second line before the first field, and most `Detail:` values wrap too.
+Reading only the heading's first line truncates half the claims mid-sentence — the parser
+consults the following lines until it meets a `Name:` field or the next heading.
 
 ---
 
-## 5. Write the report and link the decisions
+## 4. Write the report and link the decisions
+
+**Docs store (the default on itsaplan).** Create the map first, with no parent, then the report
+as its child. The map holds no facts; it holds the reading order, the links and the
+`## Decision register` table. The `[REPORT]` issue is a pointer with no body.
 
 ```bash
-scripts/md-to-html.py REPORT.md > /tmp/report.html
-curl -s -o /dev/null -w '%{http_code}\n' -X PATCH \
-  "$PLANE_BASE/api/v1/workspaces/$PLANE_WS/projects/$PLANE_PROJECT/work-items/$REPORT/" \
-  -H "X-Api-Key: $(cat $PLANE_TOKEN_FILE)" -H 'Content-Type: application/json' \
-  --data-binary @<(python3 -c 'import json,sys; print(json.dumps({"description_html": open("/tmp/report.html").read()}))')
+mcp create_document '{"projectKey":"APIPE","title":"Study map — <question>","content":"<map markdown>"}'
+mcp create_document '{"projectKey":"APIPE","title":"Report — <question>","content":"<report markdown>","parentId":<MAP_DOC_ID>}'
+mcp update_document '{"projectKey":"APIPE","documentId":<ID>,"version":<version read with get_document>,"content":"<new markdown>"}'
+```
 
-# Each decision points at the evidence.
+Each update sends the version it read; a stale version is refused (F13). Both `content` fields are
+capped at 250,000 characters (F12).
+
+**Issue-body store (legacy).** A report body is `description`, and it must be set with `update_issue` — the **list** endpoint
+returns only a `snippet`, so a validator reading citations off a list row always finds zero.
+
+```bash
+python3 - > /tmp/rep.json <<'PY'
+import json
+print(json.dumps({"issueId": INT_REPORT_ID,
+                  "description": open("REPORT.md").read()}))
+PY
+mcp update_issue "$(cat /tmp/rep.json)"
+
 for D in $DECISION_IDS; do
-  curl -s -o /dev/null -X POST \
-    "$PLANE_BASE/api/v1/workspaces/$PLANE_WS/projects/$PLANE_PROJECT/work-items/$D/comments/" \
-    -H "X-Api-Key: $(cat $PLANE_TOKEN_FILE)" -H 'Content-Type: application/json' \
-    -d '{"comment_html":"<p>Evidence: facts are comments on <code>[LEDGER] Facts</code>.</p>"}'
+  mcp add_comment "{\"issueId\":$D,\"body\":\"Evidence: facts are comments on **[LEDGER] Facts**.\"}"
 done
 ```
 
 ---
 
-## 6. Validate before declaring it done
+## 5. Validate before declaring it done
 
 ```bash
 node scripts/validate-run.js \
-  --project "$PLANE_PROJECT" --root "$ROOT" \
-  --workspace "$PLANE_WS" --base "$PLANE_BASE" \
-  --token-file "$PLANE_TOKEN_FILE"
+  --project "$ITSAPLAN_PROJECT" --root "$ROOT" \
+  --map-doc "$MAP_DOC" --report-doc "$REPORT_DOC" \
+  --base "$ITSAPLAN_BASE" --key-file ~/.config/itsaplan/key
 ```
+
+`--report-doc` may be omitted when the report is the `Report` child of the map. Without
+`--map-doc`, the older issue-body check runs.
 
 | exit | meaning |
 |---|---|
@@ -180,37 +197,39 @@ node scripts/validate-run.js \
 | `1` | defects printed as `DEFECT:` lines — **the run is not deliverable** |
 | `2` | usage or connection error |
 
-Checks, in order: root exists and has no parent · exactly one `[CHARTER]`/`[LEDGER]`/`[REPORT]`
-· no duplicate fact IDs · **every fact the report cites exists as a comment** · every `[Dk]`
-carries a `[LEDGER]` pointer comment · notes if no child is labelled.
+Checks: root exists and has no parent · exactly one `[CHARTER]`/`[LEDGER]` (and `[REPORT]`,
+unless the report is a doc) · no duplicate fact IDs · **every fact the report and the map cite
+exists as a comment** · every `[Dk]` carries a `[LEDGER]` pointer comment · with `--map-doc`:
+the register has a row per `[Dk]` and no extra row, every status is one of `proposed`,
+`accepted`, `superseded`, `open`, and a superseded row names `replaced by Dn`.
 
-The fourth check is the one that catches the failure this runbook exists for: findings in
+The citation check is the one that catches the failure this runbook exists for: findings in
 files, nothing in the tracker.
 
 ---
 
-## 7. What the validator caught on the first real run
+## 6. The four traps that make a correct run look broken
 
-Recorded because it is evidence the check works, not because the run was clean:
+Each of these was hit and measured on 2026-12-10. All four fail *silently* — the script
+reports success while doing the wrong thing.
 
-| Defect | Cause |
-|---|---|
-| `no [CHARTER] item` + `no [Dk] decision items` | items were named `WS1 …`/`D1 …`, not `[WS1]`/`[D1]` — the matcher was too strict, then fixed to accept both |
-| `report cites 16 facts with no ledger comment` | WS files use compound IDs (`F1.7/F1.8`); the extractor split on the first ID only |
-| `report cites F1.9` | **the report was wrong** — F1.9 never existed; the kappa datum is F1.7. Report corrected rather than a fact fabricated |
+| Trap | Symptom | Fix |
+|---|---|---|
+| **`limit` is capped at 100** | a ledger of 89 facts reads as 14 | pass `limit=500`; check `nextCursor` and say so when the read is partial |
+| **`nextCursor` does not advance** | paging loops forever on the same rows | do **not** page; read one large page and match by ID |
+| **Comment bodies are markdown** | `**F1.7** …` does not match a `<strong>`-only regex, so every fact looks absent and the whole ledger is re-posted | match `**`/`__` as well as `<strong>` |
+| **The issue list has no `description`** | the report cites 119 facts but the validator counts 0 | `get_issue` for the body; never read `description` off a list row |
 
 ---
 
-## 8. Known limits
+## 7. Known limits
 
-- **Parent filtering is ignored by Plane v1.** `?parent=null` returned all 186 items in a
-  sibling project, children included. The tree is for ownership and lifecycle, **not** for
+- **Project issues are returned flat, with no parent filter.** A 500-issue project reports
+  500 rows regardless of nesting. The tree is for ownership and lifecycle, **not** for
   de-cluttering a board. This is why facts are comments, not children.
-- **No depth guarantee** beyond two levels (root → item). Keep tasks at level 2 and put the
-  workstream in the `[T2.1]` prefix.
-- **`assignees` replaces the whole set.** A write that omits it is fine; a write that sets it
-  unassigns everyone else. `addAssignees` merges; a raw PATCH does not.
-- **Duplicate comment posts are not deduplicated** by Plane. The script is idempotent by
-  reading first; a manual retry is not.
-- **Comment text is not confirmed searchable.** The `[Dk]` → cited IDs → `[LEDGER]` path does
-  not depend on it; free-text search of the ledger does.
+- **The issue list caps at 100 rows per page and cannot be paged** (see trap 2). A project
+  with more than 100 issues under-reports in the validator; it warns rather than pretending.
+- **Comment text is markdown.** Anything rendering a fact into HTML (a tracker body, a PDF)
+  must convert; do not assume HTML passes through.
+- **Deleting a comment is permanent.** Use `delete_comment` only for scratch rows you posted
+  yourself — a fact is superseded, never deleted.

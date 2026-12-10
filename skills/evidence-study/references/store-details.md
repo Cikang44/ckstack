@@ -1,0 +1,63 @@
+# Store details — publishing to itsaplan
+
+Loaded on demand from `SKILL.md`. Read this when publishing a run, when a write fails, or when a validation result does not make sense.
+
+If the store is a project-management platform, the object mapping is **normative** and lives
+in `references/itsaplan-object-model.md`: one `[STUDY]` root, `[CHARTER]`/`[LEDGER]`/`[REPORT]`
+as children, decisions and tasks as children, and **every fact as an append-only comment on
+`[LEDGER]`** — never an issue, never a file on the orchestrator's disk.
+
+Two facts that decide the shape, both measured:
+
+- itsaplan returns a project's issues flat, with no parent filter; a 186-item tree still shows
+  186 cards. The tree is for ownership, not for de-cluttering. This is why facts are comments.
+- Label creation needs **project role 20 (Admin)**. Role 15 returns `403`. Check this in
+  Phase 0, not after the first fact.
+
+### Files are not the store
+
+Findings written to the orchestrator's filesystem satisfy "the store is the memory" and fail
+the reason the study exists: a human cannot read the evidence without repo access. If you
+must keep files, say so in the charter **and** link them from `[REPORT]`. Default: comments.
+
+### Validate before calling the run complete
+
+```bash
+scripts/validate-run.js --project <projectKey> --root <issueId> \
+  --base <origin> --key-file <path> [--map-doc <docId> --report-doc <docId>]
+```
+
+Exit `1` means the run is **not deliverable** — it prints `DEFECT:` lines. It checks: exactly
+one root with no parent; one each of `[CHARTER]`/`[LEDGER]`/`[REPORT]`; no duplicate fact IDs;
+**every fact the report cites exists as a ledger comment**; every `[Dk]` carries a `[LEDGER]`
+pointer comment. The fourth check is the one that catches findings-in-files. With `--map-doc`, the map and its
+decision register are checked, and the report is read from Docs; the `[REPORT]` issue is then
+only a pointer. The map's register must match the `[Dk]` issues one for one.
+
+Run it before Phase 4's report is considered final. A run that cannot pass it has not stored
+its evidence.
+
+### Helper scripts
+
+| Script | Purpose |
+|---|---|
+| `scripts/post-facts.mjs` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and post each fact as a comment **through MCP** (`add_comment`). Idempotent — reads the issue feed first and posts only what is absent. |
+| `scripts/validate-run.js` | The completeness check above, reading issues and the feed. Dependency-free. |
+
+**Drive itsaplan through MCP, not REST.** The server exposes a generated toolset at
+`<base>/api/mcp` — 248 tools including `create_issue`, `list_issues`, `add_comment`,
+`update_comment`, `list_issue_activity` and `delete_comment`. Posting JSON-RPC and reading the
+`data:` lines of the SSE response is all a client needs; there is no session to carry. Pinning
+tool names follows the server's own contract, where pinning REST paths would not.
+
+Two itsaplan behaviours that will silently corrupt a ledger if assumed away:
+
+- **The issue feed is newest-first and caps at 100 rows**, with a `nextCursor` object that does
+  **not** advance when re-sent. Read one large page and match on the fact ID in the body; do not
+  loop on the cursor.
+- **A comment body is markdown**, so a fact's ID is `**F1.7**` at the start of the text, not a
+  `<strong>` element. A matcher that assumes HTML finds nothing and re-posts the whole ledger.
+
+Rate limit on itsaplan: per API key, so pacing matters more than batching. Pace writes at
+~0.4 s. The step-by-step recipe — the MCP handshake, column ids from `get_project`, and the
+four traps that make a correct run look broken — is `references/runbook.md`.

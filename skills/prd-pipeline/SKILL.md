@@ -106,6 +106,14 @@ between those two steps.
 Exit 1 blocks the handoff. `trace` is the only verb that reads all three, and the only one that
 proves nothing was silently dropped in either direction.
 
+## Routing: which stage runs next
+
+`scripts/route.py` reads a feature's artefacts and says which stage runs next, or asks a human. For the
+artefact gates it calls `chain.py`'s own checks, and it adds routing rules of its own, which are not gates.
+The `factory-router` skill lists those rules. A study request always asks a human, and the router never
+invokes a skill itself. The entry point is the `factory-router` skill (`skills/factory-router/`),
+which documents the command and what to do with each answer.
+
 ## The two failure modes this chain exists to prevent
 
 **Backward loss.** A requirement nobody planned. The requirement survives in `spec.md`, the

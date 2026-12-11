@@ -1,18 +1,18 @@
-Verified 2026-12-11 against T3 Code CLI v0.1.15 (help text and MCP schemas; no live run). Facts: /tmp/conductor-study/LEDGER.md F2.x.
+Verified 2026-12-11 against T3 Code CLI v0.1.15 (help text, MCP schemas, and one throwaway live run, S-004). Facts: /tmp/conductor-study/LEDGER.md F2.x, F5.x. Transport: the T3 CLI (`t3`). MCP is not used, because the daemon has no proof-bound session.
 
 ## Operations
 
-| Runtime operation | T3 mechanism (CLI verb + flags, or MCP tool) | Status | Fact |
+| Runtime operation | T3 mechanism (CLI verb + flags) | Status | Fact |
 |---|---|---|---|
-| start | `t3 thread start [flags] <project> <message>`; prints the thread id | native | F2.1 |
+| start | `t3 thread start [flags] <project> <message>`; prints the thread id. Pass `--provider` and `--model` (see CLI surface) | native | F2.1, F5.13 |
 | ask | `t3 thread start` without `--worktree`; follow-ups via `t3 thread send`. "One turn" is a convention, not a mode | partial | F2.2, F2.10 |
 | run in a worktree | `t3 thread start --worktree <branch\|tag\|commit> --branch <name>` | native | F2.2 |
-| steer | CLI: none. MCP: `t3_thread_send` with `mode: "steer"` | absent (CLI) | F2.6 |
-| cancel | CLI: none. MCP: `t3_thread_interrupt` for a thread's turn; `task_cancel` for a delegated task | absent (CLI) | F2.1, F2.10; schemas read |
-| wait with a deadline | CLI `--wait` has no timeout. MCP: `t3_thread_wait` with `timeoutMs` | absent (CLI) | F2.5 |
-| answer a permission request | CLI: no thread-level verb; `--wait` exits 2 when the run waits for an answer. MCP `t3_pending_request` exists, schema not read | absent | F2.4, F2.8 |
+| steer | `t3 thread send`. It queues a next turn and does not steer the running turn. Behaviour change | behaviour change | F2.6 |
+| cancel | None in the CLI. `plane_cancel` returns a typed unsupported error | dropped | F2.1 |
+| wait with a deadline | `--wait` has no timeout. The adapter polls `t3 thread show --json` against its own deadline. The poll cannot stop a run | partial (poll only) | F2.5 |
+| answer a permission request | Dropped. The CLI has no answer verb. A run that waits exits 2, and the adapter fails it with a typed error | dropped; permission path untested | F2.4, F2.8, F5.8, F5.12 |
 | output schema | `--output-schema <file>` on `start` and `send`; `--wait --json` prints the result as `output` | native | F2.3 |
-| usage and cost | tokens: per completed turn, `turnTokenUsage` with `usageStatus: complete` in the state database (not the CLI). Dollars: none | partial (tokens yes, dollars no; CLI no) | F5.7 (supersedes F2.7) |
+| usage and cost | Tokens: per completed turn, `turnTokenUsage` with `usageStatus: complete`, in the state database, not the CLI. Dollar cost: none | partial (tokens yes, dollars no) | F5.7 (supersedes F2.7) |
 | one run per item | none for thread runs. `thread start` has no idempotency key; `workflow start --key` covers workflow runs only | partial | F2.9, F2.10 |
 
 ## CLI surface
@@ -21,14 +21,20 @@ Verified 2026-12-11 against T3 Code CLI v0.1.15 (help text and MCP schemas; no l
 - `thread start` flags, from `t3 thread start --help`: `--worktree`, `--branch`, `--title`,
   `--generate-title`, `--provider` and `--model` (must be passed together), `--option id=value`,
   `--output-schema <file>`, `--wait`, `--json`.
+- **No default model:** without `--provider` and `--model`, `t3 thread start` exits **1** with
+  "the project has no default model". With both flags, the run started (F5.13).
 - `send` takes `--output-schema` and `--wait` (F2.3, F2.4). `show` takes `--messages` (F2.7).
 - Exit codes with `--wait`, as the help states them: **1** = the run failed; **2** = the run waits
-  for an answer. The success code is not stated (F2.4).
+  for an answer. The success code is not stated (F2.4). The exit-2 run in the probe was a user
+  question, not a permission request (F5.12).
 - **Warning:** an unknown verb prints the parent help and exits **0**. The probes `t3 thread
   cancel`, `interrupt` and `wait` all did this (F2.1). A script that checks only the exit code
   reads a typo as success. Check the verb against `t3 thread --help` first.
 
-## MCP surface for a lead agent
+## MCP surface (not used)
+
+Not used. The daemon has no proof-bound session, so the runtime transport is the CLI. The schemas
+below are kept as read, for reference only.
 
 Child runs are delegated tasks, addressed by `taskId`. The rest act on a thread, addressed by
 `threadId`. Parameters are as the schemas state them.
@@ -50,23 +56,30 @@ Child runs are delegated tasks, addressed by `taskId`. The rest act on a thread,
 - `delegate_task` (child run): `task`; optional `role`, `isolation` (`shared` default or
   `worktree`), `mode` (`async` default or `wait`), `timeoutMs` (wait mode only, at most 45 s; a
   timeout does not cancel the child). Not called here (schema `mcp__t3-code__delegate_task`).
+- `t3_pending_request` (thread): `action` = `list` | `read` | `respond`; optional `threadId`,
+  `environmentId`, `requestId`, `answers`. It answers user questions only. Its `respond` description
+  says it **cannot approve a permission request** (schema, S-001; F5.8).
 
 ## Leaks and what to do about each
 
-- **Steer (absent in CLI, F2.6).** A CLI `send` to a busy thread queues a next turn and interrupts
-  nothing. Workaround: steer only through `t3_thread_send` with `mode: "steer"`. Status: schema
-  read; not exercised live.
-- **Cancel (absent in CLI, F2.1).** No CLI verb. Workaround: `t3_thread_interrupt` for a thread's
-  turn, `task_cancel` for a delegated task. Status: schemas read; not exercised live.
-- **Wait with a deadline (absent in CLI, F2.5).** `--wait` has no timeout. Workaround A, MCP:
-  `t3_thread_wait` with `timeoutMs`. Status: schema read; not exercised live. Workaround B, CLI
-  only: poll `t3 thread show --json` against your own deadline. Status: not built. A deadline on
-  the poll does not stop the run, and the CLI has no cancel to stop it with.
-- **Permission request (absent, F2.4, F2.8).** A run that exits 2 cannot be answered from the
-  thread CLI. Workaround: none sourced. `t3_pending_request` may cover it; its schema is unread.
-  Status: open (see Open questions).
-- **Usage and cost (partial, F5.7; supersedes F2.7).** The CLI carries no usage. The state database does: each completed provider turn has `turnTokenUsage` with `usageStatus: complete`, plus input, output, cached, cache-creation and reasoning tokens. There is no dollar cost. Read it with a read-only connection; the database is live, so counts move. The earlier note said no table exists and no workaround exists. That is wrong.
-  Token actuals are readable from the database. Dollar cost is not reported, so a dollar budget needs a price table. That is an inference, not verified. Status: partial.
+- **Steer (behaviour change, F2.6).** `t3 thread send` to a busy thread queues a next turn, and
+  nothing is interrupted (F2.6). The conductor's steer therefore lands after the current turn, not
+  during it. Status: decided. The behaviour comes from help text, not a live test.
+- **Cancel (dropped, F2.1).** The CLI has no cancel verb. `plane_cancel` returns a typed
+  unsupported error, and the adapter cannot stop a run. Status: decided.
+- **Wait with a deadline (poll only, F2.5).** `--wait` has no timeout. The adapter polls
+  `t3 thread show --json` against its own deadline. A deadline on the poll does not stop the run,
+  and there is no cancel to stop it with. Status: decided; poll not built.
+- **Permission answers (dropped, F2.4, F2.8, F5.8, F5.12).** A run that waits for a permission
+  answer exits 2, and the adapter fails it with a typed error. The CLI has no answer verb (F2.8).
+  `t3_pending_request` cannot approve permission requests (F5.8), and it is MCP, so it is not used.
+  A waiting user question is failed the same way (decision, user 2026-12-11). The probe answered one
+  with `t3_pending_request respond` (F5.12), and the CLI offers no equivalent. Status: dropped; permission path untested.
+- **Usage and cost (partial, F5.7; supersedes F2.7).** The CLI carries no usage. The state database
+  does: each completed provider turn has `turnTokenUsage` with `usageStatus: complete`, plus input,
+  output, cached, cache-creation and reasoning tokens. There is no dollar cost. Read it with a
+  read-only connection; the database is live, so counts move. A dollar budget would need a price
+  table. That is an inference, not verified. Status: partial.
 - **Ask (partial, F2.2, F2.10).** No one-turn mode exists. The adapter must treat `ask` as `start`
   or `send` without `--worktree`, and the one-turn rule is prose. Status: convention only.
 - **One run per item (partial, F2.9, F2.10).** Thread start has no idempotency key. Workaround: the
@@ -75,18 +88,29 @@ Child runs are delegated tasks, addressed by `taskId`. The rest act on a thread,
 
 ## Open questions
 
-All three are **not done**.
+Each item is marked answered or not. Usage is answered. Permission and schema mismatch are not.
 
-- **Usage and cost (F2.7, unjudgeable).** Test: after one completed run, check whether
-  `t3 thread show --json` carries usage fields. If not, read the event payload JSON in
-  `~/.t3/userdata/statev2.sqlite` with a read-only connection. Not done: needs a completed run.
-- **Permission answer for threads (F2.8).** Test: read the `t3_pending_request` schema. Then, in a
-  throwaway run that exits 2, check whether any tool answers it. Schema read (S-001): `t3_pending_request`
-  takes `action` = `list` | `read` | `respond`, with optional `threadId`, `environmentId`, `requestId`
-  and `answers`. `list` returns user questions only; its description says approvals are not listed.
-  `respond` answers a question via `answers`, and its description says it **cannot approve a permission
-  request**. So this tool does not answer a permission request. Still open: whether any other tool
-  answers one. Not done: no run that exits 2 (needs approval, S-004).
-- **Schema mismatch reporting (F2.3).** Test: start a run with an `--output-schema` the agent
-  cannot meet, using `--wait --json`. Record the exit code and whether `output` is absent, an
-  error, or a non-matching value. Not done: no live run.
+1. **Usage and cost (F2.7, unjudgeable).** Test: after one completed run, check whether
+   `t3 thread show --json` carries usage fields. If not, read the event payload JSON in
+   `~/.t3/userdata/statev2.sqlite` with a read-only connection.
+   **Result (F5.7):** `t3 thread show --json` has no usage keys. The state database has
+   `turnTokenUsage` with `usageStatus: complete` for each completed provider turn. Tokens only; no
+   dollar cost. Status: **answered.** (The earlier "not done: needs a completed run" note is
+   superseded by this result.)
+2. **Permission answer for threads (F2.8).** Test: read the `t3_pending_request` schema. Then, in a
+   throwaway run that exits 2, check whether any tool answers it.
+   Schema read (S-001): `t3_pending_request` takes `action` = `list` | `read` | `respond`, with
+   optional `threadId`, `environmentId`, `requestId` and `answers`. `list` returns user questions
+   only; its description says approvals are not listed. `respond` answers a question via `answers`,
+   and its description says it **cannot approve a permission request**. So this tool does not
+   answer a permission request (F5.8).
+   S-004 result (one throwaway run, `claudeAgent` / `claude-haiku-5-5`, project `.`):
+   `t3 thread start --wait --json` **exited 2**, status `waiting`, stderr "is waiting for an answer".
+   The waiting item was a user QUESTION, not a permission request. It was answered with
+   `t3_pending_request respond`, and the thread then completed (F5.12). So the permission path is
+   still UNTESTED.
+   Status: **not answered.** Permission answers are dropped, so no CLI verb answers one (F2.8).
+   Whether any MCP tool answers a permission request is untested, and MCP is not used.
+3. **Schema mismatch reporting (F2.3).** Test: start a run with an `--output-schema` the agent
+   cannot meet, using `--wait --json`. Record the exit code and whether `output` is absent, an
+   error, or a non-matching value. Not done: no live run. Status: **not answered.**

@@ -132,6 +132,32 @@ def _digest(item: dict) -> str:
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
 
 
+def disposition_values(item: dict) -> list[str]:
+    """Normalised disposition values: first word, lower-cased. Used by the validator."""
+    return [v.split()[0].lower() for v in item["attrs"].get("disposition", []) if v.split()]
+
+
+def lock_drift(d: Path, spec: dict) -> tuple[list[str], list[str]]:
+    """(changed, removed) requirement and decision ids against spec.lock. Data, not messages."""
+    prior = read_lock(d).get("requirements", {})
+    items = _lockable(spec)
+    ids = {it["id"] for it in items}
+    changed = [it["id"] for it in items if prior.get(it["id"]) is not None and prior[it["id"]] != _digest(it)]
+    removed = sorted(set(prior) - ids)
+    return changed, removed
+
+
+def untasked_requirements(spec: dict, plan: dict, tasks: dict) -> list[str]:
+    """Requirement ids that no task reaches through a plan step. Data, not messages."""
+    tasked_steps = {s for t in tasks.get("tasks", []) for s in t.get("steps", [])}
+    out = []
+    for r in spec.get("requirements", []):
+        steps = {s["id"] for s in plan.get("steps", []) if r["id"] in s.get("satisfies", [])}
+        if not (steps & tasked_steps):
+            out.append(r["id"])
+    return out
+
+
 def _lockable(spec: dict) -> list[dict]:
     """Everything the lock records: requirement text, and each decision's disposition."""
     return list(spec.get("requirements", [])) + list(spec.get("decisions", []))
@@ -193,6 +219,9 @@ def cmd_spec(d: Path) -> tuple[int, list[str], list[str], dict]:
     if not re.search(r"^#+\s*(non-?functional|quality)", text, re.I | re.M):
         warn.append("no NFR/quality section; name the characteristics or say 'not applicable'")
 
+    for i, line in enumerate(text.splitlines(), 1):
+        if re.match(r"^\s*[-*]?\s*\*{0,2}dec-", line, re.IGNORECASE) and not re.match(r"^\s*[-*]?\s*\*{0,2}DEC-\d{3,}\b", line):
+            err.append(f"line {i}: malformed decision id (use DEC-nnn with three or more digits)")
     decs = parse_items(text, "DEC", stop_at_heading=True)
     dec_ids = {d["id"] for d in decs}
     req_ids = set(seen)
@@ -200,7 +229,10 @@ def cmd_spec(d: Path) -> tuple[int, list[str], list[str], dict]:
     for d in decs:
         a = d["attrs"]
         dec_seen[d["id"]] = dec_seen.get(d["id"], 0) + 1
-        disp = (a.get("disposition") or [""])[0].lower()
+        values = disposition_values(d)
+        if len(values) != 1:
+            err.append(f"{d['id']}: exactly one disposition: line is required (found {len(values)})")
+        disp = values[0] if len(values) == 1 else ""
         if disp not in DEC_DISPOSITIONS:
             err.append(f"{d['id']}: disposition must be one of human, researcher, study (got '{disp or 'none'}')")
         if not a.get("owner"):
@@ -240,7 +272,7 @@ def cmd_plan(d: Path, spec: dict) -> tuple[int, list[str], list[str], dict]:
     err, warn = [], []
     if not steps:
         err.append("no S-NNN steps in plan.md")
-    fr_ids = {r["id"] for r in _lockable(spec)}
+    fr_ids = {r["id"] for r in spec.get("requirements", [])}
     for s in steps:
         sat = []
         for entry in s["attrs"].get("satisfies", []):
@@ -329,7 +361,7 @@ def cmd_trace(d: Path) -> tuple[int, list[str], list[str], dict]:
 
     step_map = {s["id"]: s for s in plan.get("steps", [])}
     rows = []
-    for r in _lockable(spec):
+    for r in spec.get("requirements", []):
         fr = r["id"]
         steps = [s["id"] for s in plan.get("steps", []) if fr in s.get("satisfies", [])]
         tk = [t["id"] for t in tasks.get("tasks", []) if set(t.get("steps", [])) & set(steps)]

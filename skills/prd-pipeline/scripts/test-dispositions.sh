@@ -84,6 +84,19 @@ else
   fail "a changed disposition was not refused by lock (exit $got)"; sed 's/^/     /' "$work/lock2.txt"
 fi
 
+# Coverage: decisions are not requirements, so a plan must not need a step for DEC-001.
+planned="$work/planned"
+mkdir -p "$planned"
+cp "$clean" "$planned/spec.md"
+printf '%s\n' '# Plan' '' '- **S-001** Persist the preference.' '  - satisfies: FR-001' '  - files: src/prefs.ts' '  - check: `npm test -- theme.persistence`' > "$planned/plan.md"
+if "$chain" plan "$planned" > "$work/plan.txt" 2>&1; then pass "a plan covers requirements and ignores decisions"; else fail "plan demanded a step for a decision"; sed 's/^/     /' "$work/plan.txt"; fi
+
+# Two disposition lines are ambiguous, and a malformed decision id is not silently skipped.
+variant "two disposition lines are refused" 's/^  - disposition: human$/  - disposition: human\n  - disposition: study/' two-disposition
+variant "a malformed decision id is refused" 's/DEC-001/DEC-1/' malformed-id
+
+variant "a lowercase decision id is refused" 's/DEC-001/dec-001/' lowercase-id
+
 echo
 if [ "$failures" -eq 0 ]; then echo "dispositions: all checks passed"; exit 0; fi
 echo "dispositions: $failures check(s) failed"; exit 1

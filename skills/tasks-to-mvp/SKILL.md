@@ -54,10 +54,10 @@ Only a deterministic program can block a merge. Partition deliberately:
 | provenance / signature | |
 | budget and turn caps | |
 | diff-scope (touched only what it declared) | |
-| mutation score on the changed lines (gates the tests, per `land`) | |
+| mutation score on the changed lines (gates the tests, per `ck-ship`) | |
 
 Coverage is reported and never gated: it records what ran, not what was verified. Sampling is a
-lot-level disposition after merge, never the per-change gate (`land`, steps 5 and 8).
+lot-level disposition after merge, never the per-change gate (`ck-ship`, steps 5 and 8).
 
 Four rules make the gate real rather than decorative:
 
@@ -101,7 +101,7 @@ Then:
 - **Partition out-of-scope and nit findings** out of the directive set — that is the anti-review-loop
   guard. Persist them as backlog items rather than discarding them.
 - **Automated review is advisory.** Its findings never block a merge; only a required check can.
-  A reviewer that blocks merges gets switched off (`land`, step 6).
+  A reviewer that blocks merges gets switched off (`ck-ship`, step 6).
 
 The round limit and the repeat-finding stop are enforced in code and are not restated here.
 
@@ -147,7 +147,7 @@ creates a second source of truth that drifts — two such drifts have already be
 ## The lane is the tier, not the size
 
 The size-based fast lane is retired (see `prd-pipeline`, Tiers). Tier decides the ceremony: a
-typo fix in tier 1 goes through `land` with its oracle, and a small change to a payment path is
+typo fix in tier 1 goes through `ck-ship` with its oracle, and a small change to a payment path is
 tier 3 however few lines it touches. Choose the tier in writing, on the item, before starting.
 
 ## Definition of done

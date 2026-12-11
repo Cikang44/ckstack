@@ -148,9 +148,9 @@ Two consequences for this skill:
 ## Slop: name the definition, and do not review for it
 
 Review does not find slop. Review catches intent fit; slop is a measured property of the trajectory
-and the suite, and `land` owns that measurement (step 4 monitors it while the change grows; step 5
+and the suite, and `ck-ship` owns that measurement (step 4 monitors it while the change grows; step 5
 gates on mutation). When a finding or a report says "slop", state which operationalisation it uses:
-the literature has three incompatible ones. This skill's definition is the one in `land`:
+the literature has three incompatible ones. This skill's definition is the one in `ck-ship`:
 unnecessary code volume, control-flow complexity, or maintainability debt beyond what the task
 requires.
 
@@ -200,4 +200,4 @@ sends findings back, never on an instant accept.
 Every finding: classified, evidenced, severity-assigned, and traceable to a criterion or explicitly
 `none`. No finding on an unmodified line. No praise. The reviewer never merges — the human does, and
 reads the criterion and the check result rather than the summary. Findings are advisory: none of
-them blocks a merge, and only a required check can (`land`, step 6).
+them blocks a merge, and only a required check can (`ck-ship`, step 6).

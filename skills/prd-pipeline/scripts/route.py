@@ -70,11 +70,28 @@ def ask_study(line: str) -> dict:
                 "not a request: add `study-ack:` to the line to clear it"])
 
 
+# The files the router reads. Each must be a regular file, or absent.
+READ_FILES = ("spec.md", "plan.md", "tasks.md", chain.LOCK_NAME)
+
+
+def unreadable_file(d: Path) -> str | None:
+    """None when every file the router reads is absent or a regular file; otherwise why one cannot be read.
+
+    A FIFO or device blocks on read, so it would hang the router. A dangling symlink looks absent, so it
+    would route as if the artefact were missing. Both stop, and neither is guessed at.
+    """
+    for name in READ_FILES:
+        path = d / name
+        if path.is_symlink() and not path.exists():
+            return f"{name} is a dangling symlink"
+        if path.exists() and not path.is_file():
+            return f"{name} is not a regular file"
+    return None
+
+
 def lock_problem(d: Path) -> str | None:
     """None when there is no lock or it is well formed; otherwise why it cannot be trusted."""
     path = d / chain.LOCK_NAME
-    if path.is_symlink() and not path.exists():
-        return "spec.lock is a dangling symlink"
     if not path.exists():
         return None
     try:
@@ -95,15 +112,19 @@ def decide(d: Path, tier: str | None) -> dict:
     """Choose the next skill. No branch invokes a study skill; every study request asks.
 
     Order (current behaviour; the owner has not confirmed the precedence):
-      1. a lock that cannot be trusted stops, at any tier;
-      2. a line that mentions a study asks, at any tier, whether or not the spec validates;
-      3. the tier is asked for if it is not declared;
-      4. tier 1 and 2 go to land;
-      5. tier 3 follows the artefacts: the chain's own gates in order.
+      1. a file the router reads that is a dangling link or not a regular file stops, at any tier;
+      2. a lock that cannot be trusted stops, at any tier;
+      3. a line that mentions a study asks, at any tier, whether or not the spec validates;
+      4. the tier is asked for if it is not declared;
+      5. tier 1 and 2 go to land;
+      6. tier 3 follows the artefacts: the chain's own gates in order.
     Drift (a changed or removed locked requirement) goes to spec-evolution at every tier, before any skill.
     Precedence between a study ask and drift: the study ask comes first, because an ask invokes nothing
     and the drift remains after the human answers.
     """
+    problem = unreadable_file(d)
+    if problem is not None:
+        return stop(problem + "; repair it before routing")
     problem = lock_problem(d)
     if problem is not None:
         return stop(problem + "; repair it or re-lock before routing")

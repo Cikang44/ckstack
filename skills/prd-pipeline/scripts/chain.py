@@ -133,8 +133,11 @@ def _digest(item: dict) -> str:
 
 
 def disposition_values(item: dict) -> list[str]:
-    """Normalised disposition values: first word, lower-cased. Used by the validator."""
-    return [v.split()[0].lower() for v in item["attrs"].get("disposition", []) if v.split()]
+    """Each disposition value, stripped and lower-cased, whole. The validator then requires an exact word.
+
+    The whole value, not its first word: `human because the parser is unknown` is not a disposition.
+    """
+    return [v.strip().lower() for v in item["attrs"].get("disposition", []) if v.strip()]
 
 
 def lock_drift(d: Path, spec: dict) -> tuple[list[str], list[str]]:

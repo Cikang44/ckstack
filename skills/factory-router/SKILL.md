@@ -45,8 +45,10 @@ These are the router's current behaviour. The precedence rule below is not yet c
 
 ## The conductor
 
-The conductor does not call this skill yet. Its runtime adapter for T3 Code is not built (see the
-`conductor` skill, `references/t3-code.md`). Until it is, a human or an agent runs the command above.
+The conductor does not call this skill yet. Its T3 Code runtime mapping is partial (see the
+`conductor` skill, `references/t3-code.md`): the CLI transport is chosen, the wait-with-deadline poll
+is not built, and the permission path is dropped. Until the conductor calls this router, a human or
+an agent runs the command above.
 
 ## Oracle
 

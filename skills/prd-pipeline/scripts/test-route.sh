@@ -12,9 +12,10 @@ failures=0
 pass() { echo "ok   $1"; }
 fail() { echo "FAIL $1"; failures=$((failures + 1)); }
 
-# route <dir> <tier> → prints "<action> <skill>" from route.py's JSON, or "error"
+# route <dir> <tier> → prints "<action> <skill>" from route.py's JSON, or "error".
+# Bounded: a router that hangs (on a FIFO, say) must fail the check, not stall the suite.
 route() {
-  python3 "$route" --tier "$2" "$1" 2>/dev/null | python3 -c 'import json,sys
+  timeout 20 python3 "$route" --tier "$2" "$1" 2>/dev/null | python3 -c 'import json,sys
 try:
     r=json.load(sys.stdin)
     if r.get("action")=="ask" and not (r.get("question") and r.get("options")):
@@ -297,6 +298,20 @@ expect "tier 1, locked, spec parses to nothing → stop, not a false spec-evolut
 
 d="$work/non-utf8-spec"; mkdir -p "$d"; printf '\xff\xfe\x00# FR-001\n' > "$d/spec.md"
 expect "a non-UTF-8 spec → stop with a clear reason" "$d" 3 stop -
+
+# --- round 10: a file the router reads that is not a regular file stops, never hangs ---
+d="$work/fifo-lock"; mkdir -p "$d"; valid_spec > "$d/spec.md"; mkfifo "$d/spec.lock"
+expect "a spec.lock that is a FIFO → stop, not a hang" "$d" 3 stop -
+expect "a spec.lock that is a FIFO, tier 1 → stop, not land" "$d" 1 stop -
+
+d="$work/fifo-spec"; mkdir -p "$d"; mkfifo "$d/spec.md"
+expect "a spec.md that is a FIFO → stop, not a hang" "$d" 3 stop -
+
+d="$work/fifo-plan"; mkdir -p "$d"; valid_spec > "$d/spec.md"; "$chain" lock "$d" > /dev/null 2>&1; mkfifo "$d/plan.md"
+expect "a plan.md that is a FIFO → stop, not a hang" "$d" 3 stop -
+
+d="$work/dangling-spec"; mkdir -p "$d"; ln -s "$d/missing-spec.md" "$d/spec.md"
+expect "a dangling spec.md symlink → stop, not prd-authoring" "$d" 3 stop -
 
 # --- the router never names a study skill as its invocation ------------------
 for f in "$work"/*/; do

@@ -93,6 +93,11 @@ if "$chain" plan "$planned" > "$work/plan.txt" 2>&1; then pass "a plan covers re
 
 # Two disposition lines are ambiguous, and a malformed decision id is not silently skipped.
 variant "two disposition lines are refused" 's/^  - disposition: human$/  - disposition: human\n  - disposition: study/' two-disposition
+
+# The value must be exactly one of the three words. A first word followed by a reason is not a disposition.
+variant "a disposition with a trailing reason is refused" 's/disposition: human/disposition: human because the parser is unknown/' trailing-reason
+sed 's/disposition: human/disposition: Human/' "$clean" > "$work/upper-case.md"
+expect "an upper-case disposition is accepted (exit 0)" 0 "$work/upper-case.md"
 variant "a malformed decision id is refused" 's/DEC-001/DEC-1/' malformed-id
 
 variant "a lowercase decision id is refused" 's/DEC-001/dec-001/' lowercase-id

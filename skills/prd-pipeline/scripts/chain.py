@@ -29,7 +29,14 @@ import sys
 from pathlib import Path
 
 ID_ITEM = re.compile(r"^\s*[-*]?\s*\*{0,2}([A-Z]{1,3}-\d{3,})\*{0,2}\s*(?:[—:-]\s*)?(.*)$")
-ATTR = re.compile(r"^\s*[-*]?\s*(satisfies|files|check|step|scenario|size)\s*:\s*(.+)$", re.I)
+ATTR = re.compile(r"^\s*[-*]?\s*(satisfies|files|check|step|scenario|size|disposition|owner|options|affects|study|cost)\s*:\s*(.+)$", re.I)
+# Tier-3 open decisions. Each needs a disposition: a human, a researcher call, or a study.
+DEC_DISPOSITIONS = {"human", "researcher", "study"}
+STUDY_ID = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")  # tracker key and number, e.g. APIPE-75
+COST = re.compile(r"\d+(?:\.\d+)?\s*[A-Za-z]+")  # a number and a unit, e.g. 20 calls
+DEC_REF = re.compile(r"\bDEC-\d{3,}\b")
+FR_REF = re.compile(r"\bFR-\d{3,}\b")
+DEC_DIGEST_KEYS = ("disposition", "owner", "options", "affects", "study", "cost")
 SHALL = re.compile(r"\b(SHALL|MUST)\b")  # uppercase only: RFC 8174 makes lowercase non-normative
 # ISO/IEC/IEEE 29148 5.2.7 names the ambiguous constructs a requirement reviewer must
 # flag. These are lexical and therefore mechanical; judging whether a hit is a real
@@ -58,7 +65,7 @@ def read(directory: Path, name: str) -> str | None:
     return p.read_text(encoding="utf-8")
 
 
-def parse_items(text: str, prefix: str) -> list[dict]:
+def parse_items(text: str, prefix: str, stop_at_heading: bool = False) -> list[dict]:
     """Items are a bold id line plus its indented attributes.
 
     A blank line ends the item only on the second consecutive blank, because a
@@ -74,6 +81,12 @@ def parse_items(text: str, prefix: str) -> list[dict]:
         if m and m.group(1).startswith(prefix):
             cur = {"id": m.group(1), "head": m.group(2), "attrs": {}, "body": []}
             items.append(cur)
+            gap = 0
+            continue
+        # Decision items stop at the next heading. Requirement parsing does not, because
+        # changing that would change existing spec.lock digests (measured on paseoc-itsaplan-migration).
+        if stop_at_heading and line.lstrip().startswith("#"):
+            cur = None
             gap = 0
             continue
         if cur is None:
@@ -112,7 +125,16 @@ def _digest(item: dict) -> str:
     the digest is what turns "traced" into "traced and unchanged".
     """
     material = "\n".join([item["head"].strip(), *sorted(c.strip() for c in item["attrs"].get("check", []))])
+    if item["id"].startswith("DEC"):
+        material += "\n" + "\n".join(
+            f"{k}={v.strip()}" for k in DEC_DIGEST_KEYS for v in sorted(item["attrs"].get(k, []))
+        )
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:16]
+
+
+def _lockable(spec: dict) -> list[dict]:
+    """Everything the lock records: requirement text, and each decision's disposition."""
+    return list(spec.get("requirements", [])) + list(spec.get("decisions", []))
 
 
 def read_lock(d: Path) -> dict:
@@ -170,7 +192,44 @@ def cmd_spec(d: Path) -> tuple[int, list[str], list[str], dict]:
             warn.append(f"line {i}: lowercase imperative has no normative force")
     if not re.search(r"^#+\s*(non-?functional|quality)", text, re.I | re.M):
         warn.append("no NFR/quality section; name the characteristics or say 'not applicable'")
-    return (1 if err else 0), err, warn, {"requirements": reqs}
+
+    decs = parse_items(text, "DEC", stop_at_heading=True)
+    dec_ids = {d["id"] for d in decs}
+    req_ids = set(seen)
+    dec_seen: dict[str, int] = {}
+    for d in decs:
+        a = d["attrs"]
+        dec_seen[d["id"]] = dec_seen.get(d["id"], 0) + 1
+        disp = (a.get("disposition") or [""])[0].lower()
+        if disp not in DEC_DISPOSITIONS:
+            err.append(f"{d['id']}: disposition must be one of human, researcher, study (got '{disp or 'none'}')")
+        if not a.get("owner"):
+            err.append(f"{d['id']}: no owner: (name the role that answers it)")
+        options = {o.strip() for o in (a.get("options") or [""])[0].split(";") if o.strip()}
+        if len(options) < 2:
+            err.append(f"{d['id']}: options: needs at least two distinct options, separated by ';'")
+        affects = FR_REF.findall(" ".join(a.get("affects", [])))
+        if not affects:
+            err.append(f"{d['id']}: no affects: FR-NNN (a decision that touches no requirement is not needed)")
+        for fr in affects:
+            if fr not in req_ids:
+                err.append(f"{d['id']}: affects {fr}, which is not in the spec")
+        if disp == "study":
+            study = (a.get("study") or [""])[0]
+            if not STUDY_ID.match(study):
+                err.append(f"{d['id']}: disposition study needs study: <key-number, e.g. APIPE-75> (got '{study}')")
+            else:
+                warn.append(f"{d['id']}: study {study} is not resolved by chain.py; check it exists in the tracker")
+            cost = (a.get("cost") or [""])[0]
+            if not COST.search(cost):
+                err.append(f"{d['id']}: disposition study needs cost: with a number and a unit (got '{cost}')")
+    for did, n in dec_seen.items():
+        if n > 1:
+            err.append(f"{did}: defined {n} times")
+    for i, line in enumerate(text.splitlines(), 1):
+        if CLARIFY.search(line) and not any(ref in dec_ids for ref in DEC_REF.findall(line)):
+            err.append(f"line {i}: [NEEDS CLARIFICATION] cites no open decision (add DEC-nnn from ## Open decisions)")
+    return (1 if err else 0), err, warn, {"requirements": reqs, "decisions": decs}
 
 
 def cmd_plan(d: Path, spec: dict) -> tuple[int, list[str], list[str], dict]:
@@ -181,7 +240,7 @@ def cmd_plan(d: Path, spec: dict) -> tuple[int, list[str], list[str], dict]:
     err, warn = [], []
     if not steps:
         err.append("no S-NNN steps in plan.md")
-    fr_ids = {r["id"] for r in spec.get("requirements", [])}
+    fr_ids = {r["id"] for r in _lockable(spec)}
     for s in steps:
         sat = []
         for entry in s["attrs"].get("satisfies", []):
@@ -259,18 +318,18 @@ def cmd_trace(d: Path) -> tuple[int, list[str], list[str], dict]:
     locked = lock.get("requirements", {})
     stale: list[str] = []
     if locked:
-        for it in spec.get("requirements", []):
+        for it in _lockable(spec):
             before = locked.get(it["id"])
             if before is not None and before != _digest(it):
                 stale.append(it["id"])
-        for gone in sorted(set(locked) - {it["id"] for it in spec.get("requirements", [])}):
+        for gone in sorted(set(locked) - {it["id"] for it in _lockable(spec)}):
             err.append(f"{gone}: present in spec.lock, absent from spec.md (removed without a delta)")
     else:
         warn.append("no spec.lock: run `chain.py lock` and commit it, or staleness cannot be detected")
 
     step_map = {s["id"]: s for s in plan.get("steps", [])}
     rows = []
-    for r in spec.get("requirements", []):
+    for r in _lockable(spec):
         fr = r["id"]
         steps = [s["id"] for s in plan.get("steps", []) if fr in s.get("satisfies", [])]
         tk = [t["id"] for t in tasks.get("tasks", []) if set(t.get("steps", [])) & set(steps)]
@@ -323,10 +382,10 @@ def main(argv: list[str]) -> int:
             # prevent, so require an explicit `--accept-change` to overwrite.
             prior = read_lock(directory).get("requirements", {})
             changed = [
-                it["id"] for it in spec.get("requirements", [])
+                it["id"] for it in _lockable(spec)
                 if prior.get(it["id"]) is not None and prior[it["id"]] != _digest(it)
             ]
-            removed = sorted(set(prior) - {it["id"] for it in spec.get("requirements", [])})
+            removed = sorted(set(prior) - {it["id"] for it in _lockable(spec)})
             if (changed or removed) and "--accept-change" not in argv:
                 code = 1
                 if changed:
@@ -336,7 +395,7 @@ def main(argv: list[str]) -> int:
                 print("Record the delta, re-plan the affected steps, then re-lock with "
                       "--accept-change once a human has approved.", file=sys.stderr)
             else:
-                write_lock(directory, spec.get("requirements", []))
+                write_lock(directory, _lockable(spec))
                 print(f"locked {len(spec.get('requirements', []))} requirements in {directory / LOCK_NAME}")
                 if changed or removed:
                     print(f"accepted change to: {', '.join(changed + removed)}")

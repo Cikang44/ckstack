@@ -52,6 +52,7 @@ indented `key: value` attributes, then an optional `Scenario:` block.
 | Artefact | Ids | Required attributes |
 |---|---|---|
 | `spec.md` | `FR-NNN` | `check:`, a `Scenario:` |
+| `spec.md`, open decisions | `DEC-NNN` | `disposition:` (`human`, `researcher` or `study`), `owner:`, `options:` (two or more, `;`-separated), `affects: FR-…`; `study:` and `cost:` when the disposition is `study` |
 | `plan.md` | `S-NNN` | `satisfies: FR-…`, `files:`, `check:` |
 | `tasks.md` | `T-NNN` | `step: S-…`, `files:`, `check:` |
 

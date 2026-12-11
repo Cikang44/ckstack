@@ -54,8 +54,14 @@ number becomes a requirement nobody agreed to.
    efficiency, reliability, maintainability…) and write a requirement under each, or state
    "not applicable — <reason>". An open "Non-functional requirements" heading is where agents
    write nothing at all.
-7. **Unknowns are inline and blocking.** `[NEEDS CLARIFICATION: <question>]`, always closed with
-   `]`. Each one is a question for the human at the gate; never resolve one by guessing.
+7. **Unknowns are inline and blocking.** `[NEEDS CLARIFICATION: DEC-nnn <question>]`, always closed
+   with `]`. Each one is a question for the human at the gate; never resolve one by guessing. Each
+   one cites an item under `## Open decisions` (rule 8).
+8. **Every open decision has a disposition.** Each `DEC-nnn` item gives the question, at least two
+   options separated by `;`, `owner:` (the role that answers it), `affects: FR-…` (the requirements
+   it touches), and `disposition:`. The disposition is `human`, `researcher`, or `study`. A `study`
+   disposition also gives `study:` (the tracker key and number of an existing study) and `cost:`
+   (a number and a unit, such as `20 calls`). An agent never starts a study; the owner decides.
 
 ## What belongs in the spec, and what does not
 
@@ -131,15 +137,19 @@ by path. The item body belongs to the human who wrote the requirement.
 
 ## Handoff
 
-Give the human **the requirement list only**. Not the plan, not your reasoning, not the research.
-The gate is cheap because it is narrow: they are checking that what will be built is what they
-meant. Asking them to review prose about prose is the failure mode this stage exists to avoid.
+Give the human **the requirement list and the open-decisions list**. Not the plan, not your
+reasoning, not the research. The decisions list is not research: it is each question, its options,
+the cost of a study if one is proposed, and its disposition. The gate is cheap because it is narrow:
+they are checking that what will be built is what they meant, and that every open question has an
+owner and a disposition. Asking them to review prose about prose is the failure mode this stage
+exists to avoid.
 
 Questions to put to them:
 
 1. Is anything here not what you meant?
 2. Is anything here that you did not ask for? (scope escape)
 3. Do the `human-verified` checks match what you are willing to personally verify?
+4. Is each open decision's disposition right, and is a study worth its cost where one is proposed?
 
 ## Output contract
 

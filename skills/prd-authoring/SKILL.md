@@ -97,8 +97,10 @@ Hand off to `prd-to-spec` only when all five hold:
 2. **Success measures** agreed, graded, and at least one checkable at MVP.
 3. **Invariants and shared concepts settled** — the things that would corner you later. If the
    first epic's design would invalidate the second's, this is not settled.
-4. **Every deferred decision has an owner and a date.** An unowned decision becomes an invented
-   requirement at the first ambiguity.
+4. **Every deferred decision has an owner, a date, and a disposition:** `human`, `researcher` or
+   `study`. A `study` disposition also carries a rough cost, in a number and a unit. An unowned
+   decision becomes an invented requirement at the first ambiguity. `prd-to-spec` and `chain.py spec`
+   enforce the same format later, so an incomplete decision is caught here first.
 5. **First slice chosen.** Not the whole plan — the first thing worth building.
 
 Length is a by-product, not a criterion. One page is the target because the reader is a human who

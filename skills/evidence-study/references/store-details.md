@@ -11,8 +11,9 @@ Two facts that decide the shape, both measured:
 
 - itsaplan returns a project's issues flat, with no parent filter; a 186-item tree still shows
   186 cards. The tree is for ownership, not for de-cluttering. This is why facts are comments.
-- Label creation needs **project role 20 (Admin)**. Role 15 returns `403`. Check this in
-  Phase 0, not after the first fact.
+- Label creation is gated by the **`labels.create` permission row** in `get_project` permissions,
+  not by a role number. Check that row in Phase 0, not after the first fact. Evidence: the
+  itsaplan ledger, APIPE-66, F3.5.
 
 ### Files are not the store
 
@@ -52,9 +53,11 @@ tool names follows the server's own contract, where pinning REST paths would not
 
 Two itsaplan behaviours that will silently corrupt a ledger if assumed away:
 
-- **The issue feed is newest-first and caps at 100 rows**, with a `nextCursor` object that does
-  **not** advance when re-sent. Read one large page and match on the fact ID in the body; do not
-  loop on the cursor.
+- **The issue feed is newest-first.** Its row cap is **unmeasured, not contradicted**. The only
+  cap test covered `list_issues_all_projects`, which returned 500 rows at `limit=500`. The
+  per-project and feed caps were not measured above 100, so a 100-row cap is still possible:
+  compare the row count with the expected total. A `nextCursor` object does **not** advance when
+  re-sent. Read one large page and match on the fact ID in the body; do not loop on the cursor.
 - **A comment body is markdown**, so a fact's ID is `**F1.7**` at the start of the text, not a
   `<strong>` element. A matcher that assumes HTML finds nothing and re-posts the whole ledger.
 

@@ -5,7 +5,11 @@ The agent is injected, so everything here is testable without one: the retry bud
 gates (a command, the diff scope, the batch bound), the merge packet, and the guard on the local merge.
 Fail closed throughout: a gate that raises fails, and an attempt that raises counts as an attempt.
 """
+import argparse
+import json
+import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -139,3 +143,74 @@ def merge_local(repo, branch: str, integration: str) -> dict:
             Path(tmp).rmdir()
         except OSError:
             pass
+
+
+def record_attempt(state: Path, failure: str, budget: int = BUDGET) -> dict:
+    """Count one failed attempt in a file that survives a restart. A spent budget stays spent."""
+    data = {"attempts": 0, "failures": []}
+    if state.exists():
+        data = json.loads(state.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("attempts"), int) or not isinstance(data.get("failures"), list):
+            raise ValueError("attempt counter file is not in the expected shape")
+    if data["attempts"] < budget:
+        data["attempts"] += 1
+        data["failures"].append(failure)
+        tmp = state.with_suffix(state.suffix + ".tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        os.replace(tmp, state)
+    return {"attempts": data["attempts"], "budget": budget, "escalate": data["attempts"] >= budget,
+            "failures": data["failures"]}
+
+
+def main(argv: list) -> int:
+    parser = argparse.ArgumentParser(description="Slice loop helpers for ck-deliver.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    red = sub.add_parser("red", help="the oracle must fail before the change")
+    red.add_argument("--repo", required=True); red.add_argument("--oracle", required=True)
+    gates = sub.add_parser("gates", help="run the scope, size, oracle and mutation gates, in order")
+    gates.add_argument("--repo", required=True); gates.add_argument("--base", required=True)
+    gates.add_argument("--declare", required=True, help="comma-separated declared files")
+    gates.add_argument("--oracle", required=True); gates.add_argument("--mutation")
+    gates.add_argument("--limit", type=int, default=BATCH_LIMIT)
+    attempt = sub.add_parser("attempt", help="count a failed attempt; escalate when the budget is spent")
+    attempt.add_argument("--state", required=True); attempt.add_argument("--failure", required=True)
+    attempt.add_argument("--budget", type=int, default=BUDGET)
+    merge = sub.add_parser("merge", help="merge a branch into a local integration branch")
+    merge.add_argument("--repo", required=True); merge.add_argument("--branch", required=True)
+    merge.add_argument("--into", required=True)
+    args = parser.parse_args(argv)
+
+    if args.cmd == "red":
+        ok, detail = command_gate(args.oracle, args.repo)()
+        print(json.dumps({"ready": not ok, "reason": "the oracle already passes: there is no failing test for this change" if ok else "the oracle fails before the change", "detail": detail}))
+        return 1 if ok else 0
+    if args.cmd == "gates":
+        gate_list = [("scope", scope_gate(args.repo, args.base, [f for f in args.declare.split(",") if f])),
+                     ("size", size_gate(args.repo, args.base, args.limit)),
+                     ("oracle", command_gate(args.oracle, args.repo))]
+        if args.mutation:
+            gate_list.append(("mutation", command_gate(args.mutation, args.repo)))
+        results = []
+        for name, gate in gate_list:
+            ok, detail = _safe(gate)
+            results.append({"name": name, "ok": ok, "detail": detail})
+            if not ok:
+                break
+        done = all(r["ok"] for r in results)
+        print(json.dumps({"ok": done, "results": results}))
+        return 0 if done else 1
+    if args.cmd == "attempt":
+        try:
+            out = record_attempt(Path(args.state), args.failure, args.budget)
+        except (OSError, ValueError) as error:
+            print(json.dumps({"error": str(error)}))
+            return 2
+        print(json.dumps(out))
+        return 1 if out["escalate"] else 0
+    result = merge_local(args.repo, args.branch, args.into)
+    print(json.dumps(result))
+    return {"merged": 0, "conflict": 1}.get(result["status"], 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

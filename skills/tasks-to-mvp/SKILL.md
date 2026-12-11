@@ -54,6 +54,10 @@ Only a deterministic program can block a merge. Partition deliberately:
 | provenance / signature | |
 | budget and turn caps | |
 | diff-scope (touched only what it declared) | |
+| mutation score on the changed lines (gates the tests, per `land`) | |
+
+Coverage is reported and never gated: it records what ran, not what was verified. Sampling is a
+lot-level disposition after merge, never the per-change gate (`land`, steps 5 and 8).
 
 Four rules make the gate real rather than decorative:
 
@@ -96,9 +100,10 @@ Then:
   `accepted` cannot carry a blocker.
 - **Partition out-of-scope and nit findings** out of the directive set — that is the anti-review-loop
   guard. Persist them as backlog items rather than discarding them.
-- **Stop on no-new-findings, not on a round counter.** If a round repeats only findings already
-  seen, escalate to a human instead of paying for another pass.
-- **Cap rounds** (two is a reasonable default) and fail loudly at the cap.
+- **Automated review is advisory.** Its findings never block a merge; only a required check can.
+  A reviewer that blocks merges gets switched off (`land`, step 6).
+
+The round limit and the repeat-finding stop are enforced in code and are not restated here.
 
 Expect roughly half of automated review suggestions to be wrong at a tuned operating point, and
 expect review latency to rise. Automated review buys detection at the cost of time — budget it.
@@ -109,20 +114,18 @@ This is the one control that does not degrade gracefully. No role merges and no 
 protected branch. A human reads the diff and the criterion checks, and merges.
 
 **Acceptance is not completion, and the board now says so.** When the reviewer accepts, the
-conductor parks the run at `awaiting_merge` and projects the review state — not `Done`. `Done` is
-written only when a merge is observed: a `/paseo approve` comment, or a forge webhook if one is
-wired. A run that waits past `merge_wait_ms` (default 7 days) fails with `no merge observed`
+conductor parks the run in review, not in Done. `Done` is
+written only when a merge is observed: an approval on the item, or a forge webhook if one is wired. A run that waits past the route's merge window fails with `no merge observed`
 rather than sitting live forever.
 
 So there are two distinct operator actions, and conflating them is the failure this gate prevents:
 
 | You mean | Do |
 |---|---|
-| "this change is good, ship it" | merge it, then `/paseo approve` |
+| "this change is good, ship it" | merge it, then approve it on the item |
 | "this change is good but not yet" | nothing — the run stays in review |
 
-Never approve and merge as one gesture without checking that they agree. If `/paseo approve` is
-sent before the merge, the board claims shipped work that is not shipped, which is the exact defect
+Never approve and merge as one gesture without checking that they agree. If the approval is sent before the merge, the board claims shipped work that is not shipped, which is the exact defect
 this gate was built to remove.
 
 **Guard the human gate itself.** A confident agent with a fabricated rationale can talk a person
@@ -141,12 +144,11 @@ creates a second source of truth that drifts — two such drifts have already be
 - A timeout is a failure, not a pause. "Agent stopped responding" is never "done".
 - Budget caps are per role and reserved **before** the role runs, not reconciled after.
 
-## Fast lane
+## The lane is the tier, not the size
 
-Single file, under ~100 lines, obvious change: skip review isolation and go straight to human
-review. Write the requirement in the item, implement, verify, merge. Choose the lane in writing
-before starting — full ceremony on a typo fix is how these pipelines get abandoned, and the fast
-lane on a payment path is how they ship defects.
+The size-based fast lane is retired (see `prd-pipeline`, Tiers). Tier decides the ceremony: a
+typo fix in tier 1 goes through `land` with its oracle, and a small change to a payment path is
+tier 3 however few lines it touches. Choose the tier in writing, on the item, before starting.
 
 ## Definition of done
 
@@ -163,36 +165,12 @@ $0.40–1.20 at standard frontier rates, so ~100 items is $40–120/month. **Rev
 constraint** — at 30–60 minutes per accepted change, 100 items is 50–100 hours. Budget reviewer
 capacity, and split tasks until each is reviewable in one sitting.
 
-## Plane and Paseo: how a task actually runs
+## Conductor: how this stage runs
 
-Verified against `paseo-plane` at commit `1979f80`, deployed 2026-12-07.
+The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
+who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
 
-**Trigger.** The item must be in one of the route's `from_state_ids` **or** carry the route's
-`label_trigger` label. A comment is exempt from the state gate, so a comment can steer a live run
-while the board shows nothing — a run that is not visible on the board may still be running.
+Stage-specific, and only what differs at this stage: it drives the conductor's `run` command. `done` is projected only
+when a merge is observed, and no role holds the tracker token, pushes, or merges — the worker's
+authority ends at a commit on its worktree branch.
 
-**One run per item.** A Postgres partial unique index enforces at most one non-terminal run per
-`(mode, workspace, project, item)`. Starting a second `plane_run` on an item with an active run is
-a no-op, not a second worker. To hand work on, `plane_steer`; to stop, `plane_cancel`.
-
-**States.** The conductor writes `running` → (`review`, if a distinct Review state exists) →
-`blocked` on input needed → `done` on acceptance, and `done` requires a human to have merged. If
-the project has no distinct Review state, `review` shares an id with `running` and the transition
-is a clean no-op — the board will not show "under review".
-
-**Labels.** `running`, `needs_input`, `failed`, `reviewing`. An undefined label is skipped, not
-created: the projection logs `effects.label_missing`. Never assume a label applied because the code
-asked for it.
-
-**What the run gives you back.** One comment per role turn, carrying
-`[role:<role>][run:<id>][seq:<n>]` plus a reference (`path:line`, commit sha). The diff is not in
-the comment — read the branch named in the worker's report. The full report lives in the run ledger,
-not the thread.
-
-**Authority.** No role holds the Plane token, pushes, merges, or writes `done`. The worker's
-authority ends at a commit on its worktree branch. If you are executing a task through `plane_run`,
-you cannot merge, and asking for the token is out of scope.
-
-**The command you want is usually not `plane_run`.** `plane_ask` for a question, `plane_research`
-for a topic, `plane_run` only for code. Using `plane_run` for a question opens a worktree and bills
-a worker pass for nothing.

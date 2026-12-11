@@ -29,19 +29,35 @@ tool's: it is `chain.py trace`.
 |---|---|---|---|---|
 | 1 | `prd-to-spec` | PRD (free prose, from anyone) | `spec.md` | human reads requirements only |
 | 2 | `spec-to-plan` | `spec.md` | `plan.md` | complete backward coverage |
-| 3 | `plan-to-tasks` | `plan.md` | `tasks.md` + Plane sub-issues | one reviewer-sized unit each |
+| 3 | `plan-to-tasks` | `plan.md` | `tasks.md` + tracker items | one reviewer-sized unit each |
 | 4 | `tasks-to-mvp` | `tasks.md` | merged code | required CI check |
 
-Load the one for the boundary you are crossing. Do not load all four to make a small change — use
-the fast lane in `tasks-to-mvp` instead.
+Load the one for the boundary you are crossing. Do not load all four to make a small change.
+
+## Tiers: which stages run is decided by blast radius
+
+The four stages above are **tier 3** (staged) machinery. Most work does not need them. `land` owns
+the tier table, the cadence and the gate for each tier; this section says only which stages a tier
+runs.
+
+| Tier | Runs | Why |
+|---|---|---|
+| 1 Continuous | `land` only; the framed issue is the artefact, carrying its `FR-NNN` id | the oracle test names the id, so the change stays traceable |
+| 2 Batched | `land`, with a one-paragraph spec that carries its `FR-NNN` id and `check:` | shared code needs a written intent, not a chain |
+| 3 Staged | `prd-authoring` → `prd-to-spec` → `spec-to-plan` → `plan-to-tasks` → `tasks-to-mvp`, with `chain.py` | payments, auth, migrations and anything a regulator reads |
+
+Move up by blast radius, never down because a diff is small: a 30-line change to a payment path is
+tier 3. The batch bound (under ~400 changed lines) sizes a unit of work inside a tier. It never
+selects a tier. Pick the tier in writing, on the item, before starting.
 
 ## Artefact shape
 
-All three files live under `specs/<feature>/` and share one convention: `- **ID** statement`, then
-indented `key: value` attributes, then an optional `Scenario:` block.
+Every tier keeps its ids. At tier 3 the three files below live under `specs/<feature>/` and share one
+convention: `- **ID** statement`, then indented `key: value` attributes, then an optional `Scenario:`
+block. Tiers 1 and 2 carry the same `FR-NNN` id in the issue or the paragraph.
 
 ```markdown
-- **FR-001** The system SHALL persist the theme choice per user account.
+- **FR-001** The system persists the theme choice per user account.
   - check: `npm test -- theme.persistence`
   - Scenario: persistence
     - Given a signed-in user who chose dark
@@ -56,14 +72,18 @@ indented `key: value` attributes, then an optional `Scenario:` block.
 | `plan.md` | `S-NNN` | `satisfies: FR-…`, `files:`, `check:` |
 | `tasks.md` | `T-NNN` | `step: S-…`, `files:`, `check:` |
 
-Requirements use uppercase `SHALL`/`MUST` only: RFC 8174 makes lowercase non-normative, so a
-lowercase imperative is a sentence, not a requirement. Use them sparingly — RFC 2119 reserves
-imperatives for interoperation and harm-limiting, not for imposing style.
+Requirements are plain present-tense statements. No normative keyword is required: `chain.py`
+does not read one, and a requirement's force comes from its `check:`.
 
 ## Validation
 
 ```bash
-C=~/.agents/skills/prd-pipeline/scripts/chain.py
+# chain.py ships inside the prd-pipeline skill. Resolve it wherever this host installed
+# that skill; set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
+C="${CKSTACK_SKILLS:-}/prd-pipeline/scripts/chain.py"
+[ -f "$C" ] || C=$(ls ~/.agents/skills/prd-pipeline/scripts/chain.py \
+                     ~/.claude/skills/prd-pipeline/scripts/chain.py 2>/dev/null | head -1)
+[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS" >&2; exit 2; }
 $C spec  specs/<feature>   # requirements well-formed
 $C plan  specs/<feature>   # every step answers a real requirement; every requirement has a step
 $C tasks specs/<feature>   # every task lands on a real step; every step has a task
@@ -104,23 +124,19 @@ items — unique identifiers, normative force, verification method, traceability
 permits "no physical documentation, so long as required content is easily available and logically
 organized". The content is mandatory; the document is not.
 
-## Where Plane fits each stage
+## Conductor: how this stage runs
 
-Each stage skill carries its own "Plane and Paseo" section, adapted to what that stage can actually
-do. The facts are the same everywhere and verified against `paseo-plane` at commit `1979f80`:
+The conductor's behaviour is the same at every stage: the trigger, one run per item, the command
+table, the comment convention, and who may write. It is defined once, in the `conductor` skill
+(`skills/conductor/SKILL.md`). Read it there; do not restate it.
 
-- a run triggers on an eligible **state or** a `label_trigger` label, and a comment bypasses the
-  state gate;
-- the conductor writes `running`, `blocked` and `done`; a distinct `review` state is promised but
-  needs someone to create it in Plane, because the bot cannot;
-- the board is a projection of run state, not the record of it — the record is the item's comment
-  thread plus the run ledger;
-- `plane_ask` for a question, `plane_research` for a topic, `plane_run` only for code.
+Stage-specific, and only what differs here: the stage's output is a file in the repository
+(`spec.md`, `plan.md` or `tasks.md`), referenced from the item by path (invariant C9).
 
-Do not copy this list into a stage skill. Adapt the one file that owns the fine detail.
+## The size-based fast lane is retired
 
-## Fast lane
-
-Change under ~100 lines or a single file: skip stages 2 and 3. Write a short requirement in the
-work item, execute, verify, human merge. The chain costs roughly two extra review passes and is
-not worth spending on a typo. Pick the lane in writing, on the item, before starting.
+The old rule skipped stages 2 and 3 for any change under ~100 lines or a single file. The cost
+argument was right: the chain adds review passes a typo does not need. The selector was wrong. Size
+does not measure what a change can break, so a small change to a payment path would have skipped
+the gates it needs. Tier decides ceremony now (see Tiers above), and `land` runs tier 1 with its
+oracle gate.

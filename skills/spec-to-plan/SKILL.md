@@ -7,6 +7,9 @@ description: Turn numbered requirements into an ordered design plan where every 
 
 Decide *how*, in units a reviewer can bound, without touching the requirements.
 
+**Tier 3 only** (see `prd-pipeline`, Tiers). A tier 2 change names its files and its `check:` in
+its one-paragraph spec; it has no plan.
+
 **Ends with:** `plan.md` that passes `chain.py plan`, meaning every step satisfies a real
 requirement and every requirement has at least one step.
 
@@ -69,8 +72,10 @@ Write down, in `plan.md` prose above the step list:
 - what you are deliberately **not** doing, and why;
 - the rollback: how to undo this if it ships broken.
 
-Keep it to what the executor needs. A plan that restates the requirements is two artefacts doing
-one job, and they will disagree eventually.
+Keep it to what the executor needs, at most about a page. A plan that restates the requirements is
+two artefacts doing one job, and they will disagree eventually. The steps are the batch bound, not
+the prose: each `S-NNN` is one reviewable change under ~400 lines, so a long design section cannot
+be used to justify a large step.
 
 ## The traceability you must not skip
 
@@ -83,53 +88,23 @@ the step *actually* satisfies it — that is a judgement. Apply it:
 Requirements with `check: human-verified` will have steps whose checks are also human. That is
 consistent, and it is the set a human must personally sign off in the merge.
 
-## Plane and Paseo: how this stage actually runs
+## Conductor: how this stage runs
 
-Verified against `paseo-plane` at commit `1979f80`, deployed 2026-12-07. Do not restate this
-section in another skill — cite it.
+The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
+who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
 
-**Trigger.** A run starts when the item is in one of the route's `from_state_ids` **or** carries
-the route's `label_trigger` label. These are alternatives, not both. Comments are exempt from the
-state gate (a comment payload carries no state), which is why a comment can steer a run while the
-board shows nothing.
-
-**States the conductor writes.** `running` (from groups `backlog`/`unstarted`), `review` (from
-group `started`, written on the first round that sends findings back — never on an instant accept),
-`blocked` (from `started`), `done` (from `started`). If the project has no distinct Review state,
-`review` shares an id with `running` and the transition returns `already_in_target_state` — a clean
-no-op, not a corruption. **The board cannot show "under review" until someone creates a distinct
-state in Plane**; the bot lacks admin rights to create one.
-
-**Labels.** `running`, `needs_input`, `failed`, `reviewing`. A label the project does not define is
-silently skipped, so a missing `paseo:reviewing` means the projection logs
-`effects.label_missing` and the board does not change. Check the log before assuming a label
-applied.
-
-**Commands**, via MCP tools on the `paseo-plane` server or the `/paseo` comment prefix:
-
-| Need | Use | Never |
-|---|---|---|
-| a question | `plane_ask` (one turn, no worktree) | `plane_run` |
-| research a topic | `plane_research` (planner + researchers, posts a finding) | researching in your own context |
-| change code | `plane_run` (planner → worker → reviewer, worktree) | `plane_run` for a question |
-| redirect a live run | `plane_steer` | starting a second run |
-| stop | `plane_cancel` | deleting the item |
-
-**Comment convention.** Every role turn posts one comment carrying
-`[role:<role>][run:<id>][seq:<n>]` and a reference (`path:line`, commit sha). The full report stays
-in the run ledger. Do not paste a report into a comment, and do not post one comment per step.
-
-**Who writes what.** No role holds the Plane token. Every external write goes through the
-conductor's outbox, idempotent by `external_id`. If you are a role, you return a report and stop.
-
-**Artefact provenance.** The conductor does not know what a spec is. An artefact you produce —
-`spec.md`, `plan.md`, a delta — must be written into the repository, and referenced from the item
-by path. The item body belongs to the human who wrote the requirement.
+Stage-specific, and only what differs at this stage: nothing. The plan is an artefact in the
+repository, referenced from the item by path.
 
 ## Self-check
 
 ```bash
-C=~/.agents/skills/prd-pipeline/scripts/chain.py
+# chain.py ships inside the prd-pipeline skill. Resolve it wherever this host installed
+# that skill; set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
+C="${CKSTACK_SKILLS:-}/prd-pipeline/scripts/chain.py"
+[ -f "$C" ] || C=$(ls ~/.agents/skills/prd-pipeline/scripts/chain.py \
+                     ~/.claude/skills/prd-pipeline/scripts/chain.py 2>/dev/null | head -1)
+[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS" >&2; exit 2; }
 $C plan  specs/<feature>
 $C trace specs/<feature>    # requirement → step → task → check; tasks may be missing yet
 ```

@@ -7,6 +7,9 @@ description: Turn a PRD or product intent into falsifiable, numbered requirement
 
 Turn intent into requirements a machine can check and a human can falsify.
 
+**Tier 3 only** (see `prd-pipeline`, Tiers). Tier 2 writes a one-paragraph spec directly, carrying
+its `FR-NNN` id and `check:`, without a run of this skill. Tier 1 carries the same id in its issue.
+
 **Ends with:** `specs/<feature>/spec.md` that passes `chain.py spec`, and a human who has read
 the requirement list — not the plan.
 
@@ -37,9 +40,9 @@ number becomes a requirement nobody agreed to.
 
 1. **One numbered statement per requirement.** Without an id, a review finding cannot cite what it
    violates, and traceability is impossible downstream.
-2. **Uppercase `SHALL` or `MUST`.** Lowercase is non-normative (RFC 8174). But do not spray them:
-   RFC 2119 reserves imperatives for interoperation and harm-limiting, not for imposing style. A
-   spec where every line is MUST has no strong lines.
+2. **Plain present tense.** Write the behaviour as a statement: "The system persists the theme per
+   account", not "The system SHALL persist…". No normative keyword is required; the check carries
+   the force, and `chain.py` no longer reads for `SHALL`.
 3. **Every requirement gets a `check:`.** One of:
    - a shell command or test name — the preferred form;
    - `human-verified: <what a person must look at>` — a *deliberate* human gate.
@@ -47,9 +50,9 @@ number becomes a requirement nobody agreed to.
 4. **Every requirement gets a `Scenario:`.** `Given/When/Then`, three to five steps, **asserting
    on observable output**. Never on internal state or a database row — that is the thing you are
    free to change.
-5. **Conditional requirements use EARS.** `WHEN <trigger> the system SHALL <response>`, one
-   trigger at most. Do not use EARS for unconditional requirements; it adds noise without
-   removing ambiguity.
+5. **Conditionals are a Scenario, not a syntax.** Put the trigger in the `Given`/`When` of the
+   scenario and the response in its `Then`. There is no separate conditional grammar: EARS adds a
+   second notation for a case a scenario already states, and it is not used here.
 6. **NFRs get named slots.** Pick three to five quality characteristics (security, performance
    efficiency, reliability, maintainability…) and write a requirement under each, or state
    "not applicable — <reason>". An open "Non-functional requirements" heading is where agents
@@ -81,7 +84,13 @@ reject as a whole. If the spec needs more than roughly fifteen requirements, it 
 ## Self-check before handoff
 
 ```bash
-python3 ~/.agents/skills/prd-pipeline/scripts/chain.py spec specs/<feature>
+# chain.py ships inside the prd-pipeline skill. Resolve it wherever this host installed
+# that skill; set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
+C="${CKSTACK_SKILLS:-}/prd-pipeline/scripts/chain.py"
+[ -f "$C" ] || C=$(ls ~/.agents/skills/prd-pipeline/scripts/chain.py \
+                     ~/.claude/skills/prd-pipeline/scripts/chain.py 2>/dev/null | head -1)
+[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS" >&2; exit 2; }
+"$C" spec specs/<feature>
 ```
 
 Exit 0 is necessary, not sufficient. Then reread for the three things a linter cannot see:
@@ -92,48 +101,13 @@ Exit 0 is necessary, not sufficient. Then reread for the three things a linter c
 - **Would a competent engineer disagree about what a requirement means?** If yes, it is ambiguous;
   split it or mark it.
 
-## Plane and Paseo: how this stage actually runs
+## Conductor: how this stage runs
 
-Verified against `paseo-plane` at commit `1979f80`, deployed 2026-12-07. Do not restate this
-section in another skill — cite it.
+The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
+who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
 
-**Trigger.** A run starts when the item is in one of the route's `from_state_ids` **or** carries
-the route's `label_trigger` label. These are alternatives, not both. Comments are exempt from the
-state gate (a comment payload carries no state), which is why a comment can steer a run while the
-board shows nothing.
-
-**States the conductor writes.** `running` (from groups `backlog`/`unstarted`), `review` (from
-group `started`, written on the first round that sends findings back — never on an instant accept),
-`blocked` (from `started`), `done` (from `started`). If the project has no distinct Review state,
-`review` shares an id with `running` and the transition returns `already_in_target_state` — a clean
-no-op, not a corruption. **The board cannot show "under review" until someone creates a distinct
-state in Plane**; the bot lacks admin rights to create one.
-
-**Labels.** `running`, `needs_input`, `failed`, `reviewing`. A label the project does not define is
-silently skipped, so a missing `paseo:reviewing` means the projection logs
-`effects.label_missing` and the board does not change. Check the log before assuming a label
-applied.
-
-**Commands**, via MCP tools on the `paseo-plane` server or the `/paseo` comment prefix:
-
-| Need | Use | Never |
-|---|---|---|
-| a question | `plane_ask` (one turn, no worktree) | `plane_run` |
-| research a topic | `plane_research` (planner + researchers, posts a finding) | researching in your own context |
-| change code | `plane_run` (planner → worker → reviewer, worktree) | `plane_run` for a question |
-| redirect a live run | `plane_steer` | starting a second run |
-| stop | `plane_cancel` | deleting the item |
-
-**Comment convention.** Every role turn posts one comment carrying
-`[role:<role>][run:<id>][seq:<n>]` and a reference (`path:line`, commit sha). The full report stays
-in the run ledger. Do not paste a report into a comment, and do not post one comment per step.
-
-**Who writes what.** No role holds the Plane token. Every external write goes through the
-conductor's outbox, idempotent by `external_id`. If you are a role, you return a report and stop.
-
-**Artefact provenance.** The conductor does not know what a spec is. An artefact you produce —
-`spec.md`, `plan.md`, a delta — must be written into the repository, and referenced from the item
-by path. The item body belongs to the human who wrote the requirement.
+Stage-specific, and only what differs at this stage: nothing. Producing a spec changes no conductor
+behaviour.
 
 ## Handoff
 
@@ -155,7 +129,7 @@ Questions to put to them:
 
 ```
 specs/<feature>/spec.md
-  - **FR-001** The system SHALL ...
+  - **FR-001** The system persists ...
     - check: `<command>` | human-verified: <what>
     - Scenario: <name>
       - Given ...

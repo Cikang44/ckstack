@@ -8,6 +8,9 @@ description: Break an approved plan into independently executable, independently
 Turn design steps into work units: each one executable by a single agent, checkable on its own,
 and small enough to review in one sitting.
 
+**Tier 3 only** (see `prd-pipeline`, Tiers). At tier 1 the issue is the task, carrying its `FR-NNN`
+id; at tier 2 the paragraph's `check:` is. Tracker sub-issues exist only at tier 3.
+
 **Ends with:** `tasks.md` that passes `chain.py tasks`, and one tracker sub-issue per task.
 
 ## Why tasks are a separate artefact
@@ -87,53 +90,24 @@ If the task will be executed by an agent, include:
 
 These are contracts, not advice. Put them in the task, not in a document the agent may not read.
 
-## Plane and Paseo: how this stage actually runs
+## Conductor: how this stage runs
 
-Verified against `paseo-plane` at commit `1979f80`, deployed 2026-12-07. Do not restate this
-section in another skill — cite it.
+The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
+who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
 
-**Trigger.** A run starts when the item is in one of the route's `from_state_ids` **or** carries
-the route's `label_trigger` label. These are alternatives, not both. Comments are exempt from the
-state gate (a comment payload carries no state), which is why a comment can steer a run while the
-board shows nothing.
-
-**States the conductor writes.** `running` (from groups `backlog`/`unstarted`), `review` (from
-group `started`, written on the first round that sends findings back — never on an instant accept),
-`blocked` (from `started`), `done` (from `started`). If the project has no distinct Review state,
-`review` shares an id with `running` and the transition returns `already_in_target_state` — a clean
-no-op, not a corruption. **The board cannot show "under review" until someone creates a distinct
-state in Plane**; the bot lacks admin rights to create one.
-
-**Labels.** `running`, `needs_input`, `failed`, `reviewing`. A label the project does not define is
-silently skipped, so a missing `paseo:reviewing` means the projection logs
-`effects.label_missing` and the board does not change. Check the log before assuming a label
-applied.
-
-**Commands**, via MCP tools on the `paseo-plane` server or the `/paseo` comment prefix:
-
-| Need | Use | Never |
-|---|---|---|
-| a question | `plane_ask` (one turn, no worktree) | `plane_run` |
-| research a topic | `plane_research` (planner + researchers, posts a finding) | researching in your own context |
-| change code | `plane_run` (planner → worker → reviewer, worktree) | `plane_run` for a question |
-| redirect a live run | `plane_steer` | starting a second run |
-| stop | `plane_cancel` | deleting the item |
-
-**Comment convention.** Every role turn posts one comment carrying
-`[role:<role>][run:<id>][seq:<n>]` and a reference (`path:line`, commit sha). The full report stays
-in the run ledger. Do not paste a report into a comment, and do not post one comment per step.
-
-**Who writes what.** No role holds the Plane token. Every external write goes through the
-conductor's outbox, idempotent by `external_id`. If you are a role, you return a report and stop.
-
-**Artefact provenance.** The conductor does not know what a spec is. An artefact you produce —
-`spec.md`, `plan.md`, a delta — must be written into the repository, and referenced from the item
-by path. The item body belongs to the human who wrote the requirement.
+Stage-specific, and only what differs at this stage: this is the stage that creates tracker sub-
+issues, one per task. The conductor does not know what a task is; the issue is a projection of a
+line in `tasks.md`, not its source.
 
 ## Self-check
 
 ```bash
-C=~/.agents/skills/prd-pipeline/scripts/chain.py
+# chain.py ships inside the prd-pipeline skill. Resolve it wherever this host installed
+# that skill; set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
+C="${CKSTACK_SKILLS:-}/prd-pipeline/scripts/chain.py"
+[ -f "$C" ] || C=$(ls ~/.agents/skills/prd-pipeline/scripts/chain.py \
+                     ~/.claude/skills/prd-pipeline/scripts/chain.py 2>/dev/null | head -1)
+[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS" >&2; exit 2; }
 $C tasks specs/<feature>
 $C trace specs/<feature>   # the matrix must be 100% or say exactly what is missing
 ```

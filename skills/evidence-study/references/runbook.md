@@ -215,7 +215,7 @@ reports success while doing the wrong thing.
 
 | Trap | Symptom | Fix |
 |---|---|---|
-| **`limit` cap at 100 is unproven above 100** | a ledger of 89 facts reads as 14. The only cap test covered `list_issues_all_projects`, which returned 500 rows at `limit=500`; the per-project and feed caps were not measured above 100 | pass `limit=500`; compare the rows returned with the expected total; check `nextCursor` and say so when the read is partial |
+| **`limit` is not capped at 100 for a project list** | a ledger of 89 facts reads as 14 under an old 100-row cap. A project list returned 173 and 186 rows at a higher limit (F5.10). The feed's cap above 100 is unmeasured | pass `limit=500`; compare the rows returned with the expected total; check `nextCursor` and say so when the read is partial |
 | **`nextCursor` does not advance** | paging loops forever on the same rows | do **not** page; read one large page and match by ID |
 | **Comment bodies are markdown** | `**F1.7** …` does not match a `<strong>`-only regex, so every fact looks absent and the whole ledger is re-posted | match `**`/`__` as well as `<strong>` |
 | **The issue list has no `description`** | the report cites 119 facts but the validator counts 0 | `get_issue` for the body; never read `description` off a list row |
@@ -227,10 +227,9 @@ reports success while doing the wrong thing.
 - **Project issues are returned flat, with no parent filter.** A 500-issue project reports
   500 rows regardless of nesting. The tree is for ownership and lifecycle, **not** for
   de-cluttering a board. This is why facts are comments, not children.
-- **The issue list's cap above 100 rows is unmeasured, and it cannot be paged** (see trap 2). The
-  only cap test covered `list_issues_all_projects` (500 rows at `limit=500`). The per-project and
-  feed caps were not measured above 100, so a project with more than 100 issues may under-report
-  in the validator, which warns rather than pretending.
+- **The per-project issue list has no 100-row cap** (173 and 186 rows at a higher limit, F5.10). The
+  feed's cap above 100 is unmeasured. The list cannot be paged (see trap 2), so a read that returns
+  fewer rows than expected must be checked against a count, not trusted.
 - **Comment text is markdown.** Anything rendering a fact into HTML (a tracker body, a PDF)
   must convert; do not assume HTML passes through.
 - **Deleting a comment is permanent.** Use `delete_comment` only for scratch rows you posted

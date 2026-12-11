@@ -104,7 +104,7 @@ Hand off only when all six hold:
    enforce the same format later, so an incomplete decision is caught here first.
 5. **First slice chosen.** Not the whole plan — the first thing worth building.
 6. **Tier chosen by blast radius.** Tier 3 goes to `prd-to-spec`. Tiers 1 and 2 do not get a PRD
-   at all: the framed issue goes to `land`.
+   at all: the framed issue goes to `ck-ship`.
 
 Length is a by-product, not a criterion. One page is the target because the reader is a human who
 will not read three; BMAD's corresponding bound is ~2,000 words per document level. Do not pad to a

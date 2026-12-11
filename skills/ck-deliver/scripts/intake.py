@@ -3,7 +3,7 @@
 
 classify: is a prompt a task, a question, a study request, or unclear? Fails closed: anything that is
 not clearly a task or a question asks the requester. A study request is never started here.
-frame:    does a drafted frame carry the fields `land` step 1 requires, and has a human confirmed the tier?
+frame:    does a drafted frame carry the fields `ck-ship` step 1 requires, and has a human confirmed the tier?
 
 The agent drafts the frame; this code decides whether it is complete. It cannot tell who wrote the
 confirmation, so a confirmation is only as trustworthy as the person who may edit the file.

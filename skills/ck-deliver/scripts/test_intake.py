@@ -37,7 +37,7 @@ for p in ["Wire the router and delete the scratch directories",
 for p in ["How does the router decide the next skill?",
           "Where is retry backoff configured?",
           "Should there be a skill that picks the tier?",
-          "What is the difference between land and prd-pipeline"]:
+          "What is the difference between ck-ship and prd-pipeline"]:
     check(f"question: {p!r}", kind(p) == "question", kind(p))
 
 # A study is never started here.
@@ -73,7 +73,7 @@ for field, label in [("Requirement id", "requirement id"), ("Problem", "problem"
 
 for bad in ["none", "N/A", "", "tbd"]:
     r = intake.validate_frame(GOOD.replace("Choosing the tier; merging to the default branch.", bad))
-    check(f"non-goals {bad!r} does not count (land: an empty line means the frame is not finished)", not r["ok"], str(r))
+    check(f"non-goals {bad!r} does not count (ck-ship: an empty line means the frame is not finished)", not r["ok"], str(r))
 
 r = intake.validate_frame(GOOD.replace("FR-103", "FR-3"))
 check("an id that is not FR-nnn is rejected", not r["ok"], str(r))

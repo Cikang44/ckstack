@@ -1,14 +1,14 @@
 ---
-name: land
+name: ck-ship
 description: Take one change from a framed issue to a merged, oracle-verified commit in hours — the default workflow for shipping product work. Ranks gates by measured effect (integration tests first, mutation as the check on tests), bounds the batch, and escalates a tier by blast radius.
 user-invocable: true
 ---
 
-# Land
+# ck-ship
 
-Named `land`, not `ship`, because Claude Code reserves `ship`, `ship-local` and `steward` and
-will not load a user skill by those names where its bundled `/ship` exists. On a host without
-that reservation the old name would work; the rename costs nothing and the failure is silent.
+Named `ck-ship` (the skill was called land before). Claude Code reserves `ship`, `ship-local` and `steward` and will not
+load a user skill by those names where its bundled `/ship` exists, and this stack prefixes its own
+skills with `ck-`. A rename costs nothing, and a reserved name fails silently.
 
 The default workflow. One change, one batch, one oracle, merged in hours — not a cascade of
 documents, and not a free-for-all.

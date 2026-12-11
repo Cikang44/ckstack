@@ -116,7 +116,7 @@ def decide(d: Path, tier: str | None) -> dict:
       2. a lock that cannot be trusted stops, at any tier;
       3. a line that mentions a study asks, at any tier, whether or not the spec validates;
       4. the tier is asked for if it is not declared;
-      5. tier 1 and 2 go to land;
+      5. tier 1 and 2 go to ck-ship;
       6. tier 3 follows the artefacts: the chain's own gates in order.
     Drift (a changed or removed locked requirement) goes to spec-evolution at every tier, before any skill.
     Precedence between a study ask and drift: the study ask comes first, because an ask invokes nothing
@@ -158,7 +158,7 @@ def decide(d: Path, tier: str | None) -> dict:
                    "The tier decides the ceremony and must be written on the item before work starts.",
                    ["1 continuous", "2 batched", "3 staged"])
     if tier in {"1", "2"}:
-        return invoke("land", f"tier {tier}: land runs the whole loop")
+        return invoke("ck-ship", f"tier {tier}: ck-ship runs the whole loop")
 
     # Tier 3: the phase is read from the artefacts, in the order the chain runs.
     if text is None:

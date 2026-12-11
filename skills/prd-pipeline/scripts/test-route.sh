@@ -88,10 +88,10 @@ tasks_valid() {
 TASKS
 }
 
-# --- tiers 1 and 2: land, whatever the artefacts ------------------------------
+# --- tiers 1 and 2: ck-ship, whatever the artefacts ------------------------------
 d="$work/t12"; mkdir -p "$d"
-expect "tier 1 goes to land" "$d" 1 invoke land
-expect "tier 2 goes to land" "$d" 2 invoke land
+expect "tier 1 goes to ck-ship" "$d" 1 invoke ck-ship
+expect "tier 2 goes to ck-ship" "$d" 2 invoke ck-ship
 
 # --- an undeclared tier is a question, never a silent action -----------------
 expect "undeclared tier asks" "$d" "" ask -
@@ -165,7 +165,7 @@ expect "tier 3, requirement removed after lock → spec-evolution" "$d" 3 invoke
 
 d="$work/study-tier1"; mkdir -p "$d"
 valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
-expect "tier 1 with a study disposition → ask, never land past it" "$d" 1 ask -
+expect "tier 1 with a study disposition → ask, never ck-ship past it" "$d" 1 ask -
 
 d="$work/corrupt-lock"; mkdir -p "$d"; valid_spec > "$d/spec.md"; echo '[1, 2]' > "$d/spec.lock"
 got="$(python3 "$route" --tier 3 "$d" 2>/dev/null | python3 -c 'import json,sys
@@ -264,7 +264,7 @@ expect "a plain study requirement, tier 3 → ask" "$d" 3 ask -
 
 d="$work/study-acked"; mkdir -p "$d"
 valid_spec | sed 's/^- \*\*FR-001\*\* The system SHALL persist the theme choice per account.$/&\n\n- **FR-009** The parser handles the study-group field. study-ack: reviewed, not a request/' > "$d/spec.md"
-expect "a reviewed study mention clears with study-ack → land" "$d" 1 invoke land
+expect "a reviewed study mention clears with study-ack → ck-ship" "$d" 1 invoke ck-ship
 
 d="$work/study-no-tier"; mkdir -p "$d"
 valid_spec | sed 's/disposition: human/disposition: study/' | sed 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
@@ -282,13 +282,13 @@ expect "an empty digest in the lock → stop" "$d" 3 stop -
 
 # --- round 8: lock and drift at every tier ---------------------------------
 d="$work/tier1-lock-no-spec"; mkdir -p "$d"; printf '%s' '{"requirements": {"FR-001": "abc"}}' > "$d/spec.lock"
-expect "tier 1, lock with no spec → stop, not land" "$d" 1 stop -
-expect "tier 2, lock with no spec → stop, not land" "$d" 2 stop -
+expect "tier 1, lock with no spec → stop, not ck-ship" "$d" 1 stop -
+expect "tier 2, lock with no spec → stop, not ck-ship" "$d" 2 stop -
 
 d="$work/tier1-drift"; mkdir -p "$d"; valid_spec > "$d/spec.md"; "$chain" lock "$d" > /dev/null 2>&1
 sed 's/persist the theme choice per account/persist the theme choice globally/' "$d/spec.md" > "$d/spec.tmp" && mv "$d/spec.tmp" "$d/spec.md"
-expect "tier 1, changed locked requirement → spec-evolution, not land" "$d" 1 invoke spec-evolution
-expect "tier 2, changed locked requirement → spec-evolution, not land" "$d" 2 invoke spec-evolution
+expect "tier 1, changed locked requirement → spec-evolution, not ck-ship" "$d" 1 invoke spec-evolution
+expect "tier 2, changed locked requirement → spec-evolution, not ck-ship" "$d" 2 invoke spec-evolution
 
 # --- round 9: an unparseable spec with a lock is a stop, not a false drift ---
 d="$work/junk-spec-locked"; mkdir -p "$d"; valid_spec > "$d/spec.md"; "$chain" lock "$d" > /dev/null 2>&1
@@ -302,7 +302,7 @@ expect "a non-UTF-8 spec → stop with a clear reason" "$d" 3 stop -
 # --- round 10: a file the router reads that is not a regular file stops, never hangs ---
 d="$work/fifo-lock"; mkdir -p "$d"; valid_spec > "$d/spec.md"; mkfifo "$d/spec.lock"
 expect "a spec.lock that is a FIFO → stop, not a hang" "$d" 3 stop -
-expect "a spec.lock that is a FIFO, tier 1 → stop, not land" "$d" 1 stop -
+expect "a spec.lock that is a FIFO, tier 1 → stop, not ck-ship" "$d" 1 stop -
 
 d="$work/fifo-spec"; mkdir -p "$d"; mkfifo "$d/spec.md"
 expect "a spec.md that is a FIFO → stop, not a hang" "$d" 3 stop -

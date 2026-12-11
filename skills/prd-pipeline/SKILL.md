@@ -36,14 +36,14 @@ Load the one for the boundary you are crossing. Do not load all four to make a s
 
 ## Tiers: which stages run is decided by blast radius
 
-The four stages above are **tier 3** (staged) machinery. Most work does not need them. `land` owns
+The four stages above are **tier 3** (staged) machinery. Most work does not need them. `ck-ship` owns
 the tier table, the cadence and the gate for each tier; this section says only which stages a tier
 runs.
 
 | Tier | Runs | Why |
 |---|---|---|
-| 1 Continuous | `land` only; the framed issue is the artefact, carrying its `FR-NNN` id | the oracle test names the id, so the change stays traceable |
-| 2 Batched | `land`, with a one-paragraph spec that carries its `FR-NNN` id and `check:` | shared code needs a written intent, not a chain |
+| 1 Continuous | `ck-ship` only; the framed issue is the artefact, carrying its `FR-NNN` id | the oracle test names the id, so the change stays traceable |
+| 2 Batched | `ck-ship`, with a one-paragraph spec that carries its `FR-NNN` id and `check:` | shared code needs a written intent, not a chain |
 | 3 Staged | `prd-authoring` → `prd-to-spec` → `spec-to-plan` → `plan-to-tasks` → `tasks-to-mvp`, with `chain.py` | payments, auth, migrations and anything a regulator reads |
 
 Move up by blast radius, never down because a diff is small: a 30-line change to a payment path is
@@ -146,5 +146,5 @@ Stage-specific, and only what differs here: the stage's output is a file in the 
 The old rule skipped stages 2 and 3 for any change under ~100 lines or a single file. The cost
 argument was right: the chain adds review passes a typo does not need. The selector was wrong. Size
 does not measure what a change can break, so a small change to a payment path would have skipped
-the gates it needs. Tier decides ceremony now (see Tiers above), and `land` runs tier 1 with its
+the gates it needs. Tier decides ceremony now (see Tiers above), and `ck-ship` runs tier 1 with its
 oracle gate.

@@ -1,6 +1,6 @@
 ---
 name: factory-router
-description: Choose the next factory skill for a tier-3 feature from its artefacts, and ask a human about any study request. Deterministic; invokes nothing itself. Use when a tier-3 item's next step is unclear, or before starting a tier-3 step by hand. A tier of 1 or 2 goes to land, after the study and lock checks.
+description: Choose the next factory skill for a tier-3 feature from its artefacts, and ask a human about any study request. Deterministic; invokes nothing itself. Use when a tier-3 item's next step is unclear, or before starting a tier-3 step by hand. A tier of 1 or 2 goes to ck-ship, after the study and lock checks.
 ---
 
 # Factory router
@@ -15,7 +15,7 @@ From the repo root:
     python3 skills/prd-pipeline/scripts/route.py --tier 3 specs/<feature>
 
 When installed, the same script is at `~/.claude/skills/prd-pipeline/scripts/route.py`. The
-tier is the one written on the item. A tier of 1 or 2 goes to `land`, after the same study and lock checks; an undeclared tier is an ask.
+tier is the one written on the item. A tier of 1 or 2 goes to `ck-ship`, after the same study and lock checks; an undeclared tier is an ask.
 
 The output is one JSON object: `action`, `skill`, `reason`, `question`, `options`.
 

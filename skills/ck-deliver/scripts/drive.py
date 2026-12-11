@@ -10,7 +10,7 @@ Statuses:
   ask             the router needs a human answer (the question and options are in the last step)
   stop            the state cannot be trusted, or an invoker failed
   needs-human     the next skill (spec-evolution) must not run until a human approves the change
-  handoff         the next skill is the slice loop (land, tasks-to-mvp); that loop is a later slice
+  handoff         the next skill is the slice loop (ck-ship, tasks-to-mvp); that loop is a later slice
   pending-invoke  dry run: the next skill is named and nothing was run
   no-progress     an invoked skill left the router at the same step; stopped rather than loop
   max-steps       the step cap was reached
@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "prd-pipeline" / "scripts"))
 import route  # noqa: E402  (the router this loop drives)
 
-HANDOFF = {"land", "tasks-to-mvp"}   # the slice loop; the skill names change with the ck-ship rename
+HANDOFF = {"ck-ship", "tasks-to-mvp"}   # the slice loop
 NEEDS_HUMAN = {"spec-evolution"}     # a delta needs approval before it runs
 MAX_STEPS = 12
 

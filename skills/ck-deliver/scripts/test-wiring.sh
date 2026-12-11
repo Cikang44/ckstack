@@ -86,7 +86,7 @@ if grep -iE '(invoke|load|run|follow|start|use|call)' "$md" | grep -iE 'evidence
 else
   pass "SKILL.md never tells the reader to run a study skill"
 fi
-grep -q '^## Deliberate departures' "$md" && pass "the departures from land are documented" || fail "the departures from land are not documented"
+grep -q '^## Deliberate departures' "$md" && pass "the departures from ck-ship are documented" || fail "the departures from ck-ship are not documented"
 
 echo
 if [ "$failures" -eq 0 ]; then echo "wiring: all checks passed"; exit 0; fi

@@ -53,14 +53,14 @@ Scripts, from the repo root: `skills/ck-deliver/scripts/`. When installed they a
 | `no-progress` | an invoked skill left the router at the same step | stop and report; do not loop |
 | `max-steps` | the step cap was reached | stop and report |
 
-## Deliberate departures from `land`
+## Deliberate departures from `ck-ship`
 
-These are the owner's decisions, and they belong here, not in `land`.
+These are the owner's decisions, and they belong here, not in `ck-ship`.
 
-- **An agent merges, locally.** `land` says no agent merges. Here the agent merges a slice into a local
+- **An agent merges, locally.** `ck-ship` says no agent merges. Here the agent merges a slice into a local
   integration branch, and a human decides the final merge to the default branch. The script refuses
   the default branch.
-- **The agent writes the oracle.** `land` says the author of the code must not author its oracle. Here it
+- **The agent writes the oracle.** `ck-ship` says the author of the code must not author its oracle. Here it
   does, at every tier, so the reader of the merge packet is the only independent check. Read the oracle first.
   At tier 3 the second human stays.
 
@@ -74,8 +74,7 @@ These are the owner's decisions, and they belong here, not in `land`.
 
 The conductor does not call this skill. The runtime pieces (waiting with a deadline, stopping a run) are
 not built, so a run is not stopped by this skill; it stops when the retry budget is spent. There is no
-cost ceiling, because none has been set. The skill names `land` and `tasks-to-mvp` as the slice loop;
-`land` is renamed `ck-ship` in a later slice.
+cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 and 2 and `tasks-to-mvp` at tier 3.
 
 ## Oracle
 

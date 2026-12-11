@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 BUDGET = 3          # attempts per slice (decision D-5)
-BATCH_LIMIT = 400   # changed lines a reviewer can read in one sitting (land, step 2)
+BATCH_LIMIT = 400   # changed lines a reviewer can read in one sitting (ck-ship, step 2)
 
 
 def run_slice(attempt, gates, budget: int = BUDGET, precheck=None) -> dict:

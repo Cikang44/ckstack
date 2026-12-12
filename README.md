@@ -23,6 +23,11 @@ skills/
   conductor/          tracker work item -> agent run, board kept honest
 ```
 
+## Scope
+
+In scope: office documents and scientific research. Out of scope: design and brand, finance,
+life sciences and marketing.
+
 ## Install
 
 ```sh

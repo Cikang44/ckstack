@@ -12,10 +12,10 @@ node "$store" --seed "$tmp/store" "$tmp/seed.json" >/dev/null || { echo "seed fa
 out="$(printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"store_search_notes","arguments":{"text":"speaks mcp"}}}' \
-  '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"store_append_note","arguments":{"nodeId":"3","body":"**F1.2** appended over MCP"}}}' \
-  '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"store_list_notes","arguments":{"nodeId":"3"}}}' \
-  | STUDY_STORE_KIND=files STUDY_STORE_DIR="$tmp/store" node "$server")"
+  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"store_search_notes","arguments":{"text":"speaks mcp","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
+  '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"store_append_note","arguments":{"nodeId":"3","body":"**F1.2** appended over MCP","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
+  '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"store_list_notes","arguments":{"nodeId":"3","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
+  | node "$server")"
 printf '%s\n' "$out" > "$tmp/out.jsonl"
 python3 - "$tmp/out.jsonl" <<'PY' || { echo "FAIL: MCP responses did not meet the oracle"; cat "$tmp/out.jsonl"; exit 1; }
 import json, sys

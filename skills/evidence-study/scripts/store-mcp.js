@@ -1,59 +1,66 @@
 #!/usr/bin/env node
 /**
- * The study store as an MCP server (stdio, JSON-RPC 2.0). Any agent can call the store's operations
- * through these tools, with the same adapter and rules as the validators (see study-store.js).
+ * The study store as an MCP server (stdio, JSON-RPC 2.0). Every tool call names its store, so the choice is
+ * the session's, not the server's. Stores are opened once per configuration and reused.
  *
- * Configuration (environment):
- *   STUDY_STORE_KIND=files|itsaplan      default files
- *   files:     STUDY_STORE_DIR           the store folder; default .ckstack/ at the git root
- *   itsaplan:  STUDY_STORE_PROJECT, STUDY_STORE_BASE, STUDY_STORE_KEY_FILE (the key is read from the file, never printed)
- *
- * The server does not create a store. Without one it exits with the reason, so a missing store is never silent.
+ * Each call's arguments carry a `store` object:
+ *   { "kind": "files", "dir": "<store folder>" }
+ *   { "kind": "itsaplan", "project": "<project key>", "base": "<origin>", "keyFile": "<path to the key file>" }
+ * A call without one is refused. The key is read from its file and is never printed or returned.
+ * The server does not create a store: a missing one is an error that says so.
  */
 import fs from "node:fs";
 import readline from "node:readline";
 import { openStore, StoreError } from "./study-store.js";
 
-const env = process.env;
-const kind = env.STUDY_STORE_KIND ?? "files";
-const config =
-  kind === "files"
-    ? { kind, dir: env.STUDY_STORE_DIR }
-    : {
-        kind,
-        base: env.STUDY_STORE_BASE,
-        scope: env.STUDY_STORE_PROJECT,
-        key: env.STUDY_STORE_KEY_FILE ? fs.readFileSync(env.STUDY_STORE_KEY_FILE, "utf8").trim() : undefined,
-      };
-
-// Opened once. A server has no terminal to ask on, so a missing store is refused, not created.
-let storePromise = null;
-const store = () => {
-  if (!storePromise) {
-    storePromise = openStore(config, {
-      ask: async () => {
-        throw new StoreError("no study store here: set STUDY_STORE_DIR to an existing store, or run study-store.js --init");
-      },
-    });
-  }
-  return storePromise;
-};
-
 const str = { type: "string" };
 const optStr = { type: ["string", "null"] };
 const labels = { type: "array", items: str };
+const storeArg = {
+  type: "object",
+  description: "The store this call uses: {kind:'files', dir} or {kind:'itsaplan', project, base, keyFile}.",
+  properties: { kind: { enum: ["files", "itsaplan"] }, dir: str, project: str, base: str, keyFile: str },
+  required: ["kind"],
+};
+const withStore = (properties = {}, required = []) => ({ type: "object", properties: { store: storeArg, ...properties }, required: ["store", ...required] });
 const TOOLS = [
-  { name: "store_list_nodes", description: "List the nodes of the study store. Filter by parent (id or null for roots) and labels (all must match).", inputSchema: { type: "object", properties: { parent: optStr, labels } } },
-  { name: "store_read_node", description: "Read one node: its title, parent and body.", inputSchema: { type: "object", properties: { id: str }, required: ["id"] } },
-  { name: "store_list_notes", description: "List every note on a node, in order, with replyTo and createdAt. Check `complete`.", inputSchema: { type: "object", properties: { nodeId: str }, required: ["nodeId"] } },
-  { name: "store_append_note", description: "Append a note to a node. Notes are append-only; a correction is a new note with replyTo set.", inputSchema: { type: "object", properties: { nodeId: str, body: str, replyTo: optStr }, required: ["nodeId", "body"] } },
-  { name: "store_list_documents", description: "List the documents, optionally filtered by parent.", inputSchema: { type: "object", properties: { parent: optStr, labels } } },
-  { name: "store_read_document", description: "Read one document: its text and version.", inputSchema: { type: "object", properties: { id: str }, required: ["id"] } },
-  { name: "store_write_document", description: "Write a document. `version` must be the version you read; a stale version is refused.", inputSchema: { type: "object", properties: { id: str, text: str, version: { type: "number" } }, required: ["id", "text", "version"] } },
-  { name: "store_search_nodes", description: "Search nodes: every word must occur (case-insensitive substring); with no full match, items with some words are returned with partial true.", inputSchema: { type: "object", properties: { text: str }, required: ["text"] } },
-  { name: "store_search_notes", description: "Search note bodies: every word must occur in one note. Optionally within one node.", inputSchema: { type: "object", properties: { text: str, nodeId: optStr }, required: ["text"] } },
-  { name: "store_search_documents", description: "Search documents: the whole query as one phrase, case-insensitive.", inputSchema: { type: "object", properties: { text: str }, required: ["text"] } },
+  { name: "store_list_nodes", description: "List the nodes of the study store. Filter by parent (id or null for roots) and labels (all must match).", inputSchema: withStore({ parent: optStr, labels }) },
+  { name: "store_read_node", description: "Read one node: its title, parent and body.", inputSchema: withStore({ id: str }, ["id"]) },
+  { name: "store_list_notes", description: "List every note on a node, in order, with replyTo and createdAt. Check `complete`.", inputSchema: withStore({ nodeId: str }, ["nodeId"]) },
+  { name: "store_append_note", description: "Append a note to a node. Notes are append-only; a correction is a new note with replyTo set.", inputSchema: withStore({ nodeId: str, body: str, replyTo: optStr }, ["nodeId", "body"]) },
+  { name: "store_list_documents", description: "List the documents, optionally filtered by parent.", inputSchema: withStore({ parent: optStr, labels }) },
+  { name: "store_read_document", description: "Read one document: its text and version.", inputSchema: withStore({ id: str }, ["id"]) },
+  { name: "store_write_document", description: "Write a document. `version` must be the version you read; a stale version is refused.", inputSchema: withStore({ id: str, text: str, version: { type: "number" } }, ["id", "text", "version"]) },
+  { name: "store_search_nodes", description: "Search nodes: every word must occur (case-insensitive substring); with no full match, items with some words are returned with partial true.", inputSchema: withStore({ text: str }, ["text"]) },
+  { name: "store_search_notes", description: "Search note bodies: every word must occur in one note. Optionally within one node.", inputSchema: withStore({ text: str, nodeId: optStr }, ["text"]) },
+  { name: "store_search_documents", description: "Search documents: the whole query as one phrase, case-insensitive.", inputSchema: withStore({ text: str }, ["text"]) },
 ];
+
+// One open store per configuration. The key is part of the cache key only as a file path, never as a value.
+const opened = new Map();
+function storeFor(spec) {
+  if (!spec || (spec.kind !== "files" && spec.kind !== "itsaplan")) {
+    throw new StoreError("choose a store for this call: store {kind:'files', dir} or {kind:'itsaplan', project, base, keyFile}");
+  }
+  const cacheKey = JSON.stringify(spec);
+  if (!opened.has(cacheKey)) {
+    const config =
+      spec.kind === "files"
+        ? { kind: "files", dir: spec.dir }
+        : {
+            kind: "itsaplan",
+            base: spec.base,
+            scope: spec.project,
+            key: spec.keyFile ? fs.readFileSync(spec.keyFile, "utf8").trim() : undefined,
+          };
+    opened.set(cacheKey, openStore(config, {
+      ask: async () => {
+        throw new StoreError(`no study store at ${spec.dir ?? spec.project}: the server does not create one`);
+      },
+    }));
+  }
+  return opened.get(cacheKey);
+}
 
 const handlers = {
   store_list_nodes: (s, a) => s.listNodes({ parent: a.parent, labels: a.labels }),
@@ -72,15 +79,18 @@ const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 async function dispatch(method, params) {
   if (method === "initialize") {
-    return { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "study-store", version: "1" } };
+    return { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "study-store", version: "2" } };
   }
   if (method === "tools/list") return { tools: TOOLS };
   if (method === "tools/call") {
     const handler = handlers[params.name];
     if (!handler) throw new Error(`unknown tool ${params.name}`);
+    const args = params.arguments ?? {};
     try {
-      const result = await handler(await store(), params.arguments ?? {});
-      return { content: [{ type: "text", text: JSON.stringify(result) }] };
+      const store = await storeFor(args.store);
+      const { store: _ignored, ...rest } = args;
+      const result = await handler(store, rest);
+      return { content: [{ type: "text", text: JSON.stringify(result) }, { type: "text", text: `store: ${store.describe()}` }] };
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: error.message }] };
     }

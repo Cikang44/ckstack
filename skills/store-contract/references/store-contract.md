@@ -110,3 +110,46 @@ filter by them (section 2).
   live in one adapter, and the tools see `complete` instead.
 - **The files adapter is the proof.** A store that needs no service can be checked in CI, and the
   validator's findings do not depend on which platform hosts the evidence.
+
+## 6. Statuses and the label vocabulary
+
+Items carry one state, and labels from one vocabulary. Both are checked by the factory workflow skills
+(`check-boundary.js`), so an item cannot record a state or a label that is not listed here. The lists below
+are the source; `scripts/vocabulary.js` reads the block.
+
+**States.** The item states the workflow skills use. On itsaplan they are the project's columns:
+
+| State | itsaplan column | Meaning |
+|---|---|---|
+| `backlog` | Backlog | not yet ready to start |
+| `todo` | Todo | ready to start |
+| `in-progress` | In Progress | a run or a person is working on it |
+| `done` | Done | finished; only after a merge, or a done test and its result (conductor C11) |
+| `canceled` | Canceled | stopped without finishing |
+
+The decision register's statuses (`proposed`, `accepted`, `superseded`, `open`) are a separate vocabulary,
+in the register table of a map document.
+
+**Labels.** Labels are created once per project, by an admin or project lead, before the first run. A label
+outside this list is a defect. Names are matched exactly, or by a pattern.
+
+```vocabulary
+{
+  "states": ["backlog", "todo", "in-progress", "done", "canceled"],
+  "labels": {
+    "exact": ["volatile", "decision", "spike", "open-question", "risk", "evolve", "evolve-fact"],
+    "patterns": [
+      "^prov:(primary|secondary|inference|unknown)$",
+      "^sup:(corroborated|direct|partial|contradicted|absent|unjudgeable)$",
+      "^ws:[0-9]+$",
+      "^evolve:[a-z0-9-]+$",
+      "^study:[a-z0-9-]+$"
+    ]
+  }
+}
+```
+
+The `prov:*` and `sup:*` labels are the two grade axes of a fact (see the itsaplan object model, section 5).
+`ws:<n>` groups tasks by workstream. `evolve:<skill>` belongs to skill-evolution cycles, and `evolve-fact`
+marks their fact items. `study:<name>` is a project's grouping label, and is listed by pattern so each
+project's grouping labels need no edit here.

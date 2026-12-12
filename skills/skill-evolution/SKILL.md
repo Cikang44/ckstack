@@ -68,6 +68,11 @@ Each fact is a note on the cycle node. Its body begins with the ID:
 The class decides the fix. A description edit can move `wrong-skill` and `none`. It does not move
 `tool-choice`, which is a habit of reading directly. Name the class before proposing an edit.
 
+**Same model.** A fact that justifies an edit must come from the model the test will use. A count taken
+on another model describes that model. On the second cycle, opus found 11 of 150 false fires for
+`ck-deliver`, and haiku found 1 to 3 of 150. Before proposing an edit, re-measure the baseline on the
+test model.
+
 **Stop gathering** when the top failure class is counted and the next fact would not change the
 edit you would propose.
 

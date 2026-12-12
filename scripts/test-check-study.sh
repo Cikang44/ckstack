@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Oracle for FR-017 (APIPE-278): the study structure checker reports each seeded defect, passes a complete study,
+# and writes nothing to the store it reads.
+set -u
+here="$(cd "$(dirname "$0")/.." && pwd)"
+store="$here/skills/store-contract/scripts/study-store.js"
+check="$here/skills/store-contract/scripts/check-study.js"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# The clean study: one root, its charter (non-empty body), ledger, map document and an index row for the root.
+base='{"nodes":[
+ {"id":"1","identifier":"APIPE-50","title":"[STUDY] fixture root","parent":null,"labels":[],"body":"root"},
+ {"id":"2","identifier":"APIPE-51","title":"[CHARTER] fixture","parent":"1","labels":[],"body":"Question: does the checker hold?"},
+ {"id":"3","identifier":"APIPE-52","title":"[LEDGER] Facts","parent":"1","labels":[],"body":""}],
+ "documents":[
+ {"id":"10","title":"Study map — fixture","parent":null,"text":"The map of APIPE-50: reading order and register."},
+ {"id":"11","title":"Study index","parent":null,"text":"| Study | Root | Ledger | Map |\n|---|---|---|---|\n| fixture | APIPE-50 | APIPE-52 | doc 10 |\n"}],
+ "notes":[]}'
+
+# mutate <js statements>: the clean study, changed by the statements (s is the parsed study).
+mutate() { node -e 'const s=JSON.parse(process.argv[1]); eval(process.argv[2]); process.stdout.write(JSON.stringify(s));' "$base" "$1"; }
+
+# run <label> <want-exit> <study-json> [expected text in output]
+run() {
+  local label="$1" want="$2" body="$3" expect="${4:-}" dir="$tmp/s-$RANDOM"
+  printf '%s' "$body" > "$tmp/seed.json"
+  node "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: $label"; exit 1; }
+  node "$check" --store files --store-dir "$dir" >"$tmp/out" 2>&1
+  local got=$?
+  [ "$got" -eq "$want" ] || { echo "FAIL $label: exit $got, want $want"; cat "$tmp/out"; exit 1; }
+  if [ -n "$expect" ] && ! grep -qF -- "$expect" "$tmp/out"; then
+    echo "FAIL $label: output does not name \"$expect\""; cat "$tmp/out"; exit 1
+  fi
+  echo "ok   $label (exit $got)"
+}
+
+run "a complete study passes" 0 "$base"
+run "no map document is a defect" 1 "$(mutate 's.documents=s.documents.filter(d=>d.id!=="10")')" "no map for APIPE-50"
+run "a map naming its root by title passes" 0 "$(mutate 's.documents[0].text="Root: [STUDY] fixture root. Reading order."')"
+run "a map naming a root title that no longer exists is a defect" 1 "$(mutate 's.documents[0].text="Root: [STUDY] an older title of this study."')" "no map for APIPE-50"
+run "no ledger is a defect" 1 "$(mutate 's.nodes=s.nodes.filter(n=>n.id!=="3")')" "no ledger for APIPE-50"
+run "an empty charter with no notes is a defect" 1 "$(mutate 's.nodes[1].body=""')" "charter APIPE-51 has an empty body"
+run "a root with no index row is a defect" 1 "$(mutate 's.documents[1].text="| Study | Root |\n|---|---|\n"')" "no index row for APIPE-50"
+run "an index row naming no root is a defect" 1 "$(mutate 's.documents[1].text+="| ghost | APIPE-99 | | |\n"')" "index row APIPE-99 names no study root"
+run "an unlabelled parentless item is a defect" 1 "$(mutate 's.nodes.push({id:"4",identifier:"APIPE-60",title:"[DEFERRED] stray",parent:null,labels:[],body:""})')" "unparented APIPE-60"
+run "a parentless item labelled backlog passes" 0 "$(mutate 's.nodes.push({id:"4",identifier:"APIPE-60",title:"[DEFERRED] stray",parent:null,labels:["backlog"],body:""})')"
+run "a study document citing a non-root is a defect" 1 "$(mutate 's.nodes.push({id:"4",identifier:"APIPE-60",title:"[DEFERRED] stray",parent:null,labels:["backlog"],body:""}); s.documents.push({id:"12",title:"Study — store contract (APIPE-60)",parent:null,text:""})')" "cites APIPE-60, which is not a study root"
+
+# Read-only: the checker must leave the store's source files byte-identical. index.sqlite is the derived index,
+# which the files adapter rewrites whenever a store is opened, so it is excluded; the contract says it is never
+# edited by hand and is rebuilt from the Markdown.
+dir="$tmp/ro"
+printf '%s' "$base" > "$tmp/seed.json"
+node "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: read-only"; exit 1; }
+sources() { find "$dir" -type f ! -name index.sqlite -exec sha256sum {} + | sort; }
+before="$(sources)"
+node "$check" --store files --store-dir "$dir" >/dev/null 2>&1
+after="$(sources)"
+[ "$before" = "$after" ] || { echo "FAIL the checker changed the store's source files"; exit 1; }
+echo "ok   the checker leaves the store's source files unchanged"
+
+# An unreadable store is not certified: exit 2, not a pass.
+node "$check" --store files --store-dir "$tmp/missing" >/dev/null 2>&1
+got=$?
+[ "$got" -eq 2 ] || { echo "FAIL an unreadable store: exit $got, want 2"; exit 1; }
+echo "ok   an unreadable store exits 2"
+
+echo "all FR-017 checks passed"

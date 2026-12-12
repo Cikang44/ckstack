@@ -25,6 +25,7 @@
  */
 
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -33,13 +34,25 @@ import { DatabaseSync } from "node:sqlite";
 
 export class StoreError extends Error {}
 
+/** The default folder of a file store: `.ckstack/` at the git root, or in the working directory outside git. */
+export function defaultStoreDir(cwd = process.cwd()) {
+  let root = cwd;
+  try {
+    root = execFileSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { stdio: ["ignore", "pipe", "ignore"] }).toString().trim() || cwd;
+  } catch {
+    root = cwd;
+  }
+  return path.join(root, ".ckstack");
+}
+
 export function createStore(options) {
   if (options.kind === "itsaplan") return itsaplanStore(options);
   if (options.kind === "files") {
-    if (!filesStoreInitialised(options.dir)) {
-      throw new StoreError(`no study store at ${path.resolve(options.dir ?? "")}; create it with --init, or use openStore`);
+    const dir = options.dir ?? defaultStoreDir();
+    if (!filesStoreInitialised(dir)) {
+      throw new StoreError(`no study store at ${path.resolve(dir)}; create it with --init, or use openStore`);
     }
-    return filesStore(options);
+    return filesStore({ ...options, dir });
   }
   throw new StoreError(`unknown store kind "${options.kind}"; expected itsaplan or files`);
 }
@@ -47,8 +60,7 @@ export function createStore(options) {
 /** The tools' entry point. A files store that does not exist yet is created here or elsewhere, on the user's word. */
 export async function openStore(options, { ask = askLocation } = {}) {
   if (options.kind !== "files") return createStore(options);
-  if (!options.dir) throw new StoreError("the files store needs a folder");
-  let dir = path.resolve(options.dir);
+  let dir = path.resolve(options.dir ?? defaultStoreDir());
   if (!filesStoreInitialised(dir)) {
     if (options.create) {
       initFilesStore(dir);
@@ -917,9 +929,9 @@ if (isMain) {
   };
   if (args.includes("--self-test")) {
     selfTest().catch(fail);
-  } else if (args[0] === "--init" && args[1]) {
-    initFilesStore(args[1]);
-    console.log(`initialised ${path.resolve(args[1])}`);
+  } else if (args[0] === "--init") {
+    const dir = initFilesStore(args[1] ?? defaultStoreDir());
+    console.log(`initialised ${dir}`);
   } else if (args[0] === "--seed" && args[1] && args[2]) {
     seedStore(args[1], JSON.parse(fs.readFileSync(args[2], "utf8"))).then(() => console.log(`seeded ${path.resolve(args[1])}`)).catch(fail);
   } else {

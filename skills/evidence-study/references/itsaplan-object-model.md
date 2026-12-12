@@ -60,7 +60,7 @@ Ten kinds of data. Each row is a decision.
 | 9 | Findings comment from a task | **One comment on the task issue** | at task end | never | multiple comments per task |
 | 10 | Final report | **Docs page**, a child of the study map; the `[REPORT] …` issue is a pointer to it | Phase 4 | version-checked page update (F13); the pointer's column | re-creating the page on edit |
 | 11 | Derived counters (facts held, calls used, stop reason) | **Charter comment** | each checkpoint | append a new one | hand-typed totals in any body |
-| 12 | Spike / open question | **Work item** with label `spike` / `open-question`, cited by issue key (`APIPE-995`), never `S1`: the validator reads `S\d+` as a fact ID | as discovered | state | burying it in a report appendix |
+| 12 | Spike / open question | **Work item** with label `spike` / `open-question`, cited by issue key (`PROJ-995`), never `S1`: the validator reads `S\d+` as a fact ID | as discovered | state | burying it in a report appendix |
 | 13 | Study map: reading order, links, decision register | **Docs page**, one per study, no facts in it | Phase 1 | register rows added as decisions change; the page itself by version-checked update | facts in the body (F6); a second map for the same study |
 | 14 | Decision register row: ID, question, outcome, status, basis | **Row in the map's `## Decision register` table** | at the decision | status change by a new superseding row; a superseded row names its replacement (`replaced by D4`) | editing a row's status in place |
 | 15 | Project study index: each study's root, ledger, map or report | **Docs page**, one per project | when a study is created | a new row per study | hand-typed counts, or a study found only by scanning issue titles |
@@ -346,7 +346,7 @@ real mistake — right instinct (facts are items), wrong platform for the volume
   object (`{ts, id}`) that **does not advance when re-sent**.
 - Comment bodies are **markdown**; a fact's ID is `**F1.7**`, not `<strong>F1.7</strong>`.
 - A real 89-fact ledger round-trips: post, re-read, and a second post run is a no-op.
-- Label creation is gated by the `labels.create` permission row in `get_project`, not by a role number (APIPE-66, F3.5).
+- Label creation is gated by the `labels.create` permission row in `get_project`, not by a role number (F3.5).
 
 **Inference (grade `inference`):**
 

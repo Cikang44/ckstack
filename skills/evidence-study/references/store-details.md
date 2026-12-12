@@ -13,7 +13,7 @@ Two facts that decide the shape, both measured:
   186 cards. The tree is for ownership, not for de-cluttering. This is why facts are comments.
 - Label creation is gated by the **`labels.create` permission row** in `get_project` permissions,
   not by a role number. Check that row in Phase 0, not after the first fact. Evidence: the
-  itsaplan ledger, APIPE-66, F3.5.
+  itsaplan ledger, F3.5.
 
 ### Files are not the store
 

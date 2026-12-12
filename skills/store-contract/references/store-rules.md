@@ -6,7 +6,7 @@ The contract the stores implement is `store-contract.md`, next to this file.
 
 ## Choosing the store
 
-1. The project's own tracker, if it has one (on this project, itsaplan, project key APIPE).
+1. The project's own tracker, if it has one (on this project, itsaplan, the project's key).
 2. Otherwise a file store at `.ckstack/` in the project root. This is the default folder for a file store.
 3. A different folder only when the user names it. A missing store is created on the user's word, never
    silently (`openStore` asks, or fails with the options when there is no terminal).
@@ -42,7 +42,7 @@ No skill assumes a store. It reads the project's choice, then uses it.
 
 - **skill-evolution stores facts as work items**, not notes, so the facts can be filtered by label
   (`evolve-fact`). MCP can read and text-search notes but cannot filter them by label. The exception
-  stays until the store-integration study (APIPE-243) decides whether it becomes the rule.
+  stays until a deferred study decides whether it becomes the rule.
 
 ## Never
 

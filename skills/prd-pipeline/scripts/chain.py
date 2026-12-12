@@ -32,7 +32,7 @@ ID_ITEM = re.compile(r"^\s*[-*]?\s*\*{0,2}([A-Z]{1,3}-\d{3,})\*{0,2}\s*(?:[—:-
 ATTR = re.compile(r"^\s*[-*]?\s*(satisfies|files|check|step|scenario|size|disposition|owner|options|affects|study|cost)\s*:\s*(.+)$", re.I)
 # Tier-3 open decisions. Each needs a disposition: a human, a researcher call, or a study.
 DEC_DISPOSITIONS = {"human", "researcher", "study"}
-STUDY_ID = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")  # tracker key and number, e.g. APIPE-75
+STUDY_ID = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")  # tracker key and number, e.g. PROJ-75
 COST = re.compile(r"\d+(?:\.\d+)?\s*[A-Za-z]+")  # a number and a unit, e.g. 20 calls
 DEC_REF = re.compile(r"\bDEC-\d{3,}\b")
 FR_REF = re.compile(r"\bFR-\d{3,}\b")
@@ -243,7 +243,7 @@ def cmd_spec(d: Path) -> tuple[int, list[str], list[str], dict]:
         if disp == "study":
             study = (a.get("study") or [""])[0]
             if not STUDY_ID.match(study):
-                err.append(f"{d['id']}: disposition study needs study: <key-number, e.g. APIPE-75> (got '{study}')")
+                err.append(f"{d['id']}: disposition study needs study: <key-number, e.g. PROJ-75> (got '{study}')")
             else:
                 warn.append(f"{d['id']}: study {study} is not resolved by chain.py; check it exists in the tracker")
             cost = (a.get("cost") or [""])[0]

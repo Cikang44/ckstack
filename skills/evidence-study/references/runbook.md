@@ -153,9 +153,9 @@ as its child. The map holds no facts; it holds the reading order, the links and 
 `## Decision register` table. The `[REPORT]` issue is a pointer with no body.
 
 ```bash
-mcp create_document '{"projectKey":"APIPE","title":"Study map — <question>","content":"<map markdown>"}'
-mcp create_document '{"projectKey":"APIPE","title":"Report — <question>","content":"<report markdown>","parentId":<MAP_DOC_ID>}'
-mcp update_document '{"projectKey":"APIPE","documentId":<ID>,"version":<version read with get_document>,"content":"<new markdown>"}'
+mcp create_document '{"projectKey":"<project-key>","title":"Study map — <question>","content":"<map markdown>"}'
+mcp create_document '{"projectKey":"<project-key>","title":"Report — <question>","content":"<report markdown>","parentId":<MAP_DOC_ID>}'
+mcp update_document '{"projectKey":"<project-key>","documentId":<ID>,"version":<version read with get_document>,"content":"<new markdown>"}'
 ```
 
 Each update sends the version it read; a stale version is refused (F13). Both `content` fields are

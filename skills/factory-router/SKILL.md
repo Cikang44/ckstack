@@ -5,8 +5,8 @@ description: Choose the next factory skill for a tier-3 feature from its artefac
 
 # Factory router
 
-The entry point to the router. The logic lives in `skills/prd-pipeline/scripts/route.py` (FR-101,
-APIPE-127). This skill wires it into the factory (FR-102, APIPE-138). It decides; you act.
+The entry point to the router. The logic lives in `skills/prd-pipeline/scripts/route.py` (FR-101).
+This skill wires it into the factory (FR-102). It decides; you act.
 
 ## What to run
 

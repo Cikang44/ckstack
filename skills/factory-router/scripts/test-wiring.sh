@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Oracle for FR-102 (APIPE-138): the router is reachable as a factory skill entry point.
+# Oracle for FR-102: the router is reachable as a factory skill entry point.
 # Exits 0 only if every check holds. Runs from the repo; resolves the router the way the skill does.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"

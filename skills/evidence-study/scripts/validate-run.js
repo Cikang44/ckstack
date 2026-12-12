@@ -75,7 +75,7 @@ try {
 // the rendered <strong> form is accepted too, so a ledger posted before a format switch still counts.
 const FACT_ID = /^\s*(?:<p>)?\s*(?:\*\*|__(?:<(?:strong|b)>)?)?\s*((?:[A-Z][A-Z0-9]+-\d+\/)?[FS]\d+(?:\.\d+)?)/u;
 // Fact ids come in three shapes and all three must be extractable, or the "every cited fact exists"
-// check passes vacuously: bare F12, dotted F1.7, and qualified APIPE-26/F12 (a synthesis citing another ledger).
+// check passes vacuously: bare F12, dotted F1.7, and qualified PROJ-26/F12 (a synthesis citing another ledger).
 const CITED = /\b(?:[A-Z][A-Z0-9]+-\d+\/)?[FS]\d+(?:\.\d+)?\b/gu;
 
 // Decision register rows carry one of these statuses in their Status column.
@@ -110,7 +110,7 @@ const notes = [];
  * can be superseded, and the correction that moves the pointer is itself a note that can point at
  * the wrong or an archived node (the research-factory study's "current verdict study" pointed at a
  * draft). Historical mentions are not checked: only a sentence that asserts currency is.
- * Keys (APIPE-93) are checked only when the store has identifiers; other projects' keys are skipped.
+ * Keys are checked only when the store has identifiers; other projects' keys are skipped.
  */
 /**
  * Ids of notes that a later reply declares superseded. Corrections are new notes plus a reply (the

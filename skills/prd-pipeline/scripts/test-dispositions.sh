@@ -68,7 +68,7 @@ variant "one option is refused" 's/options: account table; client local storage/
 variant "affects an unknown requirement is refused" 's/affects: FR-001/affects: FR-099/' unknown-affects
 variant "clarification without a decision is refused" 's/\[NEEDS CLARIFICATION: DEC-001 /[NEEDS CLARIFICATION: /' clarify-no-dec
 variant "study without a study id is refused" 's/disposition: human/disposition: study\n  - cost: 20 calls/' study-no-id
-variant "study with a cost that has no unit is refused" 's/disposition: human/disposition: study\n  - study: APIPE-75\n  - cost: expensive/' study-bad-cost
+variant "study with a cost that has no unit is refused" 's/disposition: human/disposition: study\n  - study: PROJ-75\n  - cost: expensive/' study-bad-cost
 
 # Lock: a changed disposition must not pass silently after the lock was taken.
 locked="$work/locked"

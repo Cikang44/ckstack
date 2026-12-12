@@ -25,12 +25,14 @@ That is why `spec.lock` exists: it stores a digest of each requirement's stateme
 `trace` fails with `requirement text changed since spec.lock` when the meaning moves.
 
 ```bash
-# chain.py ships inside the prd-pipeline skill. Resolve it wherever this host installed
-# that skill; set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
+# chain.py ships inside the prd-pipeline skill. Resolve it: first the sibling of this skill, with
+# SKILL_BASE set to the "Base directory for this skill" the host printed when it loaded this skill;
+# then the usual install roots. Set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
 C="${CKSTACK_SKILLS:-}/prd-pipeline/scripts/chain.py"
+[ -f "$C" ] || C="${SKILL_BASE:-}/../prd-pipeline/scripts/chain.py"
 [ -f "$C" ] || C=$(ls ~/.agents/skills/prd-pipeline/scripts/chain.py \
                      ~/.claude/skills/prd-pipeline/scripts/chain.py 2>/dev/null | head -1)
-[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS" >&2; exit 2; }
+[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS or SKILL_BASE" >&2; exit 2; }
 $C lock  specs/<feature>   # when the spec is approved — commit spec.lock
 $C trace specs/<feature>   # fails if any requirement's text changed since the lock
 ```

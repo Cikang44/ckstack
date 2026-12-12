@@ -7,9 +7,9 @@ matrix and names orphans in both directions, so a requirement that nobody
 implemented and a task that implements nothing are both failures.
 
 Layout under <dir>:
-  spec.md    - **FR-001** The system SHALL ...      + check: + Scenario:
-  plan.md    - **S1** step                          + satisfies: + files: + check:
-  tasks.md   - **T1** task                          + step: S1 + files: + check:
+  spec.md    - **FR-001** The system persists ...   + check: + Scenario:
+  plan.md    - **S-001** step                       + satisfies: + files: + check:
+  tasks.md   - **T-001** task                       + step: S-001 + files: + check:
 
 Usage:
   chain.py spec  <dir>   requirements only
@@ -37,7 +37,6 @@ COST = re.compile(r"\d+(?:\.\d+)?\s*[A-Za-z]+")  # a number and a unit, e.g. 20 
 DEC_REF = re.compile(r"\bDEC-\d{3,}\b")
 FR_REF = re.compile(r"\bFR-\d{3,}\b")
 DEC_DIGEST_KEYS = ("disposition", "owner", "options", "affects", "study", "cost")
-SHALL = re.compile(r"\b(SHALL|MUST)\b")  # uppercase only: RFC 8174 makes lowercase non-normative
 # ISO/IEC/IEEE 29148 5.2.7 names the ambiguous constructs a requirement reviewer must
 # flag. These are lexical and therefore mechanical; judging whether a hit is a real
 # defect is not, so they are advisory. Empirically most hits are benign: weak words were
@@ -195,8 +194,6 @@ def cmd_spec(d: Path) -> tuple[int, list[str], list[str], dict]:
     seen: dict[str, int] = {}
     for r in reqs:
         seen[r["id"]] = seen.get(r["id"], 0) + 1
-        if not SHALL.search(r["block"]):
-            err.append(f"{r['id']}: no uppercase SHALL/MUST")
         if not r["attrs"].get("check"):
             err.append(f"{r['id']}: no 'check:' (a requirement without one is a wish)")
         if not has_scenario(r["block"]):
@@ -207,18 +204,12 @@ def cmd_spec(d: Path) -> tuple[int, list[str], list[str], dict]:
         hits = [name for name, rx in LEXICON_RE.items() if rx.search(r["head"])]
         if hits:
             warn.append(f"{r['id']}: ambiguous construct(s): {', '.join(hits)} (check against 29148 5.2.7)")
-        # More than one SHALL/MUST in one statement is a Singular proxy: a requirement
-        # should state one capability, even when it carries several conditions.
-        if len(SHALL.findall(r["head"])) > 1:
-            warn.append(f"{r['id']}: more than one SHALL/MUST — likely not Singular")
     for rid, n in seen.items():
         if n > 1:
             err.append(f"{rid}: defined {n} times")
     for i, line in enumerate(text.splitlines(), 1):
         if CLARIFY.search(line) and "]" not in line[line.index("[NEEDS"):]:
             err.append(f"line {i}: unclosed [NEEDS CLARIFICATION")
-        if re.search(r"\b(shall|must)\b", line) and not SHALL.search(line):
-            warn.append(f"line {i}: lowercase imperative has no normative force")
     if not re.search(r"^#+\s*(non-?functional|quality)", text, re.I | re.M):
         warn.append("no NFR/quality section; name the characteristics or say 'not applicable'")
 

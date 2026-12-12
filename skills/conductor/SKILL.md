@@ -38,7 +38,7 @@ and not a guarantee. An invariant enforced only in prose must be named as such w
 | C8 | Stop a run by cancelling it. Never stop one by deleting the item. | prose |
 | C9 | Artefacts (spec, plan, delta) are files in the repository, referenced from the item by path. The item body belongs to the person who wrote the requirement. | prose |
 | C10 | Local operator commands are authorised by the local socket, not by a tracker identity. Any runtime-neutral trigger rule must still admit this non-tracker path. | code |
-| C11 | Acceptance is not completion. A reviewer's accept parks the run in review. The item reaches Done only when a merge is observed, or the route's merge signal arrives. A run that waits past the merge window fails. | code (paseo-plane `conductor.ts`, F1.14) |
+| C11 | Acceptance is not completion. A reviewer's accept parks the run in review. The item reaches Done only when a merge is observed, or the route's merge signal arrives. A run that waits past the merge window fails. Items with no merge (doc, tracker or config edits) reach Done only with a comment stating their done test and its measured result. | code for merges (paseo-plane `conductor.ts`, F1.14); prose for the non-merge case |
 
 C2 has a defect today. The coalesced steer carries the item's name as its text, not the requester's
 text (see `references/legacy-paseo-plane.md`, "Known defects"). The invariant is right and the

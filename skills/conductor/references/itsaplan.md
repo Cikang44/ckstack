@@ -76,7 +76,7 @@ Cost: every write reads the feed. The lookup covers only the page it read. A mar
 
 ## Open questions
 
-Q1 to Q4 and Q6 are answered; Q5 is not done. Each answer is marked under its question.
+Q1 to Q4 and Q6 are answered; Q5 is moot, because the runtime polls and uses no webhook receiver (D3, closed in APIPE-115). Each answer is marked under its question.
 
 1. **Comment events in webhooks (F3.7).** Run `list_webhook_event_types`. If no comment event is listed, the answer is no. If one is, subscribe a test endpoint to it on a scratch project, post one marked comment, and expect one row in `list_webhook_deliveries`.
    **Result (S-001, 2026-12-11, read-only):** Yes. `list_webhook_event_types` with `projectKey: "APIPE"` lists 11 events, three of them comment events: `comment.created`, `comment.updated`, `comment.deleted` (group `comment`). The other events are `issue.created`, `issue.updated`, `issue.deleted`, `issue.assigned`, `issue.state_changed`, `issue.label_changed`, `issue.link_changed` and `agent_run.finished`. The call needs `projectKey`; without it the call returns HTTP 404 `Not found`. Delivery behaviour is not yet checked (that is S-002 onward).

@@ -6,7 +6,8 @@ Source of truth for my agent skills. Each skill is a directory with a `SKILL.md`
 ```
 skills/
   evidence-study/     multi-workstream, evidence-graded research study
-  paseo*/             Paseo daemon operations, advisor, committee, handoff, help, plugins
+  study-synthesis/    merge finished studies into one decision, no re-search
+  study-review/       accept, extend or argue against a finished study
   prd-authoring/      PRD consumed by prd-to-spec
   prd-to-spec/        PRD -> numbered falsifiable requirements
   spec-to-plan/       requirements -> ordered design plan
@@ -16,8 +17,16 @@ skills/
   tasks-to-mvp/       task execution through verification and merge
   prd-pipeline/       chain reference + chain.py validator
   review-code/        diff review ordered by measured catch rate
-  ship/               framed issue -> merged oracle-verified commit
+  ck-ship/            framed issue -> merged oracle-verified commit
+  ck-deliver/         prompt -> merged commit, hands off, human final decision
+  factory-router/     reads artefacts, names the next skill
+  conductor/          tracker work item -> agent run, board kept honest
 ```
+
+## Scope
+
+In scope: office documents and scientific research. Out of scope: design and brand, finance,
+life sciences and marketing.
 
 ## Install
 
@@ -32,16 +41,28 @@ Links the repo into the roots agents read:
 | `~/.agents/skills` | one symlink to `skills/` | OMP's canonical source (`agents:user`), scans `<root>/<skill>/SKILL.md` |
 | `~/.claude/skills/<name>` | one symlink per skill | Claude Code root, which may also hold skills this repo does not own |
 
-Both are symlinks, so editing here takes effect immediately. Run it again after adding a
-skill to get the new Claude link; re-running with no changes is a no-op.
+Both are symlinks, so editing here takes effect immediately. Run it again after adding or
+deleting a skill: adding gets the new Claude link, and deleting gets the stale one pruned.
+Pruning only removes links whose target is under this repo's `skills/`, so a dangling link
+into some other checkout is reported and left alone.
 
 Overrides: `AGENTS_ROOT`, `CLAUDE_ROOT`, `LINK_CLAUDE=0`.
+
+### Copies
+
+A copy of `skills/` (a plugin cache, or a skills-CLI copy) does not follow this repo. Its
+`chain.py` lookups find the validator in the copy when the host gives each skill's base
+directory as `SKILL_BASE`, so the five chain-dependent skills need no environment variable.
+Without `SKILL_BASE`, set `CKSTACK_SKILLS` to the copy's `skills/` directory; otherwise the
+lookup fails with a message. A copy also goes stale without a warning when this repo changes:
+compare it with `diff -r` before relying on it.
 
 ## Verify
 
 ```sh
-omp skill list            # 17 skills, source agents:user
-realpath skill://ship     # -> <repo>/skills/ship
+omp skill list            # 16 skills, source agents:user
+realpath skill://ck-ship  # -> <repo>/skills/ck-ship
+python3 scripts/check-skills.py  # frontmatter rules; documented exceptions in scripts/skill-frontmatter-exceptions.json
 ```
 
 A skill that resolves through the symlink is discovered; the wrapper adds nothing the
@@ -59,9 +80,12 @@ description, and without one matching degrades to nothing.
 
 ## Notes
 
-- `paseo*/` carry `.paseo-managed-files.json` hashes written by Paseo. Editing one of those
-  `SKILL.md` files makes Paseo treat the copy as locally modified; edit them in Paseo, or
-  delete the manifest if you are taking ownership here.
 - Referenced assets go in the skill directory and are read as `skill://<name>/<path>`.
 - Keep the layout flat one level under `skills/`; nested `group/skill/SKILL.md` is not
   discovered.
+- Avoid names a host reserves. Claude Code will not load a user skill named `ship`,
+  `ship-local` or `steward` where its bundled `/ship` exists, so `ship` is `ck-ship` here.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

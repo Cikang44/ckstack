@@ -92,8 +92,15 @@ check("an oracle that already passes means the slice is not ready: no attempt is
 with tempfile.TemporaryDirectory() as root:
     root = Path(root)
     check("a command that exits 0 passes", sl.command_gate("true", root)()[0] is True)
-    ok, detail = sl.command_gate("echo boom; exit 3", root)()
+    ok, detail = sl.command_gate(f'{sys.executable} -c "import sys; print(\'boom\'); sys.exit(3)"', root)()
     check("a command that exits non-zero fails and carries its output", ok is False and "boom" in detail)
+    # The command runs without a shell: a separator or a substitution is an argument, never an instruction.
+    sep_marker = root / "separator-ran.txt"
+    sl.command_gate(f"echo a; touch {sep_marker}", root)()
+    check("a shell separator in an oracle does not run the second command", not sep_marker.exists())
+    sub_marker = root / "substitution-ran.txt"
+    sl.command_gate(f"echo $(touch {sub_marker})", root)()
+    check("command substitution in an oracle does not run", not sub_marker.exists())
     ok, detail = sl.command_gate("sleep 5", root, timeout=1)()
     check("a command that outlives its timeout fails", ok is False and "timed out" in detail)
 

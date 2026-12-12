@@ -42,8 +42,10 @@ its evidence.
 
 | Script | Purpose |
 |---|---|
-| `scripts/post-facts.mjs` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and post each fact as a comment **through MCP** (`add_comment`). Idempotent — reads the issue feed first and posts only what is absent. |
-| `scripts/validate-run.js` | The completeness check above, reading issues and the feed. Dependency-free. |
+| `scripts/post-facts.mjs` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and append each fact as a note through the store contract. Itsaplan: an MCP `add_comment`. Idempotent: reads every note on the ledger first and posts only what is absent. Stops if that read is incomplete. |
+| `scripts/validate-run.js` | The completeness check above, through the store contract. Dependency-free. |
+| `scripts/study-store.mjs` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `store-contract.md`. `--self-test` runs the files adapter. |
+| `scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
 
 **Drive itsaplan through MCP, not REST.** The server exposes a generated toolset at
 `<base>/api/mcp` — 248 tools including `create_issue`, `list_issues`, `add_comment`,
@@ -53,14 +55,37 @@ tool names follows the server's own contract, where pinning REST paths would not
 
 Two itsaplan behaviours that will silently corrupt a ledger if assumed away:
 
-- **The issue feed is newest-first.** The per-project issue list has **no 100-row cap**: it returned
-  173 and 186 rows at a higher limit (APIPE-66, F5.10). The feed's row cap is still **unmeasured**
-  above 100, so compare the row count with the expected total. A `nextCursor` object does **not**
-  advance when re-sent. Read one large page and match on the fact ID in the body; do not loop on
-  the cursor.
+- **The issue feed is newest-first.** Its row cap is **unmeasured, not contradicted**. The only
+  cap test covered `list_issues_all_projects`, which returned 500 rows at `limit=500`. The
+  per-project and feed caps were not measured above 100, so a 100-row cap is still possible:
+  compare the row count with the expected total. A `nextCursor` object does **not** advance when
+  re-sent. Read one large page and match on the fact ID in the body; do not loop on the cursor.
 - **A comment body is markdown**, so a fact's ID is `**F1.7**` at the start of the text, not a
   `<strong>` element. A matcher that assumes HTML finds nothing and re-posts the whole ledger.
 
 Rate limit on itsaplan: per API key, so pacing matters more than batching. Pace writes at
 ~0.4 s. The step-by-step recipe — the MCP handshake, column ids from `get_project`, and the
 four traps that make a correct run look broken — is `references/runbook.md`.
+
+## Publishing and validating (moved from SKILL.md)
+
+The tools read and write through the store contract (`scripts/study-store.mjs`). Pick the store with
+`--store itsaplan` (the default) or `--store files --store-dir <dir>`. For itsaplan, the object mapping
+is in `references/itsaplan-object-model.md` and commands are in `references/runbook.md`. Two facts
+decide the shape of an itsaplan run: issues come back flat with no parent filter, so a tree does not de-clutter; and label
+creation needs project role 20, checked in Phase 0 rather than after the first fact.
+
+Validate before the report is final. Two checks, both dependency-free:
+
+| Script | Checks | Exit 1 means |
+|---|---|---|
+| `scripts/validate-run.js` | structure: one root, scaffolding, every cited fact on the ledger; with `--map-doc`, the map's citations, the decision register (status, replacement, matching `[Dk]` nodes) and the report document's citations; a sentence that calls a study or issue "current" must name a live node, unless a reply marks that note superseded. Any store. `--quotes` adds the quote check per fact (a network call per source; opt-in) | findings live in files, not the store |
+| `scripts/validate-quotes.js` | evidence: each fact's quoted span is still at its cited URL | a quote the source no longer contains, or a dead URL |
+
+`validate-quotes.js` reports `verified` / `failed` / `unverifiable` separately, and a source that
+cannot be quoted says `Quote: none — <why>`. A failed quote that has been triaged (a checker error, or a
+substantively correct paraphrase) is recorded on the fact as `- **Quote check:** accepted — <reason>`, and
+`validate-run.js --quotes` then accepts it. The quote logic lives in `scripts/quote-check.mjs`. The rationale for the third outcome is not written down yet.
+The adapter-specific behaviours that corrupt a ledger if assumed away (for itsaplan, the 100-row cap and
+the stuck feed cursor), and the helper scripts, are in this file.
+`scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.

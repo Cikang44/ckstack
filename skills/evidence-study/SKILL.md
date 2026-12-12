@@ -14,9 +14,10 @@ the work is lost, plausible numbers get remembered as facts, and subagents produ
 cannot be audited. The protocol below prevents all three by making an external store the memory
 and making every claim falsifiable.
 
-**Normative references.** `references/itsaplan-object-model.md` (which platform object each kind of
-data becomes) and `references/runbook.md` (reproducible commands) are part of this skill, not
-commentary on it. On demand, [`references/protocol-notes.md`](references/protocol-notes.md) holds
+**Normative references.** `references/store-contract.md` (the concepts a study needs, with no product
+named: node, note, fact, document, register), `references/itsaplan-object-model.md` (the itsaplan
+adapter: which platform object each concept becomes there) and `references/runbook.md` (reproducible
+commands) are part of this skill, not commentary on it. On demand, [`references/protocol-notes.md`](references/protocol-notes.md) holds
 the v2 rationale, the failure modes, and the budget table.
 
 **v2.** Nine changes from an adversarial review of v1. The load-bearing addition is the
@@ -83,18 +84,9 @@ guard, not a posture: it stops the run, it does not make it careful.
 | `balanced` | 4 | ×1 | the default |
 | `wide` | 6–8 | ×0.5 | surveying a landscape under time pressure |
 
-### State the bias cost you are accepting
+### The bias cost of a level
 
-A level is honest only if it says what it gives up. Quote the cost in the charter:
-
-| level | what you are accepting |
-|---|---|
-| `quick` | One rater, no independent screen: roughly **13% of relevant material is missed** against ~3% with a second reader. |
-| `standard` | Coverage gaps are invisible; no adversarial pass. |
-| `deep` / `exhaustive` | Cost and time only. |
-
-Do not invent other levels. If a run needs something between two rows, pick the higher one and
-note why in the charter.
+Quote the level's bias cost in the charter before Phase 0. The cost each level accepts is in [`references/protocol-notes.md`](references/protocol-notes.md). Do not invent other levels: between two rows, pick the higher one and say why in the charter.
 
 ### Ceilings that apply at every level
 
@@ -130,7 +122,7 @@ Create, before the first search:
 | `[WSn]` | One parent per workstream |
 | `[Tn.m]` | Tasks as sub-items, each with a delegation brief |
 | `[LEDGER]` | Parent for all facts |
-| `[MAP]` | Docs page: reading order, links, and a `## Decision register`. Holds no facts (see below) |
+| `[MAP]` | A map document (Docs on itsaplan): reading order, links, and a `## Decision register`. Holds no facts (see below) |
 | `[D1]…[Dk]` | One item per decision the study must support |
 
 At `effort: quick`, a charter and a ledger are enough; skip `[WSn]`/`[Tn.m]` and record tasks as
@@ -141,19 +133,19 @@ child of it (`parent: <root id>`). Archiving the run is then one operation, and 
 this" is the root's assignee. Verify one child returned with `parent` set before creating
 the rest — a silent drop leaves orphans invisible until audit.
 
-**Map, register and report are Docs.** A study that a teammate must read in the tracker gets a
-`[MAP]` Docs page with no facts in it: the reading order, the links to the root, charter, ledger
+**Map, register and report are documents.** A study that a teammate must read in the store gets a
+`[MAP]` document with no facts in it: the reading order, the links to the root, charter, ledger
 and report, and a `## Decision register` table with the columns ID, Question, Outcome, Status and
-Basis. The report is a child Docs page of the map, and the `[REPORT]` issue is only a pointer to
+Basis. The report is a child document of the map, and the `[REPORT]` node is only a pointer to
 it. A decision's status changes by adding a register row, never by editing one; a superseded row
 names its replacement (`replaced by D4`). Across the project, keep one study index page that lists
-each study's root, ledger and map, so that no study has to be found by scanning issue titles.
+each study's root, ledger and map, so that no study has to be found by scanning node titles.
 
-**Which platform object each of these becomes is not a judgement call.** See the
-*itsaplan object model* standard: facts are append-only comments on one `[LEDGER]` issue, not
-issues. One issue per fact puts every fact on the board, and itsaplan has no parent filter, so
-hierarchy does not hide them. Grade axes are labels applied once to
-`[LEDGER]` plus the text of each fact comment.
+**Which store object each of these becomes is not a judgement call.** The store contract
+(`references/store-contract.md`) says it in product-neutral terms: facts are append-only notes on one
+`[LEDGER]` node, not nodes. One node per fact puts every fact on the board, and a tracker with no
+parent filter cannot hide them. The itsaplan adapter reference names the same objects as itsaplan
+issues and comments. Grade axes are labels applied once to `[LEDGER]` plus the text of each fact note.
 
 **Task brief template** — every task gets all seven, or the subagent will invent scope:
 
@@ -437,11 +429,7 @@ describes the document. **Self-description goes stale fastest** — a total, a t
 
 ## Rationale, failure modes and budgets
 
-The v2 change log and its evidence, the ten failure modes this protocol exists to prevent,
-and the per-task-shape call budgets are in
-[`references/protocol-notes.md`](references/protocol-notes.md). Read it when editing this
-skill, when a run fails in a way this file does not explain, or when sizing a task. The
-stop rule that always applies: stop when the next search would not move a decision.
+The v2 change log, the ten failure modes and the per-task-shape call budgets are in [`references/protocol-notes.md`](references/protocol-notes.md). Read it when editing this skill or sizing a task. The stop rule that always applies: stop when the next search would not move a decision.
 
 ## The floor — no effort level may reduce this
 
@@ -458,25 +446,9 @@ wrong level, not exempt.
 | Assumptions are re-tested before delivery | The $612-vs-$3 class of error |
 | Every upgrade names its discriminator | A single rater has low reliability regardless of rubric quality |
 
-## Publishing to a tracker, and validating it
+## Publishing to a store, and validating it
 
-If the store is a tracker, the object mapping is normative and lives in
-`references/itsaplan-object-model.md`; commands are in `references/runbook.md`. Two facts decide
-the shape: issues come back flat with no parent filter, so a tree does not de-clutter; and label
-creation needs project role 20, checked in Phase 0 rather than after the first fact.
-
-Validate before the report is final. Two checks, both dependency-free:
-
-| Script | Checks | Exit 1 means |
-|---|---|---|
-| `scripts/validate-run.js` | structure: one root, scaffolding, every cited fact on the ledger; with `--map-doc`, the map's citations, the decision register (status, replacement, matching `[Dk]` issues) and the report doc's citations | findings live in files, not the store |
-| `scripts/validate-quotes.js` | evidence: each fact's quoted span is still at its cited URL | a quote the source no longer contains, or a dead URL |
-
-`validate-quotes.js` reports `verified` / `failed` / `unverifiable` separately, and a source that
-cannot be quoted says `Quote: none — <why>`. Why the third outcome exists, and why it does not fail
-the run, is in [`references/store-details.md`](references/store-details.md).
-The itsaplan-specific behaviours that corrupt a ledger if assumed away, and the helper scripts,
-are in [`references/store-details.md`](references/store-details.md).
+Pick the store with `--store itsaplan` (the default) or `--store files --store-dir <dir>`; the contract is `references/store-contract.md`. Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`references/store-details.md`](references/store-details.md).
 
 ## Closing the run — so it can be picked up, not just read
 
@@ -487,9 +459,13 @@ resume**. Do this before the last comment.
    one-line outcome comment saying what was decided, and a register row in the map with status
    `proposed`, `accepted`, `superseded` or `open` (with a date). A board whose study
    items all sit in `in progress` teaches readers to ignore the board.
-2. **Move every deferred recommendation to a `[DEFERRED]` issue with a definition of done.**
+2. **Move every deferred recommendation to a `[DEFERRED]` node with a definition of done.**
    A recommendation left inside the report body is a recommendation nobody will execute. It needs
    its own item, and the item needs a "done" test — otherwise it re-enters the stack as folklore.
+   A `[DEFERRED]` item with no merge behind it (a doc, tracker or config fix) is closed only by a
+   comment that states its done test and the measured result. Setting the status without that
+   comment is the failure this rule exists to catch: a batch of items set Done with no check, one
+   whose test was never run.
 3. **State the stop reason and the resumption point.** Stop reason is machine-readable
    (`complete`, `budget_ceiling_reached`, `synthesis_reserve_reached`, `wall_time_reached`,
    `search_limit_reached`). The resumption point is prose: given the ledger as it stands, the
@@ -511,6 +487,7 @@ reason the ledger exists.
 ## Output
 
 A Markdown report plus, if the store supports it, the same content as pages or a linked document.
-On itsaplan the report is the Docs page under the study map; the `[REPORT]` issue only points to it.
+Where the store has documents, the report is the document under the study map and the `[REPORT]` node
+only points to it. Where it has none, the report is the `[REPORT]` node's body.
 The report is the deliverable; the ledger is the evidence. Deliver both, say plainly which claims
 you could not verify, and close the run as above.

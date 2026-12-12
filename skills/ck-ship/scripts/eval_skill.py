@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal viable eval for the `ship` skill.
+"""Minimal viable eval for the `ck-ship` skill.
 
 The skill says judgement must be measured, not asserted. This is that measurement, kept
 deliberately small so it actually gets run: 20 cases mined from the skill's own failures,
@@ -17,7 +17,7 @@ Design decisions, each traceable to a finding:
   30.4% reward-hacking versus 0.7% hidden.
 
 Usage:
-  eval_skill.py --baseline old/SKILL.md --candidate ship/SKILL.md --cases cases.jsonl
+  eval_skill.py --baseline old/SKILL.md --candidate ck-ship/SKILL.md --cases cases.jsonl
   eval_skill.py --self-test          # proves the scorer catches a degraded skill
 
 Cases format (JSONL), one object per line:

@@ -84,12 +84,14 @@ reject as a whole. If the spec needs more than roughly fifteen requirements, it 
 ## Self-check before handoff
 
 ```bash
-# chain.py ships inside the prd-pipeline skill. Resolve it wherever this host installed
-# that skill; set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
+# chain.py ships inside the prd-pipeline skill. Resolve it: first the sibling of this skill, with
+# SKILL_BASE set to the "Base directory for this skill" the host printed when it loaded this skill;
+# then the usual install roots. Set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
 C="${CKSTACK_SKILLS:-}/prd-pipeline/scripts/chain.py"
+[ -f "$C" ] || C="${SKILL_BASE:-}/../prd-pipeline/scripts/chain.py"
 [ -f "$C" ] || C=$(ls ~/.agents/skills/prd-pipeline/scripts/chain.py \
                      ~/.claude/skills/prd-pipeline/scripts/chain.py 2>/dev/null | head -1)
-[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS" >&2; exit 2; }
+[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS or SKILL_BASE" >&2; exit 2; }
 "$C" spec specs/<feature>
 ```
 

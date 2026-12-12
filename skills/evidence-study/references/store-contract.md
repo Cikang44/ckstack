@@ -1,0 +1,98 @@
+# Study store contract
+
+The concepts a study needs, stated without any product's vocabulary. Every tool in this skill
+(`validate-run.js`, `post-facts.mjs`, `validate-quotes.js`) reads and writes a study through these
+concepts, and `scripts/study-store.mjs` is the contract in code. A store is usable for studies when
+it implements the operations in section 2 and keeps the invariants in section 3.
+
+Two adapters ship: **itsaplan** (a project tracker, see `itsaplan-object-model.md`) and **files** (a
+directory, the reference that needs no service). The protocol in `SKILL.md` does not change between
+them. Only the adapter does.
+
+**Default store.** itsaplan is the default. A directory store (`files`) is an opt-in: pass
+`--store files --store-dir <dir>` explicitly. It must meet the same contract, sections 1 to 3. The
+scripts default to `--store itsaplan`, and the protocol does not change between the two.
+
+## 1. Concepts
+
+| Concept | What it is | Store-neutral requirement | How a study uses it |
+|---|---|---|---|
+| **Scope** | A bounded set of studies: a project, a directory | every read is scoped | the run's container; `--project` (itsaplan) or `--store-dir` (files) |
+| **Node** | An addressable item with a stable id, a title, an optional parent and a body | ids are opaque strings; the parent relation is a tree | the study root, charter, ledger, report pointer, decisions, tasks |
+| **Role tag** | The bracketed prefix of a node's title: `[STUDY]`, `[CHARTER]`, `[LEDGER]`, `[REPORT]`, `[Dk]`, `[Tn.m]`, `[WSn]`, `[DEFERRED]`, `[REVIEW]`, `[SYNTHESIS]`, `[LEDGER-MERGE]` | a convention, so it survives any store | the validator finds scaffolding by tag |
+| **Note** | An append-only remark on a node: id, body, `replyTo`, `createdAt` | never edited, never deleted once it carries a fact | comments on the ledger and on decisions |
+| **Fact** | A note on the `[LEDGER]` node whose body begins with its id (`**F1.7** …`) | the id is the first token; bodies are markdown | the unit of evidence; every citation resolves to one |
+| **Pointer** | A note on a `[Dk]` node containing `[LEDGER]` | a decision names where its evidence is | checked by the validator |
+| **Document** | Versioned text with an id, a title and an optional parent | writes compare the version they read | the study map, its register, and the report |
+| **Register** | A `## Decision register` table in the map document: ID, Question, Outcome, Status, Basis | status is one of `proposed`, `accepted`, `superseded`, `open`; a superseded row names `replaced by Dn` | the one place a decision's state is read |
+| **Report** | The deliverable: a document that is a child of the map, or the body of a `[REPORT]` node | cites facts by id | checked for citations against the ledger |
+
+**Supersession, not edit.** A correction is a new note plus a reply on the note it corrects. Nothing
+that carries a fact is edited in place. A decision changes status by a new register row.
+
+## 2. Operations
+
+The operations below are the whole surface a tool may use. `study-store.mjs` implements each one.
+
+| Operation | Returns | Notes |
+|---|---|---|
+| `listNodes()` | `{ nodes: [{id, identifier, title, parent}], complete }` | the scope's nodes, flat; `parent` is an id or null; `identifier` is the store's human key (itsaplan `APIPE-93`) or null where the store has none |
+| `readNode(id)` | `{ id, title, parent, body }` | the body is read by id, never from a list row |
+| `listNotes(nodeId)` | `{ notes: [{id, body, replyTo, createdAt}], complete }` | every note on the node, not a page of them |
+| `appendNote(nodeId, body, {replyTo})` | `{ id }` | the only write a fact needs |
+| `listDocuments()` | `{ documents: [{id, title, parent}], complete }` | |
+| `readDocument(id)` | `{ id, title, parent, text, version }` | |
+| `writeDocument(id, text, version)` | `{ version }` | refuses a stale `version` |
+
+`complete` is the honesty flag. `false` means part of the store was not read, and a caller must not
+treat a missing item as absent. The validator reports an incomplete ledger as a defect rather than
+certifying citations it could not see.
+
+## 3. Invariants every adapter keeps
+
+1. **Notes are append-only.** Nothing in the contract edits or deletes a note.
+2. **A partial read says so.** `complete: false` is returned, never a silent truncation.
+3. **Document writes are compare-and-set.** A write against a stale version fails.
+4. **Ids are opaque.** Tools compare ids as strings; no tool parses an id for meaning.
+5. **Order is not relied on** except through `replyTo`. A caller matches by id.
+6. **Reads are scoped.** No operation reaches outside the scope it was created with.
+
+## 4. How the two adapters meet the operations
+
+| Operation | itsaplan | files |
+|---|---|---|
+| `listNodes` | `GET /projects/{key}/issues` | `nodes.json` |
+| `readNode` | `GET /issues/{id}` (the body is `description`) | `nodes.json` |
+| `listNotes` | `GET /issues/{id}/feed`, cursor-paged, `kind=comment` only; `complete` false if the cursor stops advancing | `notes/<id>.jsonl` |
+| `appendNote` | MCP `add_comment` | one appended line |
+| `listDocuments` | `GET /projects/{key}/documents` | `documents/*.json` |
+| `readDocument` | `GET /projects/{key}/documents/{id}` | `documents/<id>.json` |
+| `writeDocument` | MCP `update_document` with `version` | rewrite, after a version check |
+
+Quirks the itsaplan adapter absorbs, so no tool has to: the issue list's cap above 100 rows is unmeasured; the
+feed's cursor does not advance when re-sent; comment bodies are markdown, not HTML.
+
+## 5. Outside the contract
+
+Creating nodes and documents is not a tool operation. Use the store's own tools (for itsaplan, the
+runbook's `create_issue` and `create_document`). The files adapter's `nodes.json` and `documents/`
+are written by hand or by the platform tool that owns that store. Labels, roles, permissions, pins
+and archiving are store features the study does not depend on.
+
+## 6. Adding a store
+
+1. Implement the seven operations as a new `kind` in `scripts/study-store.mjs`.
+2. Keep the invariants in section 3. The `complete` flag is the one most often lost.
+3. Run `node scripts/study-store.mjs --self-test` and `scripts/test-files-store.sh` against a fixture
+   of the new store. A store that passes the files fixture's three seeded defects is checking, not
+   just reading.
+
+## Why it is shaped this way
+
+- **The concepts came from the protocol, not from a product.** Every fact, decision and report rule
+  in `SKILL.md` needs one of these concepts; none needs a product feature.
+- **The adapter absorbs the product's quirks.** The stuck cursor and markdown bodies
+  were each a silent failure (a ledger that read as empty, a re-post of the whole history). They now
+  live in one adapter, and the tools see `complete` instead.
+- **The files adapter is the proof.** A store that needs no service can be checked in CI, and the
+  validator's findings do not depend on which platform hosts the evidence.

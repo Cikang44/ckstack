@@ -7,6 +7,11 @@ does an agent create or update in It's a Plan (or Linear, Jira, GitHub Issues), 
 at `itsaplan.cikang.dev` (2026-12-10). Everything below was exercised through its MCP
 toolset or its REST API, not inferred from the UI.
 
+**Role.** This is the *itsaplan adapter* of the store contract. The concepts (node, note, fact,
+document, register) are defined without any product in [`store-contract.md`](store-contract.md);
+this page maps each one to an itsaplan object. A store with other objects needs its own adapter
+page, not an edit here.
+
 ---
 
 ## Contents
@@ -337,7 +342,7 @@ real mistake — right instinct (facts are items), wrong platform for the volume
 - `get_project` returns `columns`, `labels`, `labelGroups`, `customFields`, `permissions`.
 - The project issue list returns every issue **flat** — no parent filter exists.
 - The issue list carries `snippet`, **not** `description`; the body needs `get_issue`.
-- `list_issue_activity` has an **unmeasured** row cap above 100 (the per-project list does not cap, F5.10), newest first, with a `nextCursor`
+- `list_issue_activity` has an **unmeasured** row cap above 100, newest first, with a `nextCursor`
   object (`{ts, id}`) that **does not advance when re-sent**.
 - Comment bodies are **markdown**; a fact's ID is `**F1.7**`, not `<strong>F1.7</strong>`.
 - A real 89-fact ledger round-trips: post, re-read, and a second post run is a no-op.

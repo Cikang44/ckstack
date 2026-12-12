@@ -78,5 +78,8 @@ cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 a
 
 ## Oracle
 
+`--oracle` and `--mutation` commands run without a shell. They are split into arguments, so pipes,
+`&&`, `$()` and redirects do not work in them; put such a check in a script and name the script.
+
 `scripts/test-wiring.sh` runs every command written above. `test-drive.sh`, `test-slice.sh` and
 `test-intake.sh` cover the code.

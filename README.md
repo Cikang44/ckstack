@@ -75,3 +75,7 @@ description, and without one matching degrades to nothing.
   discovered.
 - Avoid names a host reserves. Claude Code will not load a user skill named `ship`,
   `ship-local` or `steward` where its bundled `/ship` exists, so `ship` is `ck-ship` here.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

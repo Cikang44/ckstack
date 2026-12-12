@@ -19,7 +19,7 @@ taste change. Record it as a proposal with no evidence, and do not test it as if
 ## Where the evidence lives
 
 Evidence goes to the **project's study store**, through its store contract. The contract is
-`store-contract/references/store-contract.md`. This skill does not choose a store. On this project the
+`../store-contract/references/store-contract.md`. This skill does not choose a store. On this project the
 store is itsaplan, which is the contract's default. A directory store is used only when the project
 opts in with `--store files --store-dir <dir>`.
 

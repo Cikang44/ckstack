@@ -1,6 +1,6 @@
 ---
 name: review-code
-description: Review a diff against its stated requirement, ordered by what review actually catches and what it misses, with a precision strategy that keeps the findings acted on. Use when reviewing a change, or when an automated reviewer's findings are being ignored.
+description: Review a code change (a diff, branch or pull request) against the requirement or ticket it is meant to satisfy, ordered by what review actually catches and what it misses, with a precision strategy that keeps the findings acted on. Use for any request to review, check or assess a change, including whether a diff implements a requirement or meets acceptance criteria, and when an automated reviewer's findings are being ignored. Not for specs, plans or studies.
 ---
 
 # Reviewing code

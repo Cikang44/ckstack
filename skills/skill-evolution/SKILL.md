@@ -23,17 +23,25 @@ Evidence goes to the **project's study store**, through its store contract. The 
 store is itsaplan, which is the contract's default. A directory store is used only when the project
 opts in with `--store files --store-dir <dir>`.
 
-Each evolution cycle is one node in the store, titled `[EVOLVE] <skill> — cycle <n>`:
+Each evolution cycle is a **work item** (an issue), titled `[EVOLVE] <skill> — cycle <n>`. It is a
+child of the skill's own work item, and it carries the labels `evolve` and `evolve:<skill>`.
 
-| Evidence | Store object (contract concept) |
+| Evidence | Store object |
 |---|---|
-| Facts | notes on the cycle node, body beginning with the fact ID |
+| The cycle | a work item with labels `evolve` and `evolve:<skill>`; column Todo while open, Done when the cycle ends |
+| Each fact | a child work item of the cycle, titled `SE<n>.<m> — claim`, labels `evolve-fact` and `evolve:<skill>`; Done once measured, Backlog while unmeasured |
 | Proposal | a document, written before the test; its version is recorded |
 | Frozen test sets | a document, with its date and hash |
-| Baseline and after results | notes on the cycle node, each citing the set's version |
+| Baseline and after results | comments on the cycle, each citing the set's version |
 | The change itself | the framed issue (phase 4) |
 
-Corrections are new notes that reply to the note they correct. Nothing is edited in place.
+Filter all facts with the label `evolve-fact`, and one skill's facts with `evolve:<skill>`. A fact that
+is later corrected gets a comment on it that names the fact that replaces it; the original is not edited.
+
+**Why work items and not notes.** The tracker can filter work items by label (`list_issues`), but
+through MCP it cannot filter notes at all. The contract treats facts as notes, so this is a deliberate
+exception to the evidence-study contract. The deferred store-integration study (APIPE-243) decides
+whether the exception becomes the rule.
 
 ## Phase 1 — Gather facts
 
@@ -44,10 +52,12 @@ Facts come from three sources only:
 3. **Cited sources** — documents, repositories. If you need new external retrieval, stop and run
    `evidence-study`; do not improvise a search here.
 
-Each fact is a note on the cycle node. Its body begins with the ID:
+Each fact is a child work item of its cycle, labelled `evolve-fact`. Its title begins with the ID, and
+its description gives the source and the grade:
 
 ```
-**SE<n>.<m>** claim — source (file path or the measured command) — grade — date
+SE<n>.<m> — claim
+Source: file path or the measured command. Grade: measured | reported | inferred. Model: <model>. Date.
 ```
 
 - **Grade:** `measured` (you or a tool counted it), `reported` (someone said so, with a source),
@@ -114,7 +124,7 @@ Pre-register the test before the edit exists:
 3. no run errored, and no zero was read as a pass.
 
 Report n, the discordant counts and the interval. Do not claim an effect without the paired
-comparison. Record the result as new facts (notes on the cycle node), so the next cycle starts from them.
+comparison. Record the result as new facts (child work items of the cycle), so the next cycle starts from them.
 
 Do not tune the sets after seeing results. If a set is wrong, freeze a new one and say so.
 
@@ -136,6 +146,7 @@ test of the method, and its result is recorded as that, not as a proven change.
 - Edit a skill inside a plugin cache or an installed copy. Edit the source repo.
 - Keep evidence only in local files when the project has a study store. Files are the store only
   when the project opted in.
+- Record a fact as a note. Facts are work items, so they can be filtered by label.
 - Use a store other than the project's. Read the store the project uses; do not assume one.
 - Count an errored run as a pass, or a missing row as a non-trigger.
 - Test with a model other than haiku, at high effort, for this work.
@@ -144,6 +155,6 @@ test of the method, and its result is recorded as that, not as a proven change.
 
 ## Output
 
-The `[EVOLVE]` cycle node in the project's store, with its fact notes, the proposal document, the frozen
-set document, the test results with n and discordant counts, and the framed issue. A cycle that ends in
+The `[EVOLVE]` cycle work item in the project's tracker, with its fact work items, the proposal document,
+the frozen set document, the test results with n and discordant counts as comments, and the framed issue. A cycle that ends in
 "rejected, the facts do not support it" is a complete cycle.

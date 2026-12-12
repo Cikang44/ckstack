@@ -2,8 +2,8 @@
 # Oracle for FR-011 slice 1: one shared store rule, and a Store section in each skill that reads or writes the store.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-rule="$root/references/store-rules.md"
-[ -f "$rule" ] || { echo "missing references/store-rules.md"; exit 1; }
+rule="$root/skills/store-contract/references/store-rules.md"
+[ -f "$rule" ] || { echo "missing skills/store-contract/references/store-rules.md"; exit 1; }
 grep -q '\.ckstack/' "$rule" || { echo "rule does not name the default file-store folder .ckstack/"; exit 1; }
 grep -q 'work item' "$rule" || { echo "rule does not record the work-item exception"; exit 1; }
 for s in evidence-study study-review study-synthesis ck-ship ck-deliver tasks-to-mvp conductor; do

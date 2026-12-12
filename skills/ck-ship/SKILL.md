@@ -378,4 +378,4 @@ that is not shipped.
   out.
 ## Store
 
-Reads the framed issue and its FR id. Writes its oracle result and review outcome as comments on the issue, and marks the item done only after a merge is observed. The shared rule is [references/store-rules.md](references/store-rules.md).
+Reads the framed issue and its FR id. Writes its oracle result and review outcome as comments on the issue, and marks the item done only after a merge is observed. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).

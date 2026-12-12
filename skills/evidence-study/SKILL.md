@@ -14,7 +14,7 @@ the work is lost, plausible numbers get remembered as facts, and subagents produ
 cannot be audited. The protocol below prevents all three by making an external store the memory
 and making every claim falsifiable.
 
-**Normative references.** `references/store-contract.md` (the concepts a study needs, with no product
+**Normative references.** `../store-contract/references/store-contract.md` (the concepts a study needs, with no product
 named: node, note, fact, document, register), `references/itsaplan-object-model.md` (the itsaplan
 adapter: which platform object each concept becomes there) and `references/runbook.md` (reproducible
 commands) are part of this skill, not commentary on it. On demand, [`references/protocol-notes.md`](references/protocol-notes.md) holds
@@ -142,7 +142,7 @@ names its replacement (`replaced by D4`). Across the project, keep one study ind
 each study's root, ledger and map, so that no study has to be found by scanning node titles.
 
 **Which store object each of these becomes is not a judgement call.** The store contract
-(`references/store-contract.md`) says it in product-neutral terms: facts are append-only notes on one
+(`../store-contract/references/store-contract.md`) says it in product-neutral terms: facts are append-only notes on one
 `[LEDGER]` node, not nodes. One node per fact puts every fact on the board, and a tracker with no
 parent filter cannot hide them. The itsaplan adapter reference names the same objects as itsaplan
 issues and comments. Grade axes are labels applied once to `[LEDGER]` plus the text of each fact note.
@@ -448,7 +448,7 @@ wrong level, not exempt.
 
 ## Publishing to a store, and validating it
 
-Pick the store with `--store itsaplan` (the default) or `--store files --store-dir <dir>`; the contract is `references/store-contract.md`. Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`references/store-details.md`](references/store-details.md).
+Pick the store with `--store itsaplan` (the default) or `--store files --store-dir <dir>`; the contract is `../store-contract/references/store-contract.md`. Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`references/store-details.md`](references/store-details.md).
 
 ## Closing the run — so it can be picked up, not just read
 
@@ -493,4 +493,4 @@ The report is the deliverable; the ledger is the evidence. Deliver both, say pla
 you could not verify, and close the run as above.
 ## Store
 
-Writes the `[CHARTER]`, the `[LEDGER]` notes, the `[Dk]` decisions, the map document and the report. Every write follows the shared rule, [references/store-rules.md](references/store-rules.md), and the contract in `references/store-contract.md`.
+Writes the `[CHARTER]`, the `[LEDGER]` notes, the `[Dk]` decisions, the map document and the report. Every write follows the shared rule, [store-rules](../store-contract/references/store-rules.md), and the contract in `../store-contract/references/store-contract.md`.

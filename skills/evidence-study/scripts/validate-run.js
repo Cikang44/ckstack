@@ -2,7 +2,7 @@
 /**
  * Validates that a research run is internally complete in its study store.
  *
- * Store-neutral: every read goes through the contract in references/store-contract.md, implemented
+ * Store-neutral: every read goes through the contract in skills/store-contract/references/store-contract.md, implemented
  * by scripts/study-store.js. Two stores are supported:
  *   --store itsaplan   --project <key> --base <url> (--key-file <path> | --key itp_...)
  *   --store files      --store-dir <dir>

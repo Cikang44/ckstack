@@ -2,7 +2,7 @@
 /**
  * The study store: the tooling-neutral surface that evidence-study's tools read and write through.
  *
- * The concepts and operations are defined in references/store-contract.md. This file is the contract in
+ * The concepts and operations are defined in skills/store-contract/references/store-contract.md. This file is the contract in
  * code. Two adapters implement it:
  *   itsaplan  an It's a Plan project: REST reads, MCP writes
  *   files     a folder on disk: Markdown bodies, with a SQLite FTS5 index derived from them
@@ -762,7 +762,7 @@ function filesStore({ dir }) {
       });
     },
 
-    // ---- searches: the same rules as the itsaplan adapter (see references/store-contract.md, section 2)
+    // ---- searches: the same rules as the itsaplan adapter (see skills/store-contract/references/store-contract.md, section 2)
 
     async searchNodes(text) {
       return { ...search("node", text), complete: true };

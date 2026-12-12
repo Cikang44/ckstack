@@ -200,4 +200,4 @@ register row of the study's map. A review that ends in `accept` with an honest
 
 ## Store
 
-Reads the report, the `[LEDGER]`, the `[CHARTER]` and the map's register. Writes one `[REVIEW] <study id>` node with a note per phase, and a new register row for the verdict. The shared rule is [references/store-rules.md](references/store-rules.md).
+Reads the report, the `[LEDGER]`, the `[CHARTER]` and the map's register. Writes one `[REVIEW] <study id>` node with a note per phase, and a new register row for the verdict. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).

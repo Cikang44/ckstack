@@ -8,6 +8,7 @@ Fail closed throughout: a gate that raises fails, and an attempt that raises cou
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -59,12 +60,22 @@ def _safe(fn):
 
 
 def command_gate(command: str, cwd, timeout: int = 600):
-    """A gate that passes when the shell command exits 0."""
+    """A gate that passes when the command exits 0. The command runs without a shell: it is split with
+    shlex and executed directly, so a separator, a substitution or a redirect in it is an argument, not
+    an instruction. A check that needs those belongs in a script the command names."""
     def gate():
         try:
-            p = subprocess.run(command, shell=True, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+            argv = shlex.split(command)
+        except ValueError as error:
+            return False, f"could not parse the command: {error}"
+        if not argv:
+            return False, "empty command"
+        try:
+            p = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             return False, f"timed out after {timeout}s: {command}"
+        except OSError as error:
+            return False, f"could not run {argv[0]}: {error}"
         tail = (p.stdout + p.stderr).strip()[-600:]
         return p.returncode == 0, tail or f"exit {p.returncode}"
     return gate

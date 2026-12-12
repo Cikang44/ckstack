@@ -57,3 +57,18 @@ it makes the budget real. A parent that does not check the count has not set a b
 Diminishing returns are steep and measurable, so this is not arbitrary: one good source typically
 reaches the bulk of available accuracy, and the last sources cost far more than they add. Do not
 try to hit a target number of sources; stop when the next search would not move a decision.
+
+## Effort levels: the bias cost you accept (moved from SKILL.md)
+
+### State the bias cost you are accepting
+
+A level is honest only if it says what it gives up. Quote the cost in the charter:
+
+| level | what you are accepting |
+|---|---|
+| `quick` | One rater, no independent screen: roughly **13% of relevant material is missed** against ~3% with a second reader. |
+| `standard` | Coverage gaps are invisible; no adversarial pass. |
+| `deep` / `exhaustive` | Cost and time only. |
+
+Do not invent other levels. If a run needs something between two rows, pick the higher one and
+note why in the charter.

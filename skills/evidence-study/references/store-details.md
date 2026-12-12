@@ -66,3 +66,26 @@ Two itsaplan behaviours that will silently corrupt a ledger if assumed away:
 Rate limit on itsaplan: per API key, so pacing matters more than batching. Pace writes at
 ~0.4 s. The step-by-step recipe — the MCP handshake, column ids from `get_project`, and the
 four traps that make a correct run look broken — is `references/runbook.md`.
+
+## Publishing and validating (moved from SKILL.md)
+
+The tools read and write through the store contract (`scripts/study-store.mjs`). Pick the store with
+`--store itsaplan` (the default) or `--store files --store-dir <dir>`. For itsaplan, the object mapping
+is in `references/itsaplan-object-model.md` and commands are in `references/runbook.md`. Two facts
+decide the shape of an itsaplan run: issues come back flat with no parent filter, so a tree does not de-clutter; and label
+creation needs project role 20, checked in Phase 0 rather than after the first fact.
+
+Validate before the report is final. Two checks, both dependency-free:
+
+| Script | Checks | Exit 1 means |
+|---|---|---|
+| `scripts/validate-run.js` | structure: one root, scaffolding, every cited fact on the ledger; with `--map-doc`, the map's citations, the decision register (status, replacement, matching `[Dk]` nodes) and the report document's citations; a sentence that calls a study or issue "current" must name a live node, unless a reply marks that note superseded. Any store. `--quotes` adds the quote check per fact (a network call per source; opt-in) | findings live in files, not the store |
+| `scripts/validate-quotes.js` | evidence: each fact's quoted span is still at its cited URL | a quote the source no longer contains, or a dead URL |
+
+`validate-quotes.js` reports `verified` / `failed` / `unverifiable` separately, and a source that
+cannot be quoted says `Quote: none — <why>`. A failed quote that has been triaged (a checker error, or a
+substantively correct paraphrase) is recorded on the fact as `- **Quote check:** accepted — <reason>`, and
+`validate-run.js --quotes` then accepts it. The quote logic lives in `scripts/quote-check.mjs`. The rationale for the third outcome is not written down yet.
+The adapter-specific behaviours that corrupt a ledger if assumed away (for itsaplan, the 100-row cap and
+the stuck feed cursor), and the helper scripts, are in this file.
+`scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.

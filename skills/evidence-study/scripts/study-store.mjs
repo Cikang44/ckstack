@@ -91,22 +91,35 @@ const idOf = (value) => (value === null || value === undefined ? null : String(v
 
 // ---------------------------------------------------------------- itsaplan
 
+/**
+ * The itsaplan adapter. It is the reference for the contract's semantics: the files adapter is checked
+ * against it (scripts/test-parity.mjs). Searches use the server's own search, and the adapter checks each
+ * hit's text, so `partial` is decided by the same rule the files adapter uses.
+ */
 function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
   if (!scope) throw new StoreError("the itsaplan store needs a scope: the project key");
   if (!key) throw new StoreError("the itsaplan store needs an API key");
   // Accept the origin with or without the /api suffix; the routes below are added under /api.
   const origin = String(base ?? "https://itsaplan.cikang.dev").replace(/\/+$/, "").replace(/\/api$/, "");
 
-  const rest = async (route) => {
+  const rest = async (route, attempt = 0) => {
     const response = await fetchImpl(`${origin}/api${route}`, { headers: { "x-api-key": key } });
     if (!response.ok) {
-      throw new StoreError(`GET ${route} -> ${response.status} ${await response.text()}`);
+      const body = await response.text();
+      // Rate limited by key: wait as the server says, then retry.
+      const wait = /Try again in (\d+)\s*s/.exec(body);
+      if (response.status === 429 && wait && attempt < 8) {
+        await new Promise((resolve) => setTimeout(resolve, (Number(wait[1]) + 1) * 1000));
+        return rest(route, attempt + 1);
+      }
+      throw new StoreError(`GET ${route} -> ${response.status} ${body}`);
     }
     return response.json();
   };
 
   let rpcId = 1;
-  const mcp = async (name, args) => {
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const mcp = async (name, args, attempt = 0) => {
     const response = await fetchImpl(`${origin}/api/mcp`, {
       method: "POST",
       headers: {
@@ -120,10 +133,18 @@ function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
     const line = raw.split("\n").map((l) => l.replace(/^data: /, "")).filter((l) => l.startsWith("{")).pop();
     if (!line) throw new StoreError(`${name}: no JSON in response (${response.status})`);
     const envelope = JSON.parse(line);
-    if (envelope.error) throw new StoreError(`${name}: ${JSON.stringify(envelope.error).slice(0, 300)}`);
     const result = envelope.result;
     const text = (result?.content ?? []).map((c) => c.text ?? "").join("\n");
-    if (result?.isError) throw new StoreError(`${name}: ${text.slice(0, 300)}`);
+    const failure = envelope.error ? JSON.stringify(envelope.error) : result?.isError ? text : null;
+    if (failure) {
+      // The server rate-limits by key and says how long to wait. Wait, then retry; give up after a few tries.
+      const wait = /Try again in (\d+)\s*s/.exec(failure);
+      if (wait && attempt < 8) {
+        await pause((Number(wait[1]) + 1) * 1000);
+        return mcp(name, args, attempt + 1);
+      }
+      throw new StoreError(`${name}: ${failure.slice(0, 300)}`);
+    }
     try {
       return JSON.parse(text);
     } catch {
@@ -131,17 +152,167 @@ function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
     }
   };
 
+  // Labels are names in the contract and ids in itsaplan. The project's label list is read once per store.
+  let labelMaps = null;
+  const labelsOf = async () => {
+    if (!labelMaps) {
+      const project = await mcp("get_project", { projectKey: scope });
+      const list = project.labels ?? [];
+      labelMaps = {
+        byName: new Map(list.map((l) => [l.name, String(l.id)])),
+        byId: new Map(list.map((l) => [String(l.id), l.name])),
+      };
+    }
+    return labelMaps;
+  };
+
+  const toNode = (row, labels) => ({
+    id: String(row.id),
+    identifier: row.identifier ?? null,
+    title: row.title ?? "",
+    parent: idOf(row.parentId),
+    labels: (row.labelIds ?? []).map((id) => labels.byId.get(String(id))).filter(Boolean).sort(),
+  });
+
+  /** One page of issues for list_issues: at most 500, so `complete` is false at the cap. */
+  const LIMIT = 500;
+  async function listIssueRows(filter) {
+    const labels = await labelsOf();
+    const labelIds = [];
+    for (const name of filter.labels ?? []) {
+      const id = labels.byName.get(name);
+      if (!id) return null; // a label the project does not have matches nothing
+      labelIds.push(id);
+    }
+    const args = { projectKey: scope, limit: LIMIT };
+    if (filter.includeArchived) args.includeArchived = "true";
+    if (filter.parent !== undefined && filter.parent !== null) args.parentId = Number(filter.parent);
+    if (labelIds.length) args.labelIds = labelIds.join(",");
+    let rows = asList(await mcp("list_issues", args));
+    if (filter.parent !== undefined) rows = rows.filter((r) => idOf(r.parentId) === idOf(filter.parent));
+    return { rows, labels, complete: rows.length < LIMIT };
+  }
+
+  /** Every note on a node, through the feed (the same reader as listNotes). Paged; `complete` is false if the cursor stops. */
+  async function feedNotes(nodeId) {
+    const seen = new Set();
+    const rows = [];
+    let cursor = null;
+    let complete = false;
+    for (let page = 0; page < 40; page += 1) {
+      const query = cursor ? `?limit=500&cursor=${encodeURIComponent(JSON.stringify(cursor))}` : "?limit=500";
+      const body = await rest(`/issues/${nodeId}/feed${query}`);
+      const batch = asList(body);
+      let fresh = 0;
+      for (const row of batch) {
+        const rowKey = String(row.id);
+        if (seen.has(rowKey)) continue;
+        seen.add(rowKey);
+        fresh += 1;
+        rows.push(row);
+      }
+      const next = Array.isArray(body) ? null : (body.nextCursor ?? null);
+      if (!next) {
+        complete = true;
+        break;
+      }
+      if (batch.length === 0 || fresh === 0 || JSON.stringify(next) === JSON.stringify(cursor)) break;
+      cursor = next;
+    }
+    const notes = rows
+      .filter((row) => (row.kind ?? "comment") === "comment")
+      .map((row) => ({
+        id: String(row.id),
+        body: String(row.body ?? row.comment_html ?? ""),
+        replyTo: idOf(row.replyToId),
+        createdAt: row.createdAt ?? null,
+      }));
+    return { notes, complete };
+  }
+
+  /** Every comment on an issue, replies included, following the cursor. */
+  async function allComments(issueId) {
+    const out = [];
+    const seen = new Set();
+    let cursor;
+    for (let page = 0; page < 200; page += 1) {
+      const before = out.length;
+      const r = await mcp("list_issue_activity", { issueId: Number(issueId), filter: "comments", limit: 100, ...(cursor ? { cursor } : {}) });
+      const add = (row, replyTo) => {
+        const id = String(row.id);
+        if (seen.has(id)) return;
+        seen.add(id);
+        out.push({ id, body: row.body ?? "", replyTo });
+      };
+      for (const it of r.items ?? []) {
+        add(it, it.replyToId == null ? null : String(it.replyToId));
+        for (const rep of it.replies ?? []) add(rep, String(it.id));
+      }
+      if (!r.nextCursor) return { notes: out, complete: true };
+      // The server's cursor can stop advancing; the rest of the comments cannot be read, so the read is incomplete.
+      if (out.length === before) return { notes: out, complete: false };
+      cursor = r.nextCursor;
+    }
+    return { notes: out, complete: false };
+  }
+
+  /** An item's searchable text, as the files adapter builds it. */
+  async function textOf(kind, id) {
+    if (kind === "node") {
+      const issue = await mcp("get_issue", { issueId: Number(id) });
+      const comments = await feedNotes(id);
+      const text = [issue.identifier ?? "", issue.title ?? "", issue.description ?? "", ...comments.notes.map((c) => c.body)].join("\n");
+      return { text, complete: comments.complete };
+    }
+    const doc = await rest(`/projects/${scope}/documents/${id}`);
+    return { text: `${doc.title ?? ""}\n${doc.content ?? ""}`, complete: true };
+  }
+
+  const wordsOf = (text) => String(text ?? "").trim().split(/\s+/).filter(Boolean);
+  const hasAll = (text, ws) => ws.every((w) => text.toLowerCase().includes(w.toLowerCase()));
+
+  const rowsOf = (r) => (Array.isArray(r) ? r : (r.issues ?? r.items ?? r.results ?? r.documents ?? []));
+
+  /** Runs fn over items, at most n at a time. Keeps the order of the results. */
+  async function mapLimit(items, n, fn) {
+    const out = new Array(items.length);
+    let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) {
+        const k = i;
+        i += 1;
+        out[k] = await fn(items[k]);
+      }
+    }));
+    return out;
+  }
+
+  /**
+   * The contract's rule, applied to the candidates the server returns. The server's search is a superset:
+   * it also returns some items for text that is in their subtasks or labels (probed in the parity test), so the
+   * rule is applied to each item's own text here. If some items hold every word, those are the result with
+   * `partial: false`. If none does, the items that hold some word are returned with `partial: true`.
+   * `complete` is false when an item's text could not be read in full.
+   */
+  async function searchItems(kind, text, candidates) {
+    const ws = wordsOf(text);
+    if (ws.length === 0) return { ids: [], partial: false, complete: true };
+    const reads = await mapLimit(candidates, 4, async (id) => ({ id, ...(await textOf(kind, id)) }));
+    const complete = reads.every((r) => r.complete);
+    const all = reads.filter((r) => hasAll(r.text, ws)).map((r) => r.id);
+    if (all.length > 0) return { ids: all.sort(), partial: false, complete };
+    const some = reads.filter((r) => ws.some((w) => r.text.toLowerCase().includes(w.toLowerCase()))).map((r) => r.id);
+    return { ids: some.sort(), partial: true, complete };
+  }
+
   return {
     kind: "itsaplan",
     describe: () => `itsaplan project ${scope}`,
 
-    /** The project's issues, flat. `complete` is false when the list endpoint returned a cursor. */
-    async listNodes() {
-      const body = await rest(`/projects/${scope}/issues?limit=500`);
-      return {
-        nodes: asList(body).map((row) => ({ id: idOf(row.id), identifier: row.identifier ?? null, title: row.title ?? "", parent: idOf(row.parentId) })),
-        complete: Array.isArray(body) || !body.nextCursor,
-      };
+    async listNodes(filter = {}) {
+      const r = await listIssueRows(filter);
+      if (r === null) return { nodes: [], complete: true };
+      return { nodes: r.rows.map((row) => toNode(row, r.labels)), complete: r.complete };
     },
 
     async readNode(id) {
@@ -149,45 +320,9 @@ function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
       return { id: idOf(row.id), title: row.title ?? "", parent: idOf(row.parentId), body: String(row.description ?? "") };
     },
 
-    /**
-     * Notes on a node, oldest-first is not guaranteed; callers match by id. The feed is paged and
-     * its cursor is re-sent unchanged when it does not advance, so paging stops on a repeat and
-     * reports `complete: false` rather than looping.
-     */
+    /** Notes on a node: the feed, paged (see feedNotes). */
     async listNotes(nodeId) {
-      const seen = new Set();
-      const rows = [];
-      let cursor = null;
-      let complete = false;
-      for (let page = 0; page < 40; page += 1) {
-        const query = cursor ? `?limit=500&cursor=${encodeURIComponent(JSON.stringify(cursor))}` : "?limit=500";
-        const body = await rest(`/issues/${nodeId}/feed${query}`);
-        const batch = asList(body);
-        let fresh = 0;
-        for (const row of batch) {
-          const rowKey = String(row.id);
-          if (seen.has(rowKey)) continue;
-          seen.add(rowKey);
-          fresh += 1;
-          rows.push(row);
-        }
-        const next = Array.isArray(body) ? null : (body.nextCursor ?? null);
-        if (!next) {
-          complete = true;
-          break;
-        }
-        if (batch.length === 0 || fresh === 0 || JSON.stringify(next) === JSON.stringify(cursor)) break;
-        cursor = next;
-      }
-      const notes = rows
-        .filter((row) => (row.kind ?? "comment") === "comment")
-        .map((row) => ({
-          id: String(row.id),
-          body: String(row.body ?? row.comment_html ?? ""),
-          replyTo: idOf(row.replyToId),
-          createdAt: row.createdAt ?? null,
-        }));
-      return { notes, complete };
+      return feedNotes(nodeId);
     },
 
     async appendNote(nodeId, body, { replyTo = null } = {}) {
@@ -197,12 +332,11 @@ function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
       return { id: idOf(result?.id) };
     },
 
-    async listDocuments() {
+    async listDocuments(filter = {}) {
       const body = await rest(`/projects/${scope}/documents`);
-      return {
-        documents: asList(body).map((row) => ({ id: idOf(row.id), title: row.title ?? "", parent: idOf(row.parentId) })),
-        complete: Array.isArray(body) || !body.nextCursor,
-      };
+      let documents = asList(body).map((row) => ({ id: idOf(row.id), title: row.title ?? "", parent: idOf(row.parentId) }));
+      if (filter.parent !== undefined) documents = documents.filter((d) => d.parent === idOf(filter.parent));
+      return { documents, complete: Array.isArray(body) || !body.nextCursor };
     },
 
     async readDocument(id) {
@@ -221,8 +355,51 @@ function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
       const result = await mcp("update_document", { projectKey: scope, documentId: Number(id), version, content: text });
       return { version: result?.version };
     },
+
+    // ---- searches: the server finds candidates; the adapter checks each candidate's text (the files adapter's rule)
+
+    async searchNodes(text) {
+      const ws = wordsOf(text);
+      if (ws.length === 0) return { ids: [], partial: false, complete: true };
+      const found = rowsOf(await mcp("search_issues", { projectKey: scope, q: text, limit: LIMIT, view: "compact" }));
+      const r = await searchItems("node", text, found.map((x) => String(x.id)));
+      return { ids: r.ids, partial: r.partial, complete: found.length < LIMIT && r.complete };
+    },
+
+    async searchNotes(text, { nodeId } = {}) {
+      const ws = wordsOf(text);
+      if (ws.length === 0) return { notes: [], partial: false, complete: true };
+      let candidates;
+      let complete = true;
+      if (nodeId !== undefined) {
+        candidates = [String(nodeId)];
+      } else {
+        const found = rowsOf(await mcp("search_issues", { projectKey: scope, q: text, limit: LIMIT, view: "compact" }));
+        candidates = found.map((x) => String(x.id));
+        complete = found.length < LIMIT;
+      }
+      const perNode = await mapLimit(candidates, 8, async (id) => {
+        const listed = await this.listNotes(id);
+        return { complete: listed.complete, notes: listed.notes.map((n) => ({ nodeId: id, id: n.id, body: n.body })) };
+      });
+      complete = complete && perNode.every((p) => p.complete);
+      const notes = perNode.flatMap((p) => p.notes).filter((n) => hasAll(n.body, ws)).map(({ nodeId: nid, id }) => ({ nodeId: nid, id }));
+      return { notes, partial: false, complete };
+    },
+
+    /** Document search is the server's phrase search: the whole query, trimmed, as one substring. No word split, no fallback. */
+    async searchDocuments(text) {
+      const phrase = String(text ?? "").trim();
+      if (phrase === "") return { ids: [], partial: false, complete: true };
+      // The server also matches documents through their linked issues; the phrase is checked against the document's own text.
+      const found = rowsOf(await mcp("list_documents", { projectKey: scope, q: phrase }));
+      const reads = await mapLimit(found, 4, async (d) => ({ id: String(d.id), ...(await textOf("document", d.id)) }));
+      const ids = reads.filter((r) => r.text.toLowerCase().includes(phrase.toLowerCase())).map((r) => r.id).sort();
+      return { ids, partial: false, complete: found.length < LIMIT && reads.every((r) => r.complete) };
+    },
   };
 }
+
 
 // ---------------------------------------------------------------- files
 
@@ -288,10 +465,18 @@ function filesStore({ dir }) {
   const notesDir = path.join(root, "notes");
   const lockPath = path.join(root, ".lock");
   const db = new DatabaseSync(path.join(root, "index.sqlite"));
+  // Trigram tokens give case-insensitive substring matching (the itsaplan search rule). Words shorter than
+  // three characters cannot use a trigram, so they are matched with instr() over the same indexed text.
+  // The index is derived from the files, so an index of another schema version is dropped and rebuilt.
+  const SCHEMA = 3;
+  if (db.prepare("PRAGMA user_version").get().user_version !== SCHEMA) {
+    db.exec("DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS labels; DROP TABLE IF EXISTS entries;");
+  }
   db.exec(`
-    CREATE TABLE IF NOT EXISTS entries (kind TEXT, id TEXT, parent TEXT, title TEXT, version INTEGER, hash TEXT, PRIMARY KEY (kind, id));
+    CREATE TABLE IF NOT EXISTS entries (kind TEXT, id TEXT, parent TEXT, title TEXT, version INTEGER, hash TEXT, archived INTEGER DEFAULT 0, PRIMARY KEY (kind, id));
     CREATE TABLE IF NOT EXISTS labels (kind TEXT, id TEXT, label TEXT, PRIMARY KEY (kind, id, label));
-    CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(kind UNINDEXED, id UNINDEXED, body);
+    CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(kind UNINDEXED, id UNINDEXED, body, tokenize = 'trigram');
+    PRAGMA user_version = ${SCHEMA};
   `);
 
   const safe = (id) => {
@@ -305,21 +490,31 @@ function filesStore({ dir }) {
     note: (nodeId, id) => path.join(notesDir, safe(nodeId), `${safe(id)}.md`),
   };
 
-  // ---- index: derived from the files
+  // ---- the files, read for one item or one node's notes
 
-  /** Index fields of one file. A note's key is `<nodeId>/<noteId>`. */
-  function describe(kind, text) {
-    const { meta, body } = parseFront(text);
-    if (kind === "note") return { key: `${meta.nodeId}/${meta.id}`, parent: String(meta.nodeId), title: null, version: null, labels: [], fts: body };
-    return {
-      key: String(meta.id),
-      parent: meta.parent ?? null,
-      title: meta.title ?? "",
-      version: kind === "document" ? Number(meta.version) : null,
-      labels: kind === "node" ? (meta.labels ?? []) : [],
-      fts: `${meta.title ?? ""}\n${body}`,
-    };
+  const nodeIdentifier = (id) => {
+    const file = fileFor.node(id);
+    return fs.existsSync(file) ? (parseFront(fs.readFileSync(file, "utf8")).meta.identifier ?? null) : null;
+  };
+
+  function notesOf(nodeId) {
+    const dir = path.join(notesDir, safe(nodeId));
+    return mdFiles(dir)
+      .map((f) => {
+        const { meta, body } = parseFront(fs.readFileSync(path.join(dir, f), "utf8"));
+        return { seq: Number(meta.seq), id: String(meta.id), body, replyTo: meta.replyTo ?? null, createdAt: meta.createdAt };
+      })
+      .sort((a, b) => a.seq - b.seq);
   }
+
+  /** A node's searchable text, as itsaplan's search sees an issue: identifier, title, body and comments. */
+  function nodeText(nodeId, nodeFileText) {
+    const { meta, body } = parseFront(nodeFileText);
+    const comments = notesOf(nodeId).map((n) => n.body);
+    return [meta.identifier ?? "", meta.title ?? "", body, ...comments].join("\n");
+  }
+
+  // ---- the index, derived from the files
 
   function removeRows(kind, key) {
     db.prepare("DELETE FROM entries WHERE kind = ? AND id = ?").run(kind, key);
@@ -327,53 +522,116 @@ function filesStore({ dir }) {
     db.prepare("DELETE FROM fts WHERE kind = ? AND id = ?").run(kind, key);
   }
 
-  function indexText(kind, text, hash) {
-    const d = describe(kind, text);
-    removeRows(kind, d.key);
-    db.prepare("INSERT INTO entries (kind, id, parent, title, version, hash) VALUES (?, ?, ?, ?, ?, ?)").run(kind, d.key, d.parent, d.title, d.version, hash);
-    for (const label of d.labels) db.prepare("INSERT INTO labels (kind, id, label) VALUES (?, ?, ?)").run(kind, d.key, String(label));
-    db.prepare("INSERT INTO fts (kind, id, body) VALUES (?, ?, ?)").run(kind, d.key, d.fts);
+  function putRows(kind, key, { parent, title, version, hash, labels = [], text, archived = false }) {
+    removeRows(kind, key);
+    db.prepare("INSERT INTO entries (kind, id, parent, title, version, hash, archived) VALUES (?, ?, ?, ?, ?, ?, ?)").run(kind, key, parent, title, version, hash, archived ? 1 : 0);
+    for (const label of labels) db.prepare("INSERT INTO labels (kind, id, label) VALUES (?, ?, ?)").run(kind, key, String(label));
+    db.prepare("INSERT INTO fts (kind, id, body) VALUES (?, ?, ?)").run(kind, key, text);
   }
 
-  const indexFile = (kind, file) => {
+  function indexNode(nodeId) {
+    const file = fileFor.node(nodeId);
+    if (!fs.existsSync(file)) {
+      removeRows("node", String(nodeId));
+      return;
+    }
     const text = fs.readFileSync(file, "utf8");
-    indexText(kind, text, hashOf(text));
-  };
+    const { meta } = parseFront(text);
+    const full = nodeText(nodeId, text);
+    putRows("node", String(nodeId), { parent: idOf(meta.parent), title: meta.title ?? "", version: null, hash: hashOf(full), labels: meta.labels ?? [], text: full, archived: meta.archived === true });
+  }
 
-  /** Brings the index in line with the files: reindexes changed files, drops rows for deleted ones. */
+  function indexNote(nodeId, noteId, file) {
+    const text = fs.readFileSync(file, "utf8");
+    const { body } = parseFront(text);
+    putRows("note", `${nodeId}/${noteId}`, { parent: String(nodeId), title: null, version: null, hash: hashOf(text), text: body });
+  }
+
+  function indexDocument(id) {
+    const file = fileFor.document(id);
+    const text = fs.readFileSync(file, "utf8");
+    const { meta, body } = parseFront(text);
+    putRows("document", String(meta.id), { parent: idOf(meta.parent), title: meta.title ?? "", version: Number(meta.version), hash: hashOf(text), text: `${meta.title ?? ""}\n${body}` });
+  }
+
+  /** Brings the index in line with the files: reindexes what changed and drops rows whose files are gone. */
   function reconcile() {
     const seen = { node: new Set(), document: new Set(), note: new Set() };
-    const files = [];
-    for (const f of mdFiles(nodesDir)) files.push(["node", path.join(nodesDir, f)]);
-    for (const f of mdFiles(docsDir)) files.push(["document", path.join(docsDir, f)]);
+    const row = (kind, key) => db.prepare("SELECT hash FROM entries WHERE kind = ? AND id = ?").get(kind, key);
+    for (const f of mdFiles(nodesDir)) {
+      const nodeId = f.slice(0, -3);
+      seen.node.add(nodeId);
+      const text = fs.readFileSync(path.join(nodesDir, f), "utf8");
+      const full = nodeText(nodeId, text);
+      if (!row("node", nodeId) || row("node", nodeId).hash !== hashOf(full)) indexNode(nodeId);
+    }
+    for (const f of mdFiles(docsDir)) {
+      const id = f.slice(0, -3);
+      seen.document.add(id);
+      const text = fs.readFileSync(path.join(docsDir, f), "utf8");
+      if (!row("document", id) || row("document", id).hash !== hashOf(text)) indexDocument(id);
+    }
     if (fs.existsSync(notesDir)) {
       for (const d of fs.readdirSync(notesDir).sort()) {
-        for (const f of mdFiles(path.join(notesDir, d))) files.push(["note", path.join(notesDir, d, f)]);
+        for (const f of mdFiles(path.join(notesDir, d))) {
+          const key = `${d}/${f.slice(0, -3)}`;
+          seen.note.add(key);
+          const file = path.join(notesDir, d, f);
+          const text = fs.readFileSync(file, "utf8");
+          if (!row("note", key) || row("note", key).hash !== hashOf(text)) indexNote(d, f.slice(0, -3), file);
+        }
       }
-    }
-    for (const [kind, file] of files) {
-      const text = fs.readFileSync(file, "utf8");
-      let key;
-      try {
-        key = describe(kind, text).key;
-      } catch (error) {
-        throw new StoreError(`${file}: ${error.message}`);
-      }
-      seen[kind].add(key);
-      const row = db.prepare("SELECT hash FROM entries WHERE kind = ? AND id = ?").get(kind, key);
-      if (!row || row.hash !== hashOf(text)) indexText(kind, text, hashOf(text));
     }
     for (const kind of Object.keys(seen)) {
-      for (const row of db.prepare("SELECT id FROM entries WHERE kind = ?").all(kind)) {
-        if (!seen[kind].has(row.id)) removeRows(kind, row.id);
+      for (const r of db.prepare("SELECT id FROM entries WHERE kind = ?").all(kind)) {
+        if (!seen[kind].has(r.id)) removeRows(kind, r.id);
       }
     }
   }
 
-  /** Lists rows from the index, filtered by parent and by labels (all must match). */
-  function listRows(kind, { parent, labels = [] } = {}) {
+  // ---- search: every word must match (substring, case-insensitive); with no full match, the items that
+  // match some word are returned and flagged `partial`. Notes never fall back: they are matched whole.
+
+  const words = (text) => String(text ?? "").trim().split(/\s+/).filter(Boolean);
+
+  function idsMatching(kind, word) {
+    const rows = [...word].length >= 3
+      ? db.prepare("SELECT id FROM fts WHERE kind = ? AND fts MATCH ?").all(kind, `"${word.replace(/"/g, '""')}"`)
+      : db.prepare("SELECT id FROM fts WHERE kind = ? AND instr(lower(body), lower(?)) > 0").all(kind, word);
+    return new Set(rows.map((r) => r.id));
+  }
+
+  /** Document search: the whole trimmed query, as one case-insensitive substring. */
+  function phrase(kind, text) {
+    const q = String(text ?? "").trim();
+    if (q === "") return { ids: [], partial: false };
+    const rows = [...q].length >= 3
+      ? db.prepare("SELECT id FROM fts WHERE kind = ? AND fts MATCH ?").all(kind, `"${q.replace(/"/g, '""')}"`)
+      : db.prepare("SELECT id FROM fts WHERE kind = ? AND instr(lower(body), lower(?)) > 0").all(kind, q);
+    return { ids: rows.map((r) => r.id).sort(), partial: false };
+  }
+
+  function search(kind, text, { fallback = true, nodeId } = {}) {
+    const ws = words(text);
+    if (ws.length === 0) return { ids: [], partial: false };
+    const sets = ws.map((w) => idsMatching(kind, w));
+    let and = sets[0];
+    for (const s of sets.slice(1)) and = new Set([...and].filter((x) => s.has(x)));
+    let ids = [...and];
+    let partial = false;
+    if (ids.length === 0 && fallback) {
+      partial = true;
+      ids = [...new Set(sets.flatMap((s) => [...s]))];
+    }
+    if (nodeId !== undefined) ids = ids.filter((k) => k.startsWith(`${safe(nodeId)}/`));
+    return { ids: ids.sort(), partial };
+  }
+
+  // Filters over the index: parent (exact) and labels (all must match), as list_issues does.
+  function listRows(kind, { parent, labels = [], includeArchived = false } = {}) {
     let sql = "SELECT id, parent, title FROM entries WHERE kind = ?";
     const args = [kind];
+    if (kind === "node" && !includeArchived) sql += " AND archived = 0";
     if (parent !== undefined) {
       sql += " AND parent IS ?";
       args.push(parent === null ? null : String(parent));
@@ -391,32 +649,8 @@ function filesStore({ dir }) {
     }));
   }
 
-  /** Full-text search. Every word must match; when no item has every word, items with some words are returned and flagged. */
-  function search(kind, text, nodeId) {
-    const words = String(text ?? "").trim().split(/\s+/).filter(Boolean).map((w) => `"${w.replace(/"/g, '""')}"`);
-    if (words.length === 0) return { ids: [], partial: false };
-    const scope = nodeId === undefined ? "" : " AND id LIKE ?";
-    const extra = nodeId === undefined ? [] : [`${safe(nodeId)}/%`];
-    const run = (joiner) =>
-      db.prepare(`SELECT id FROM fts WHERE kind = ? AND fts MATCH ?${scope} ORDER BY id`).all(kind, words.join(joiner), ...extra).map((r) => r.id);
-    const exact = run(" AND ");
-    if (exact.length > 0 || words.length === 1) return { ids: exact, partial: false };
-    return { ids: run(" OR "), partial: true };
-  }
+  // ---- writes take the lock; two writers cannot both hold it, and a lock left by a dead process is taken over
 
-  // ---- the files
-
-  function notesOf(nodeId) {
-    const dir = path.join(notesDir, safe(nodeId));
-    return mdFiles(dir)
-      .map((f) => {
-        const { meta, body } = parseFront(fs.readFileSync(path.join(dir, f), "utf8"));
-        return { seq: Number(meta.seq), id: String(meta.id), body, replyTo: meta.replyTo ?? null, createdAt: meta.createdAt };
-      })
-      .sort((a, b) => a.seq - b.seq);
-  }
-
-  // Writes take the lock. Two writers cannot both hold it; a lock left by a dead process is taken over.
   const alive = (pid) => {
     try {
       process.kill(pid, 0);
@@ -464,7 +698,7 @@ function filesStore({ dir }) {
     describe: () => `files store ${root} (Markdown bodies, SQLite FTS5 index)`,
 
     async listNodes(filter = {}) {
-      return { nodes: listRows("node", filter).map((r) => ({ id: r.id, identifier: null, title: r.title ?? "", parent: idOf(r.parent), labels: r.labels })), complete: true };
+      return { nodes: listRows("node", filter).map((r) => ({ id: r.id, identifier: nodeIdentifier(r.id), title: r.title ?? "", parent: idOf(r.parent), labels: r.labels })), complete: true };
     },
 
     async readNode(id) {
@@ -484,7 +718,8 @@ function filesStore({ dir }) {
         const id = `${safe(nodeId)}-${seq}`;
         const file = fileFor.note(nodeId, id);
         writeFile(file, renderFront({ id, nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString() }, String(body)), { exclusive: true });
-        indexFile("note", file);
+        indexNote(nodeId, id, file);
+        indexNode(nodeId);
         return { id };
       });
     },
@@ -510,33 +745,33 @@ function filesStore({ dir }) {
         }
         const next = { ...meta, version: Number(meta.version) + 1 };
         writeFile(file, renderFront(next, String(text)));
-        indexFile("document", file);
+        indexDocument(String(id));
         return { version: next.version };
       });
     },
 
-    // ---- searches (D1): the index answers, the files are the source
+    // ---- searches: the same rules as the itsaplan adapter (see references/store-contract.md, section 2)
 
     async searchNodes(text) {
       return { ...search("node", text), complete: true };
     },
 
     async searchNotes(text, { nodeId } = {}) {
-      const r = search("note", text, nodeId);
-      return { notes: r.ids.map((key) => { const [n, i] = key.split("/"); return { nodeId: n, id: i }; }), partial: r.partial, complete: true };
+      const r = search("note", text, { fallback: false, nodeId });
+      return { notes: r.ids.map((key) => { const [n, i] = key.split("/"); return { nodeId: n, id: i }; }), partial: false, complete: true };
     },
 
     async searchDocuments(text) {
-      return { ...search("document", text), complete: true };
+      return { ...phrase("document", text), complete: true };
     },
 
     // ---- outside the contract (section 5): the store's own tools create nodes, documents and notes
 
-    async createNode({ id, title = "", parent = null, labels = [], body = "" }) {
+    async createNode({ id, identifier = null, title = "", parent = null, labels = [], body = "", archived = false }) {
       return locked(() => {
         const file = fileFor.node(id);
-        writeFile(file, renderFront({ id: String(id), title, parent: idOf(parent), labels: labels.map(String) }, String(body)), { exclusive: true });
-        indexFile("node", file);
+        writeFile(file, renderFront({ id: String(id), identifier, title, parent: idOf(parent), labels: labels.map(String), archived: archived === true }, String(body)), { exclusive: true });
+        indexNode(String(id));
         return { id: String(id) };
       });
     },
@@ -545,17 +780,21 @@ function filesStore({ dir }) {
       return locked(() => {
         const file = fileFor.document(id);
         writeFile(file, renderFront({ id: String(id), title, parent: idOf(parent), version: Number(version) }, String(text)), { exclusive: true });
-        indexFile("document", file);
+        indexDocument(String(id));
         return { id: String(id) };
       });
     },
 
-    async importNote(nodeId, id, body, replyTo = null) {
+    /** Writes a note. With `index: false` the caller reindexes later (a bulk import reopens the store). */
+    async importNote(nodeId, id, body, replyTo = null, { index = true } = {}) {
       return locked(() => {
         const seq = Number(String(id).split("-").pop());
         const file = fileFor.note(nodeId, id);
         writeFile(file, renderFront({ id: String(id), nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString() }, String(body)), { exclusive: true });
-        indexFile("note", file);
+        if (index) {
+          indexNote(nodeId, id, file);
+          indexNode(nodeId);
+        }
         return { id: String(id) };
       });
     },
@@ -566,13 +805,15 @@ function filesStore({ dir }) {
   };
 }
 
+
+
 /** Fixture and first-run helper: creates the store in <dir> and writes the seed's nodes, documents and notes. */
 export async function seedStore(dir, seed) {
   const store = await openStore({ kind: "files", dir, create: true });
   try {
     for (const n of seed.nodes ?? []) await store.createNode(n);
     for (const d of seed.documents ?? []) await store.createDocument(d);
-    for (const n of seed.notes ?? []) await store.importNote(n.nodeId, n.id, n.body, n.replyTo ?? null);
+    for (const n of seed.notes ?? []) await store.importNote(n.nodeId, n.id, n.body, n.replyTo ?? null, { index: false });
   } finally {
     store.close();
   }
@@ -616,8 +857,11 @@ async function selfTest() {
 
   const hit = await store.searchNotes("second fact");
   check(hit.partial === false && hit.notes.length === 1 && hit.notes[0].id === ledger.notes[1].id, "search finds a note that has every word");
-  const partial = await store.searchNotes("second banana");
-  check(partial.partial === true && partial.notes.length === 1, "a partial match is returned and flagged");
+  const noFallback = await store.searchNotes("second banana");
+  check(noFallback.partial === false && noFallback.notes.length === 0, "notes match whole: no fallback to partial matches");
+  const nodeFallback = await store.searchNodes("ledger banana");
+  check(nodeFallback.partial === true && nodeFallback.ids.includes("2"), "nodes fall back to some-word matches, flagged partial");
+  check((await store.searchNodes("LEDGER")).ids.includes("2") && (await store.searchNodes("edg")).ids.includes("2"), "search is case-insensitive and matches inside words");
 
   await store.createDocument({ id: "5", title: "Study map", text: "map v1" });
   const doc = await store.readDocument("5");

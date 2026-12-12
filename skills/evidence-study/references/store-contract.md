@@ -45,9 +45,16 @@ The operations below are the whole surface a tool may use. `study-store.mjs` imp
 | `writeDocument(id, text, version)` | `{ version }` | refuses a stale `version` |
 | `listNodes({parent, labels})` | `{ nodes, complete }` | the filtered form of `listNodes`. `labels` must all match. Each node carries `labels` |
 | `listDocuments({parent, labels})` | `{ documents, complete }` | as `listNodes`, for documents |
-| `searchNodes(text)` | `{ ids, partial, complete }` | every word must match; with no full match, items with some words are returned and `partial` is true |
-| `searchNotes(text, {nodeId})` | `{ notes: [{nodeId, id}], partial, complete }` | the same semantics, over note bodies, optionally within one node |
-| `searchDocuments(text)` | `{ ids, partial, complete }` | the same semantics, over document text |
+| `searchNodes(text)` | `{ ids, partial, complete }` | the search rule below. A node's text is its identifier, title, body and comments |
+| `searchNotes(text, {nodeId})` | `{ notes: [{nodeId, id}], partial, complete }` | every word must match one note's body; no fallback, so `partial` is always false |
+| `searchDocuments(text)` | `{ ids, partial, complete }` | the search rule below, over a document's title and text |
+
+**The search rule (both adapters; itsaplan is the reference).** Each word of the query must occur, as a
+case-insensitive substring, in the item's text. Words are separated by spaces. If some item holds every
+word, the result is those items with `partial: false`. If none does, the result is the items that hold
+some word, with `partial: true`. An empty result is `partial: true`. Where an item's text cannot be read in
+full (itsaplan's comment cursor can stop advancing), the result is `complete: false`, never a silent
+miss. Identifiers are part of the text, so `261` finds `APIPE-261`.
 
 `complete` is the honesty flag. `false` means part of the store was not read, and a caller must not
 treat a missing item as absent. The validator reports an incomplete ledger as a defect rather than

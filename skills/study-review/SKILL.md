@@ -57,7 +57,7 @@ so — a review that confirms a prior is weak evidence, whatever its verdict.
 
 Record, before judging anything:
 
-1. The report (a Docs page under the study map, or a `[REPORT]` issue), the `[LEDGER]`, the
+1. The report (a document under the study map, or a `[REPORT]` node), the `[LEDGER]`, the
    `[CHARTER]`, and the map's decision register — all four. A review of the report alone is a
    review of its writing.
 2. **The stop reason** from the charter. `budget_ceiling_reached` and `complete` license different
@@ -166,7 +166,7 @@ right about one scope and the hypothesis about another. Do not force a winner.
 
 ## Phase 5 — Write the review
 
-As comments on a `[REVIEW] <study id>` item, with one comment per phase, plus a verdict summary.
+As notes on a `[REVIEW] <study id>` node, with one note per phase, plus a verdict summary.
 
 ```
 Verdict:      accept | extend | antithesis | inconclusive-but-published

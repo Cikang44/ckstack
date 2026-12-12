@@ -42,8 +42,10 @@ its evidence.
 
 | Script | Purpose |
 |---|---|
-| `scripts/post-facts.mjs` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and post each fact as a comment **through MCP** (`add_comment`). Idempotent — reads the issue feed first and posts only what is absent. |
-| `scripts/validate-run.js` | The completeness check above, reading issues and the feed. Dependency-free. |
+| `scripts/post-facts.mjs` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and append each fact as a note through the store contract. Itsaplan: an MCP `add_comment`. Idempotent: reads every note on the ledger first and posts only what is absent. Stops if that read is incomplete. |
+| `scripts/validate-run.js` | The completeness check above, through the store contract. Dependency-free. |
+| `scripts/study-store.mjs` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `store-contract.md`. `--self-test` runs the files adapter. |
+| `scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
 
 **Drive itsaplan through MCP, not REST.** The server exposes a generated toolset at
 `<base>/api/mcp` — 248 tools including `create_issue`, `list_issues`, `add_comment`,
@@ -53,11 +55,11 @@ tool names follows the server's own contract, where pinning REST paths would not
 
 Two itsaplan behaviours that will silently corrupt a ledger if assumed away:
 
-- **The issue feed is newest-first.** The per-project issue list has **no 100-row cap**: it returned
-  173 and 186 rows at a higher limit (APIPE-66, F5.10). The feed's row cap is still **unmeasured**
-  above 100, so compare the row count with the expected total. A `nextCursor` object does **not**
-  advance when re-sent. Read one large page and match on the fact ID in the body; do not loop on
-  the cursor.
+- **The issue feed is newest-first.** Its row cap is **unmeasured, not contradicted**. The only
+  cap test covered `list_issues_all_projects`, which returned 500 rows at `limit=500`. The
+  per-project and feed caps were not measured above 100, so a 100-row cap is still possible:
+  compare the row count with the expected total. A `nextCursor` object does **not** advance when
+  re-sent. Read one large page and match on the fact ID in the body; do not loop on the cursor.
 - **A comment body is markdown**, so a fact's ID is `**F1.7**` at the start of the text, not a
   `<strong>` element. A matcher that assumes HTML finds nothing and re-posts the whole ledger.
 

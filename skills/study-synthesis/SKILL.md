@@ -44,9 +44,9 @@ and saying they are is a claim you have to justify in the `Detail` field.
 
 Before writing a single sentence, enumerate what you actually have.
 
-1. **List the input studies** from the project study index (the Docs page that names each study's
-   root, ledger and map or report), not by scanning the issue list: study id, root issue, ledger
-   issue, map or report, date, effort. A study missing from the index is a gap to record, not a
+1. **List the input studies** from the project study index (the document that names each study's
+   root, ledger and map or report), not by scanning the node list: study id, root node, ledger
+   node, map or report, date, effort. A study missing from the index is a gap to record, not a
    study to add silently.
 2. **Count the facts** in each ledger, and note the ID scheme (`F12` vs `F1.7` — they are not
    comparable, so keep the source prefix: `APIPE-26/F12`).
@@ -164,7 +164,7 @@ resolution cannot name the check that would disprove it in `CAVEAT`, it is not a
 ## Phase 3 — Write the synthesis report
 
 Same store shape as `evidence-study`: `[SYNTHESIS]` root, `[CHARTER]`, `[LEDGER-MERGE]`,
-`[REPORT]`. Facts are comments. Corrections are supersessions.
+`[REPORT]`. Facts are notes. Corrections are supersessions.
 
 What differs is the citation form: **every claim cites the study it came from**, not just the ID,
 because `F12` alone is ambiguous the moment there are two ledgers.
@@ -212,7 +212,7 @@ range is the honest summary and an interval is not.
 
 Cheap checks, each catching a different failure:
 
-1. **Re-trace five claims** to their source fact, by opening the actual comment. If you cannot,
+1. **Re-trace five claims** to their source fact, by opening the actual note. If you cannot,
    the claim is your inference and must be graded as such.
 2. **Look for a claim that got stronger between input and output.** Any upgraded grade needs a
    written discriminator or it reverts.
@@ -244,21 +244,21 @@ Cheap checks, each catching a different failure:
 ```
 [SYNTHESIS] <the merged question>        ← root, one per synthesis
 ├── [CHARTER]                            ← inputs, method, assumptions, bias cost
-├── [LEDGER-MERGE]                       ← merge index + one comment per conflict record
+├── [LEDGER-MERGE]                       ← merge index + one note per conflict record
 ├── [D1] … [Dk]                          ← the decisions this synthesis serves
-├── [MAP]  (Docs)                        ← its decision register; holds no facts
-└── [REPORT] (Docs, child of [MAP])      ← the deliverable; the issue is a pointer to it
+├── [MAP]  (document)                    ← its decision register; holds no facts
+└── [REPORT] (document, child of [MAP])  ← the deliverable; the node is a pointer to it
 
 The register rows are this synthesis's outcomes. A decision in another study's register changes
 only by a superseding row written in that study's own map, by its owner, never by this synthesis.
 ```
 
-Conflict records are **comments on `[LEDGER-MERGE]`**, one per `C-<n>`, numbered monotonically and
+Conflict records are **notes on `[LEDGER-MERGE]`**, one per `C-<n>`, numbered monotonically and
 never reused. A record that changes is superseded by a reply, like a fact. Do not put them in the
 report body: the report cites them, it does not hold them.
 
 Cite inputs by **study id + fact id** everywhere. A synthesis whose citations cannot be resolved
-back to an existing ledger comment has not stored its evidence, and
+back to an existing ledger note has not stored its evidence, and
 `evidence-study/scripts/validate-run.js` will fail it for exactly that reason.
 
 ## Output

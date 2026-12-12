@@ -29,6 +29,21 @@ link() { # link <target> <path>
   printf 'linked %s -> %s\n' "$path" "$target"
 }
 
+prune() { # prune <root> — remove links into this repo whose target is gone
+  local root="$1"
+  [[ -d "$root" ]] || return 0
+  local entry target
+  for entry in "$root"/*; do
+    [[ -L "$entry" ]] || continue
+    target="$(readlink "$entry")"
+    # Only links this repo owns. Another repo's dangling link is not ours to delete.
+    [[ "$target" == "$SKILLS/"* ]] || continue
+    [[ -e "$target" ]] && continue
+    rm "$entry"
+    printf 'pruned %s -> %s (target gone)\n' "$entry" "$target"
+  done
+}
+
 [[ -d "$SKILLS" ]] || die "missing $SKILLS"
 
 # OMP/native: one root symlink, since discovery is <root>/<skill>/SKILL.md.
@@ -36,18 +51,27 @@ link "$SKILLS" "$AGENTS_ROOT/skills"
 
 if [[ "$LINK_CLAUDE" == "1" ]]; then
   # Claude Code: per-skill links, because that root may also hold skills we do not own.
+  # Prune before linking so a deleted skill cannot leave a link behind.
+  prune "$CLAUDE_ROOT/skills"
   for dir in "$SKILLS"/*/; do
     name="$(basename "$dir")"
     link "$SKILLS/$name" "$CLAUDE_ROOT/skills/$name"
   done
 fi
 
-# Report anything the agent roots see that this repo does not own.
+# Report anything the agent roots see that this repo does not own. `-L` is tested first
+# because a dangling symlink fails `-e` while still being visible to the agent.
 for root in "$AGENTS_ROOT/skills" "$CLAUDE_ROOT/skills"; do
   [[ -d "$root" ]] || continue
-  for dir in "$root"/*/; do
-    name="$(basename "$dir")"
-    [[ -e "$SKILLS/$name" ]] || printf 'note: %s is not in ckstack\n' "$root/$name"
+  for entry in "$root"/*; do
+    name="$(basename "$entry")"
+    if [[ -L "$entry" && ! -e "$entry" ]]; then
+      printf 'note: %s is a dangling link (target gone)\n' "$entry"
+    elif [[ ! -e "$entry" ]]; then
+      continue
+    elif [[ ! -e "$SKILLS/$name" ]]; then
+      printf 'note: %s is not in ckstack\n' "$entry"
+    fi
   done
 done
 

@@ -1,26 +1,23 @@
 #!/usr/bin/env node
 /**
- * Post ledger facts from markdown to It's a Plan, over MCP.
+ * Post ledger facts from a markdown ledger into a study store, through the store contract.
  *
- * Why MCP rather than REST: itsaplan serves a generated MCP toolset at
- * `<base>/api/mcp` (248 tools today), and every operation a study needs is in
- * it — `create_issue`, `list_issues`, `add_comment`, `list_issue_activity`.
- * Driving the tools means the skill follows the server's own contract instead
- * of pinning REST paths, and the same code works from a desktop client, a CLI
- * agent, or a scheduled run.
- *
- * Idempotent: reads the issue feed first and posts only facts whose ID is
- * absent, so a timeout or rate-limit retry is safe.
+ * Store-neutral: reads and writes go through scripts/study-store.mjs (see references/store-contract.md).
+ * `--store itsaplan` (default) posts comments to an It's a Plan issue; `--store files` appends to a
+ * local ledger file. Idempotent: it reads the ledger first and posts only facts whose ID is absent,
+ * so a timeout or rate-limit retry is safe. A ledger read that is not complete stops the run, because
+ * facts already posted could then look missing and be posted twice.
  *
  * Usage:
- *   post-facts-mcp.mjs --ledger LEDGER.md --issue <id> [--extra WS1.md ...] [--pace 500]
+ *   post-facts.mjs --ledger LEDGER.md --node <ledgerNodeId> [--extra WS1.md ...] [--pace 500]
+ *                  [--store itsaplan --project <key> --base URL (--key-file PATH | --key itp_...)]
+ *                  [--store files --store-dir DIR]
  *
- * Environment:
- *   ITSAPLAN_BASE     default https://itsaplan.cikang.dev
- *   ITSAPLAN_API_KEY  an itp_... key, or ITSAPLAN_TOKEN_FILE
+ * Environment: ITSAPLAN_BASE, ITSAPLAN_API_KEY, ITSAPLAN_PROJECT, ITSAPLAN_TOKEN_FILE.
  */
 
 import { readFileSync } from "node:fs";
+import { createStore } from "./study-store.mjs";
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback = null) => {
@@ -33,10 +30,12 @@ const many = (name) => {
   return out;
 };
 
-const base = (arg("base", process.env.ITSAPLAN_BASE ?? "https://itsaplan.cikang.dev")).replace(/\/+$/, "");
+const kind = arg("store", "itsaplan");
+const project = arg("project", process.env.ITSAPLAN_PROJECT ?? "");
+const base = arg("base", process.env.ITSAPLAN_BASE ?? "https://itsaplan.cikang.dev");
 let key = arg("key", process.env.ITSAPLAN_API_KEY ?? "");
 const keyFile = arg("key-file", process.env.ITSAPLAN_TOKEN_FILE ?? "");
-if (!key && keyFile) {
+if (kind === "itsaplan" && !key && keyFile) {
   try {
     key = readFileSync(keyFile, "utf8").trim();
   } catch (error) {
@@ -45,43 +44,13 @@ if (!key && keyFile) {
   }
 }
 const ledgerPath = arg("ledger");
-const issueId = arg("issue");
+const nodeId = arg("node") ?? arg("issue");
 const extras = many("extra");
 const paceMs = Number(arg("pace", "500"));
 
-if (!ledgerPath || !issueId || !key) {
-  console.error("usage: post-facts-mcp.mjs --ledger LEDGER.md --issue <id> [--extra f.md] --key itp_...");
+if (!ledgerPath || !nodeId) {
+  console.error("usage: post-facts.mjs --ledger LEDGER.md --node <id> [--extra f.md] [--store itsaplan|files] ...");
   process.exit(2);
-}
-
-// ---------------------------------------------------------------- MCP client
-// Streamable HTTP: POST JSON-RPC, read `data:` lines from the SSE response. The
-// server is stateless per request here, so no session header is carried.
-let nextId = 1;
-async function rpc(method, params) {
-  const response = await fetch(`${base}/api/mcp`, {
-    method: "POST",
-    headers: {
-      "x-api-key": key,
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params }),
-  });
-  const raw = await response.text();
-  const line = raw.split("\n").map((l) => l.replace(/^data: /, "")).filter((l) => l.startsWith("{")).pop();
-  if (!line) throw new Error(`${method}: no JSON in response (${response.status}) ${raw.slice(0, 200)}`);
-  const body = JSON.parse(line);
-  if (body.error) throw new Error(`${method}: ${JSON.stringify(body.error).slice(0, 300)}`);
-  return body.result;
-}
-
-async function callTool(name, args) {
-  const result = await rpc("tools/call", { name, arguments: args });
-  // Tool errors surface as content blocks, not JSON-RPC errors.
-  const text = (result?.content ?? []).map((c) => c.text ?? "").join("\n");
-  if (result?.isError) throw new Error(`${name}: ${text.slice(0, 300)}`);
-  try { return JSON.parse(text); } catch { return { raw: text }; }
 }
 
 // ---------------------------------------------------------------- markdown
@@ -169,6 +138,14 @@ function render(f) {
 }
 
 // ---------------------------------------------------------------- main
+let store;
+try {
+  store = createStore(kind === "files" ? { kind, dir: arg("store-dir") } : { kind, base, scope: project, key });
+} catch (error) {
+  console.error(error.message);
+  process.exit(2);
+}
+
 const facts = {};
 for (const p of [ledgerPath, ...extras]) {
   const found = parse(p);
@@ -176,27 +153,17 @@ for (const p of [ledgerPath, ...extras]) {
   for (const [fid, f] of Object.entries(found)) facts[fid] ??= f;
 }
 
-// The feed is newest-first and PAGED: one call returns at most 100 rows plus a
-// cursor. Reading only the first page makes every older fact look absent, which
-// is not a duplicate-write bug but a silent re-post of the whole history. Page
-// until the cursor runs out.
-// One request, a limit above any realistic ledger. Cursor paging is NOT used:
-// `nextCursor` is an opaque {ts,id} object and re-sending it does not advance
-// the page, so a paging loop spins on the same 100 rows. A single large page is
-// both correct and simpler; the server caps at whatever it caps at, and the
-// duplicate check below treats "not seen" conservatively by also matching the
-// fact title, so a truncated page cannot silently re-post.
-const page = await callTool("list_issue_activity", { issueId: Number(issueId), limit: 500 });
-const rows = Array.isArray(page) ? page : (page.items ?? page.results ?? []);
-const have = new Set();
-for (const row of rows) {
-  if ((row.kind ?? "comment") !== "comment") continue;
-  const m = FACT_ID.exec(String(row.body ?? ""));
-  if (m) have.add(m[1]);
+// Read every note on the ledger, not one page: a page that ends before a fact makes that fact look
+// absent and re-posts it. The store reports `complete`; an incomplete read stops the run.
+const ledger = await store.listNotes(nodeId);
+if (!ledger.complete) {
+  console.error("refusing to post: the ledger read is incomplete, so posted facts cannot be told apart from missing ones");
+  process.exit(1);
 }
-if (page.nextCursor) {
-  console.log(`warning: feed returned ${rows.length} rows with more behind a cursor; `
-    + `a fact older than that page would be re-posted.`);
+const have = new Set();
+for (const note of ledger.notes) {
+  const m = FACT_ID.exec(note.body);
+  if (m) have.add(m[1]);
 }
 const todo = Object.keys(facts).filter((id) => !have.has(id)).sort();
 console.log(`already on ledger: ${have.size}; to post: ${todo.length}`);
@@ -204,7 +171,7 @@ console.log(`already on ledger: ${have.size}; to post: ${todo.length}`);
 let posted = 0;
 for (const fid of todo) {
   try {
-    await callTool("add_comment", { issueId: Number(issueId), body: render(facts[fid]) });
+    await store.appendNote(nodeId, render(facts[fid]));
     posted += 1;
   } catch (error) {
     console.error(`FAIL ${fid}: ${error.message}`);

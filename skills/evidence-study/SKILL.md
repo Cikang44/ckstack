@@ -448,7 +448,7 @@ wrong level, not exempt.
 
 ## Publishing to a store, and validating it
 
-Pick the store with `--store itsaplan` (the default) or `--store files --store-dir <dir>`; the contract is `../store-contract/references/store-contract.md`. Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`../store-contract/references/itsaplan-adapter.md`](../store-contract/references/itsaplan-adapter.md).
+Pick the store with `--store itsaplan` or `--store files --store-dir <dir>`; the contract is `../store-contract/references/store-contract.md`. Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`../store-contract/itsaplan/README.md`](../store-contract/itsaplan/README.md).
 
 ## Closing the run — so it can be picked up, not just read
 

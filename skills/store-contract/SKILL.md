@@ -13,5 +13,14 @@ writes one. Both are reference files, not steps:
 - `references/store-rules.md`: how to choose a store (the project's tracker, else `.ckstack/`), when to
   read and write, what counts as finished, and the exceptions with their reasons.
 
+## The two solutions
+
+Each store solution has its own folder, with its adapter and a README. The contract applies to both; each folder says what is particular to it.
+
+- **`itsaplan/`**: the project's tracker. Choose it when the project has an itsaplan project and the studies or work items should live there. Needs a project key, an origin and a key file. See [itsaplan/README.md](itsaplan/README.md).
+- **`files/`**: a folder of Markdown files, with a SQLite index derived from them. Choose it for a project without a tracker, or to keep a study in the repository. Local and single-writer. See [files/README.md](files/README.md).
+
+No solution is a default. The user chooses one per session, with the `store-select` skill.
+
 The implementation is `skills/store-contract/scripts/study-store.js`. The MCP server over it is
 `skills/store-contract/scripts/store-mcp.js`.

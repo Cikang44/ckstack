@@ -69,17 +69,18 @@ certifying citations it could not see.
 5. **Order is not relied on** except through `replyTo`. A caller matches by id.
 6. **Reads are scoped.** No operation reaches outside the scope it was created with.
 
-## 4. How the two adapters meet the operations
+## 4. How the two solutions meet the operations
 
-| Operation | itsaplan | files |
+Each solution's folder has its own README and adapter: `itsaplan/` and `files/`.
+
+| Operation | itsaplan (`itsaplan/`) | files (`files/`) |
 |---|---|---|
-| `listNodes` | `GET /projects/{key}/issues` | `nodes.json` |
-| `readNode` | `GET /issues/{id}` (the body is `description`) | `nodes/<id>.md` |
-| `listNotes` | `GET /issues/{id}/feed`, cursor-paged, `kind=comment` only; `complete` false if the cursor stops advancing | `notes/<nodeId>/<id>.md` |
-| `appendNote` | MCP `add_comment` | one appended line |
-| `listDocuments` | `GET /projects/{key}/documents` | `documents/*.json` |
-| `readDocument` | `GET /projects/{key}/documents/{id}` | `documents/<id>.md` |
-| `writeDocument` | MCP `update_document` with `version` | rewrite, after a version check |
+| `listNodes`, `listDocuments` | `list_issues` with `parentId` and `labelIds`; documents from `GET /projects/{key}/documents` | the index, filtered by parent and labels |
+| `readNode`, `readDocument` | `GET /issues/{id}`; `GET /projects/{key}/documents/{id}` | the item's file: `nodes/<id>.md`, `documents/<id>.md` |
+| `listNotes` | the feed, `GET /issues/{id}/feed`, cursor-paged; `complete` is false when the cursor stops advancing | `notes/<nodeId>/<id>.md`, in order |
+| `appendNote` | MCP `add_comment` | a new `notes/<nodeId>/<id>.md`, created exclusively |
+| `writeDocument` | MCP `update_document` with `version` | a rewrite of `documents/<id>.md` after a version check, under the lock |
+| `searchNodes`, `searchNotes`, `searchDocuments` | `search_issues` and `list_documents` with `q` give candidates; the rule (section 2) is applied to each candidate's own text | the index: FTS5 trigram, substring matching |
 
 Quirks the itsaplan adapter absorbs, so no tool has to: the issue list's cap above 100 rows is unmeasured; the
 feed's cursor does not advance when re-sent; comment bodies are markdown, not HTML.

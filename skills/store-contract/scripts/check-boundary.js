@@ -4,7 +4,8 @@
  * that skipped the record fails here. Reads through the store contract; writes nothing.
  *
  *   check-boundary.js --skill ck-deliver --feature-dir <specs/feature>   (files, not the store)
- *   check-boundary.js --skill ck-ship|tasks-to-mvp|skill-evolution|conductor --item <nodeId> [--store files --store-dir DIR | --store itsaplan ...]
+ *   check-boundary.js --skill ck-ship|tasks-to-mvp|skill-evolution|conductor --item <nodeId> [--state <state>]
+ *   Every label on the item and its direct children, and the state if given, must be in the vocabulary (store contract, section 6). [--store files --store-dir DIR | --store itsaplan ...]
  *
  * Rules:
  *   ck-ship           the item's title names its FR id; a note starts "Oracle:"; a note starting "Done:" needs a "Merged:" note
@@ -19,6 +20,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openStore, StoreError } from "../../evidence-study/scripts/study-store.js";
+import { loadVocabulary } from "./vocabulary.js";
+const CONTRACT = new URL("../references/store-contract.md", import.meta.url).pathname;
 
 const args = process.argv.slice(2);
 const arg = (name) => {
@@ -96,6 +99,20 @@ try {
   const bodies = listed.notes.map((n) => n.body);
   const has = (re) => bodies.some((b) => re.test(b));
   const defects = [];
+
+  // The vocabulary (store contract, section 6): every label on the item and its direct children, and the state if given.
+  const vocab = loadVocabulary(CONTRACT);
+  const all = (await store.listNodes()).nodes;
+  const labelled = [...all.filter((n) => n.id === String(item)), ...all.filter((n) => n.parent === String(item))];
+  for (const n of labelled) {
+    for (const label of n.labels ?? []) {
+      if (!vocab.allows(label)) defects.push(`label "${label}" on ${n.id} is not in the store contract's vocabulary`);
+    }
+  }
+  const state = arg("state");
+  if (state !== undefined && !vocab.allowsState(state)) {
+    defects.push(`state "${state}" is not in the store contract's vocabulary`);
+  }
 
   if (skill === "ck-ship") {
     if (!/\bFR-\d{3,}\b/.test(node.title)) defects.push("the title names no FR id");

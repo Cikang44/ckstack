@@ -102,3 +102,7 @@ the tracker adapter reference, in the same three statuses.
   its row here to **code**.
 - Keep platform facts out of this file. They belong in the adapter reference, each with its date
   and source.
+
+## Store
+
+Owns the tracker writes for work items: its comment convention and command table are defined in this skill. Every write it makes follows the shared rule, [references/store-rules.md](references/store-rules.md).

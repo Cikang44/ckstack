@@ -491,3 +491,6 @@ Where the store has documents, the report is the document under the study map an
 only points to it. Where it has none, the report is the `[REPORT]` node's body.
 The report is the deliverable; the ledger is the evidence. Deliver both, say plainly which claims
 you could not verify, and close the run as above.
+## Store
+
+Writes the `[CHARTER]`, the `[LEDGER]` notes, the `[Dk]` decisions, the map document and the report. Every write follows the shared rule, [references/store-rules.md](references/store-rules.md), and the contract in `references/store-contract.md`.

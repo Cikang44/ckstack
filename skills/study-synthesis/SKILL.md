@@ -265,3 +265,7 @@ back to an existing ledger note has not stored its evidence, and
 
 One report, one merge index, one list of inherited gaps. If the studies contradict each other on
 the headline, that is the output — not a problem to be smoothed away.
+
+## Store
+
+Reads the ledgers and registers of the finished studies it merges. Writes a `[SYNTHESIS]` node, and a conflict record for each disagreement, with its resolution. The shared rule is [references/store-rules.md](references/store-rules.md).

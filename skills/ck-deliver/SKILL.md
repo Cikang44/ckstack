@@ -83,3 +83,7 @@ cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 a
 
 `scripts/test-wiring.sh` runs every command written above. `test-drive.sh`, `test-slice.sh` and
 `test-intake.sh` cover the code.
+
+## Store
+
+The frame, the attempts and the merge packet are files in the repo (`specs/<feature>/`), and they are the driver's state. The item's status and merge result go to the tracker through the conductor. The shared rule is [references/store-rules.md](references/store-rules.md).

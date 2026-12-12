@@ -57,6 +57,17 @@ Each fact is a note on the cycle node. Its body begins with the ID:
 - **Check the instrument first.** If a run errored, the row is not a result. Look at `is_error` and
   the error field before reading a zero as "did not fire".
 
+**Classify each failure before counting it.** Use one class per failure:
+
+- `wrong-skill` — another skill fired first;
+- `none` — no skill fired, and one should have;
+- `tool-choice` — the model reached for another tool first (`Bash`, `Grep`, `Glob`) and never called
+  the Skill tool;
+- `error` — the run did not finish.
+
+The class decides the fix. A description edit can move `wrong-skill` and `none`. It does not move
+`tool-choice`, which is a habit of reading directly. Name the class before proposing an edit.
+
 **Stop gathering** when the top failure class is counted and the next fact would not change the
 edit you would propose.
 
@@ -80,8 +91,12 @@ Pre-register the test before the edit exists:
 
 - **Sets.** A should-trigger set, a near-miss set (prompts that sound like the skill but belong to
   another one), and a none set (prompts that belong to no skill). Freeze them as a store document,
-  with the date and a hash, before the baseline run.
+  with the date, the sha256 of the set file, and the harness commit, before the baseline run.
 - **Baseline.** Run the current skill on all three sets.
+- **Control.** Run the unchanged configuration a second time on the same sets. The prompts whose
+  result changed between the two unchanged passes are the **noise floor**. A difference between
+  baseline and after counts only if it is larger than the floor.
+- **Runs per prompt.** At least three runs per prompt on haiku. A single run cannot grade a misroute.
 - **After.** Run the edited skill on the same sets, under the same harness and configuration.
 - **Model and effort.** Every test run uses **haiku at high effort** for this work (the owner's
   instruction). Record `model` and `effort` on every row. No other model is used for tests.
@@ -89,8 +104,8 @@ Pre-register the test before the edit exists:
 
 **Decision rule.** Accept the edit only if all three hold:
 
-1. the target metric improves, or holds with a stated reason;
-2. no near-miss or none prompt newly routes to the skill (zero new misroutes);
+1. the target metric improves beyond the noise floor, or holds with a stated reason;
+2. no near-miss or none prompt newly routes to the skill beyond what the control shows;
 3. no run errored, and no zero was read as a pass.
 
 Report n, the discordant counts and the interval. Do not claim an effect without the paired
@@ -107,6 +122,9 @@ Open a framed ck-ship issue (or ck-deliver, for a task the factory can run) with
 - the tier, by blast radius.
 
 The owner approves the edit before it is merged. The skill that wrote the edit does not merge it.
+
+**Trust the method only after two cycles,** the second on a different skill. Until then, a cycle is a
+test of the method, and its result is recorded as that, not as a proven change.
 
 ## Never
 

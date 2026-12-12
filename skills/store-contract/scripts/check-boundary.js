@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+/**
+ * Boundary check for the skills that write store objects. A finished step leaves its store record; a run
+ * that skipped the record fails here. Reads through the store contract; writes nothing.
+ *
+ *   check-boundary.js --skill ck-ship|tasks-to-mvp|skill-evolution --item <nodeId> [--store files --store-dir DIR | --store itsaplan ...]
+ *
+ * Rules:
+ *   ck-ship           the item's title names its FR id; a note starts "Oracle:"; a note starting "Done:" needs a "Merged:" note
+ *   tasks-to-mvp      the item has a note starting "Verification:" and one starting "Review:"
+ *   skill-evolution   the cycle has at least one child labelled evolve-fact, and a note starting "Result:"
+ * Exit 0: the record is complete. Exit 1: a defect. Exit 2: the store or the item could not be read.
+ */
+import fs from "node:fs";
+import { openStore, StoreError } from "../../evidence-study/scripts/study-store.js";
+
+const args = process.argv.slice(2);
+const arg = (name) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const skill = arg("skill");
+const item = arg("item");
+const RULES = new Set(["ck-ship", "tasks-to-mvp", "skill-evolution"]);
+if (!RULES.has(skill) || !item) {
+  console.error("usage: check-boundary.js --skill ck-ship|tasks-to-mvp|skill-evolution --item <nodeId> [--store files --store-dir DIR | --store itsaplan ...]");
+  process.exit(2);
+}
+
+const kind = arg("store") ?? "files";
+let store;
+try {
+  const keyFile = arg("key-file");
+  store = await openStore(
+    kind === "files"
+      ? { kind, dir: arg("store-dir") }
+      : { kind, base: arg("base"), scope: arg("project"), key: keyFile ? fs.readFileSync(keyFile, "utf8").trim() : undefined },
+  );
+} catch (error) {
+  console.error(error instanceof StoreError ? error.message : `cannot open the store: ${error.message}`);
+  process.exit(2);
+}
+
+try {
+  const node = await store.readNode(item);
+  const listed = await store.listNotes(item);
+  if (!listed.complete) {
+    console.error(`cannot certify ${item}: the notes read is incomplete`);
+    process.exit(2);
+  }
+  const bodies = listed.notes.map((n) => n.body);
+  const has = (re) => bodies.some((b) => re.test(b));
+  const defects = [];
+
+  if (skill === "ck-ship") {
+    if (!/\bFR-\d{3,}\b/.test(node.title)) defects.push("the title names no FR id");
+    if (!has(/^Oracle:/m)) defects.push("no Oracle note (the oracle result)");
+    if (has(/^Done:/m) && !has(/^Merged:/m)) defects.push("Done is recorded with no Merged note");
+  }
+  if (skill === "tasks-to-mvp") {
+    if (!has(/^Verification:/m)) defects.push("no Verification note");
+    if (!has(/^Review:/m)) defects.push("no Review note");
+  }
+  if (skill === "skill-evolution") {
+    const children = (await store.listNodes({ parent: String(item), labels: ["evolve-fact"] })).nodes;
+    if (children.length === 0) defects.push("no fact items (child labelled evolve-fact)");
+    if (!has(/^Result:/m)) defects.push("no Result note");
+  }
+
+  if (defects.length) {
+    for (const d of defects) console.log(`DEFECT: ${d}`);
+    process.exit(1);
+  }
+  console.log(`${skill} record complete for ${item}`);
+} catch (error) {
+  console.error(`cannot read the store: ${error.message}`);
+  process.exit(2);
+}

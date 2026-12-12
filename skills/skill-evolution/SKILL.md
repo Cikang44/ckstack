@@ -16,6 +16,25 @@ and a framed issue that a human approves before the edit lands in the repo.
 **No edit without a fact it moves.** An edit that cannot name the measured failure it addresses is a
 taste change. Record it as a proposal with no evidence, and do not test it as if it were a fix.
 
+## Where the evidence lives
+
+Evidence goes to the **project's study store**, through its store contract. The contract is
+`evidence-study/references/store-contract.md`. This skill does not choose a store. On this project the
+store is itsaplan, which is the contract's default. A directory store is used only when the project
+opts in with `--store files --store-dir <dir>`.
+
+Each evolution cycle is one node in the store, titled `[EVOLVE] <skill> — cycle <n>`:
+
+| Evidence | Store object (contract concept) |
+|---|---|
+| Facts | notes on the cycle node, body beginning with the fact ID |
+| Proposal | a document, written before the test; its version is recorded |
+| Frozen test sets | a document, with its date and hash |
+| Baseline and after results | notes on the cycle node, each citing the set's version |
+| The change itself | the framed issue (phase 4) |
+
+Corrections are new notes that reply to the note they correct. Nothing is edited in place.
+
 ## Phase 1 — Gather facts
 
 Facts come from three sources only:
@@ -25,10 +44,10 @@ Facts come from three sources only:
 3. **Cited sources** — documents, repositories. If you need new external retrieval, stop and run
    `evidence-study`; do not improvise a search here.
 
-Each fact is one line in `evolution/<skill>/facts.md`:
+Each fact is a note on the cycle node. Its body begins with the ID:
 
 ```
-SE<n>.<m> | claim | source (file path or the measured command) | grade | date
+**SE<n>.<m>** claim — source (file path or the measured command) — grade — date
 ```
 
 - **Grade:** `measured` (you or a tool counted it), `reported` (someone said so, with a source),
@@ -50,7 +69,8 @@ edit you would propose.
   3. the neighbours it could take traffic from (for a description change, the near-miss prompts of
      the skills beside it).
 - **Prefer the smallest wording change** that the facts support.
-- **Write `proposal.md` before testing.** The test set is frozen at the same time.
+- **Write the proposal as a store document before testing,** and record its version. The test set is
+  frozen at the same time.
 
 A proposed edit is never applied to a skill in this phase. It is a proposal.
 
@@ -59,8 +79,8 @@ A proposed edit is never applied to a skill in this phase. It is a proposal.
 Pre-register the test before the edit exists:
 
 - **Sets.** A should-trigger set, a near-miss set (prompts that sound like the skill but belong to
-  another one), and a none set (prompts that belong to no skill). Freeze them in the repo, with the
-  date and a hash, before the baseline run.
+  another one), and a none set (prompts that belong to no skill). Freeze them as a store document,
+  with the date and a hash, before the baseline run.
 - **Baseline.** Run the current skill on all three sets.
 - **After.** Run the edited skill on the same sets, under the same harness and configuration.
 - **Model and effort.** Every test run uses **haiku at high effort** for this work (the owner's
@@ -74,7 +94,7 @@ Pre-register the test before the edit exists:
 3. no run errored, and no zero was read as a pass.
 
 Report n, the discordant counts and the interval. Do not claim an effect without the paired
-comparison. Record the result as new facts in `facts.md`, so the next cycle starts from them.
+comparison. Record the result as new facts (notes on the cycle node), so the next cycle starts from them.
 
 Do not tune the sets after seeing results. If a set is wrong, freeze a new one and say so.
 
@@ -91,6 +111,9 @@ The owner approves the edit before it is merged. The skill that wrote the edit d
 ## Never
 
 - Edit a skill inside a plugin cache or an installed copy. Edit the source repo.
+- Keep evidence only in local files when the project has a study store. Files are the store only
+  when the project opted in.
+- Use a store other than the project's. Read the store the project uses; do not assume one.
 - Count an errored run as a pass, or a missing row as a non-trigger.
 - Test with a model other than haiku, at high effort, for this work.
 - Change the sets after the baseline has run.
@@ -98,5 +121,6 @@ The owner approves the edit before it is merged. The skill that wrote the edit d
 
 ## Output
 
-`evolution/<skill>/facts.md`, `proposal.md`, the test result with its n and discordant counts, and the
-framed issue. A cycle that ends in "rejected, the facts do not support it" is a complete cycle.
+The `[EVOLVE]` cycle node in the project's store, with its fact notes, the proposal document, the frozen
+set document, the test results with n and discordant counts, and the framed issue. A cycle that ends in
+"rejected, the facts do not support it" is a complete cycle.

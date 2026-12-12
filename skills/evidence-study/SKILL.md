@@ -114,6 +114,12 @@ assumption written here is a hypothesis, not a setting.
 
 ## Phase 1 — Plan in the store
 
+**The study gate comes first.** Before you create anything, run the structure checker on the store
+you will write to: `node skills/store-contract/scripts/check-study.js --store <kind> ...` (the store flags
+are in the store rules). On exit 1, refuse to create the study root: fix the defects it names, or ask
+the owner, and run it again. Exit 2 (the store could not be read) keeps the gate shut too.
+The gate is the checker's exit code (FR-019, APIPE-280). It does not block manual creation in the tracker.
+
 Create, before the first search:
 
 | Item | Purpose |

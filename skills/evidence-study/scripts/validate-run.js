@@ -24,7 +24,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { createStore, StoreError } from "./study-store.mjs";
+import { openStore, StoreError } from "./study-store.mjs";
 import { checkFact } from "./quote-check.mjs";
 
 const argv = process.argv.slice(2);
@@ -61,9 +61,9 @@ if (kind === "itsaplan" && !key && keyFile) {
 
 let store;
 try {
-  store = createStore(
+  store = await openStore(
     kind === "files"
-      ? { kind, dir: arg("store-dir") }
+      ? { kind, dir: arg("store-dir"), create: process.argv.includes("--create-store") }
       : { kind, base, scope: project, key },
   );
 } catch (error) {

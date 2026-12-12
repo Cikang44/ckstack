@@ -43,6 +43,11 @@ The operations below are the whole surface a tool may use. `study-store.mjs` imp
 | `listDocuments()` | `{ documents: [{id, title, parent}], complete }` | |
 | `readDocument(id)` | `{ id, title, parent, text, version }` | |
 | `writeDocument(id, text, version)` | `{ version }` | refuses a stale `version` |
+| `listNodes({parent, labels})` | `{ nodes, complete }` | the filtered form of `listNodes`. `labels` must all match. Each node carries `labels` |
+| `listDocuments({parent, labels})` | `{ documents, complete }` | as `listNodes`, for documents |
+| `searchNodes(text)` | `{ ids, partial, complete }` | every word must match; with no full match, items with some words are returned and `partial` is true |
+| `searchNotes(text, {nodeId})` | `{ notes: [{nodeId, id}], partial, complete }` | the same semantics, over note bodies, optionally within one node |
+| `searchDocuments(text)` | `{ ids, partial, complete }` | the same semantics, over document text |
 
 `complete` is the honesty flag. `false` means part of the store was not read, and a caller must not
 treat a missing item as absent. The validator reports an incomplete ledger as a defect rather than
@@ -62,11 +67,11 @@ certifying citations it could not see.
 | Operation | itsaplan | files |
 |---|---|---|
 | `listNodes` | `GET /projects/{key}/issues` | `nodes.json` |
-| `readNode` | `GET /issues/{id}` (the body is `description`) | `nodes.json` |
-| `listNotes` | `GET /issues/{id}/feed`, cursor-paged, `kind=comment` only; `complete` false if the cursor stops advancing | `notes/<id>.jsonl` |
+| `readNode` | `GET /issues/{id}` (the body is `description`) | `nodes/<id>.md` |
+| `listNotes` | `GET /issues/{id}/feed`, cursor-paged, `kind=comment` only; `complete` false if the cursor stops advancing | `notes/<nodeId>/<id>.md` |
 | `appendNote` | MCP `add_comment` | one appended line |
 | `listDocuments` | `GET /projects/{key}/documents` | `documents/*.json` |
-| `readDocument` | `GET /projects/{key}/documents/{id}` | `documents/<id>.json` |
+| `readDocument` | `GET /projects/{key}/documents/{id}` | `documents/<id>.md` |
 | `writeDocument` | MCP `update_document` with `version` | rewrite, after a version check |
 
 Quirks the itsaplan adapter absorbs, so no tool has to: the issue list's cap above 100 rows is unmeasured; the
@@ -75,9 +80,11 @@ feed's cursor does not advance when re-sent; comment bodies are markdown, not HT
 ## 5. Outside the contract
 
 Creating nodes and documents is not a tool operation. Use the store's own tools (for itsaplan, the
-runbook's `create_issue` and `create_document`). The files adapter's `nodes.json` and `documents/`
-are written by hand or by the platform tool that owns that store. Labels, roles, permissions, pins
-and archiving are store features the study does not depend on.
+runbook's `create_issue` and `create_document`). The files adapter's own tool is `study-store.mjs`
+(`--init`, `--seed`, and the store's `createNode`, `createDocument`, `importNote`). Its `index.sqlite`
+is derived from the Markdown files and is never edited by hand. Roles, permissions, pins and archiving are
+store features the study does not depend on. Labels are the exception: `listNodes` and `listDocuments`
+filter by them (section 2).
 
 ## 6. Adding a store
 

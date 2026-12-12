@@ -1,34 +1,48 @@
 #!/usr/bin/env bash
 # Runs the store-neutral validator against a files store fixture, with no service behind it.
-# Exits 0 only if the clean fixture passes and each seeded defect is caught with exit 1.
+# The fixtures are seeded through the store itself (study-store.mjs --seed), so the test exercises the
+# Markdown and SQLite adapter, not a hand-written layout. Exits 0 only if the clean fixture passes and
+# each seeded defect is caught with exit 1.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 validator="$here/validate-run.js"
+store="$here/study-store.mjs"
 work="$(mktemp -d)"
 SERVER_PID=""
 trap '[ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null; rm -rf "$work"' EXIT
 
-build() { # build <dir> — a complete study: root, charter, ledger, one decision, report, map, report doc
-  local d="$1"
-  mkdir -p "$d/notes" "$d/documents"
-  cat > "$d/nodes.json" <<'JSON'
-[
-  {"id":"1","title":"[STUDY] fixture study","parent":null,"body":""},
-  {"id":"2","title":"[CHARTER] fixture","parent":"1","body":""},
-  {"id":"3","title":"[LEDGER] Facts","parent":"1","body":""},
-  {"id":"4","title":"[D1] Which store should hold the study?","parent":"1","body":""},
-  {"id":"5","title":"[REPORT] fixture","parent":"1","body":""}
-]
-JSON
-  printf '%s\n' '{"id":"3-1","body":"**F1.1** The store is a directory.","replyTo":null}' \
-                '{"id":"3-2","body":"**F1.2** Validation needs no service.","replyTo":null}' > "$d/notes/3.jsonl"
-  printf '%s\n' '{"id":"4-1","body":"[LEDGER] pointer: the facts are on [LEDGER] Facts.","replyTo":null}' > "$d/notes/4.jsonl"
-  cat > "$d/documents/10.json" <<'JSON'
-{"id":"10","title":"Study map — fixture","parent":null,"version":1,"text":"# Study map\n\nFacts F1.1 and F1.2 are on the ledger.\n\n## Decision register\n\n| ID | Question | Outcome | Status | Basis |\n|---|---|---|---|---|\n| D1 | Which store should hold the study? | a directory | accepted | F1.1 |\n"}
-JSON
-  cat > "$d/documents/11.json" <<'JSON'
-{"id":"11","title":"Report — fixture","parent":"10","version":1,"text":"The validator needs no service (F1.2).\n"}
-JSON
+# seedgen.py OUT [PATCH]: the base fixture as a seed for study-store.mjs. PATCH (JSON) may set doc10 or
+# doc11 text, drop notes by id (dropNotes), and add notes (addNotes).
+cat > "$work/seedgen.py" <<'PY'
+import json, sys
+out = sys.argv[1]
+patch = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
+doc10 = ("# Study map\n\nFacts F1.1 and F1.2 are on the ledger.\n\n## Decision register\n\n"
+         "| ID | Question | Outcome | Status | Basis |\n|---|---|---|---|---|\n"
+         "| D1 | Which store should hold the study? | a directory | accepted | F1.1 |\n")
+doc11 = "The validator needs no service (F1.2).\n"
+node = lambda i, t, p: {"id": i, "title": t, "parent": p, "labels": [], "body": ""}
+seed = {
+  "nodes": [node("1", "[STUDY] fixture study", None), node("2", "[CHARTER] fixture", "1"),
+            node("3", "[LEDGER] Facts", "1"), node("4", "[D1] Which store should hold the study?", "1"),
+            node("5", "[REPORT] fixture", "1")],
+  "documents": [{"id": "10", "title": "Study map — fixture", "parent": None, "version": 1, "text": doc10},
+                {"id": "11", "title": "Report — fixture", "parent": "10", "version": 1, "text": doc11}],
+  "notes": [{"nodeId": "3", "id": "3-1", "body": "**F1.1** The store is a directory.", "replyTo": None},
+            {"nodeId": "3", "id": "3-2", "body": "**F1.2** Validation needs no service.", "replyTo": None},
+            {"nodeId": "4", "id": "4-1", "body": "[LEDGER] pointer: the facts are on [LEDGER] Facts.", "replyTo": None}],
+}
+if "doc10" in patch: seed["documents"][0]["text"] = patch["doc10"]
+if "doc11" in patch: seed["documents"][1]["text"] = patch["doc11"]
+seed["notes"] = [n for n in seed["notes"] + patch.get("addNotes", []) if n["id"] not in patch.get("dropNotes", [])]
+json.dump(seed, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+PY
+
+build() { # build <dir> [patch-json]: a complete study, seeded into a new store folder
+  local d="$1" patch="${2:-}"
+  [ -z "$patch" ] && patch='{}'
+  python3 "$work/seedgen.py" "$work/seed.json" "$patch" || { echo "FAIL: seedgen"; exit 1; }
+  node "$store" --seed "$d" "$work/seed.json" >"$work/seed.out" 2>&1 || { echo "FAIL: could not seed $d"; cat "$work/seed.out"; exit 1; }
 }
 
 expect() { # expect <label> <want-exit> <dir> [extra args...]
@@ -41,23 +55,23 @@ expect() { # expect <label> <want-exit> <dir> [extra args...]
   echo "ok   $label (exit $got)"
 }
 
+# A store with no folder is refused: the validator must not create one by accident.
+none="$work/none"
+node "$validator" --store files --store-dir "$none" --root 1 >"$work/out" 2>&1
+got=$?
+[ "$got" -eq 2 ] && [ ! -e "$none" ] || { echo "FAIL: a missing store was not refused cleanly (exit $got)"; cat "$work/out"; exit 1; }
+echo "ok   a missing store is refused, not created (exit 2)"
+
 clean="$work/clean"; build "$clean"
 expect "clean fixture passes" 0 "$clean"
 
-cite="$work/cite"; build "$cite"
-cat > "$cite/documents/11.json" <<'JSON'
-{"id":"11","title":"Report — fixture","parent":"10","version":1,"text":"The validator needs no service (F1.2) and F9.9 settles it.\n"}
-JSON
+cite="$work/cite"; build "$cite" '{"doc11":"The validator needs no service (F1.2) and F9.9 settles it.\n"}'
 expect "report citing an absent fact is caught" 1 "$cite"
 
-reg="$work/register"; build "$reg"
-cat > "$reg/documents/10.json" <<'JSON'
-{"id":"10","title":"Study map — fixture","parent":null,"version":1,"text":"# Study map\n\nFacts F1.1 and F1.2 are on the ledger.\n\n## Decision register\n\n| ID | Question | Outcome | Status | Basis |\n|---|---|---|---|---|\n"}
-JSON
+reg="$work/register"; build "$reg" '{"doc10":"# Study map\n\nFacts F1.1 and F1.2 are on the ledger.\n\n## Decision register\n\n| ID | Question | Outcome | Status | Basis |\n|---|---|---|---|---|\n"}'
 expect "decision missing from the register is caught" 1 "$reg"
 
-ptr="$work/pointer"; build "$ptr"
-printf '' > "$ptr/notes/4.jsonl"
+ptr="$work/pointer"; build "$ptr" '{"dropNotes":["4-1"]}'
 expect "decision without a ledger pointer is caught" 1 "$ptr"
 
 # Quote gate (--quotes). A local server stands in for the cited sources, so no network is needed.
@@ -74,11 +88,9 @@ python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$www" >/dev/null 2>
 SERVER_PID=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$PORT/page.html" && break; sleep 0.3; done
 
-qs="$work/quotes"; build "$qs"
-python3 - "$qs/notes/3.jsonl" "$PORT" <<'PY'
+qpatch="$(python3 - "$PORT" <<'PY'
 import json, sys
-path, port = sys.argv[1], sys.argv[2]
-base = f"http://127.0.0.1:{port}"
+base = f"http://127.0.0.1:{sys.argv[1]}"
 facts = [
   ("F1.3", f"- **Sources:** {base}/page.html\n- **Quote:** \"the validator needs no service at all\""),
   ("F1.4", f"- **Sources:** {base}/page.html\n- **Quote:** \"the validator needs a service\""),
@@ -87,12 +99,12 @@ facts = [
   ("F1.7", "- **Sources:** http://127.0.0.1:9/unreachable\n- **Quote:** \"anything at all\""),
   ("F1.8", f"- **Sources:** {base}/page.html\n- **Quote:** \"the gate reads the ledger's quotes\""),
 ]
-lines = [json.dumps({"id": f"3-{n}", "body": f"**{fid}** fixture fact\n{tail}", "replyTo": None})
+notes = [{"nodeId": "3", "id": f"3-{n}", "body": f"**{fid}** fixture fact\n{tail}", "replyTo": None}
          for n, (fid, tail) in enumerate(facts, start=10)]
-with open(path, "a", encoding="utf-8") as fh:
-    fh.write("\n".join(lines) + "\n")
+print(json.dumps({"addNotes": notes}))
 PY
-
+)"
+qs="$work/quotes"; build "$qs" "$qpatch"
 qexpect() { # qexpect <label> <want-exit> <dir>
   local label="$1" want="$2" dir="$3"
   node "$validator" --store files --store-dir "$dir" --root 1 --map-doc 10 --quotes >"$work/qout" 2>&1
@@ -112,24 +124,14 @@ if grep -q "DEFECT: quote for F1.[3578]" "$work/qout"; then echo "FAIL quote gat
 echo "ok   quote gate: F1.4 and F1.6 are defects; F1.5 accepted; F1.7 unreachable is a note; F1.8 verifies through entity decoding (exit 1)"
 
 # Without the seeded defects the same fixture passes, so the gate is what failed it.
-python3 - "$qs/notes/3.jsonl" <<'PY'
-import json, sys
-path = sys.argv[1]
-keep = []
-for line in open(path, encoding="utf-8"):
-    row = json.loads(line)
-    if "F1.4" not in row["body"] and "F1.6" not in row["body"]:
-        keep.append(line)
-open(path, "w", encoding="utf-8").writelines(keep)
-PY
-qexpect "quote gate passes once the defective quotes are removed" 0 "$qs"
+qclean="$work/quotes-clean"; build "$qclean" "$(python3 -c 'import json,sys; p=json.loads(sys.argv[1]); p["dropNotes"]=["3-11","3-13"]; print(json.dumps(p))' "$qpatch")"
+qexpect "quote gate passes once the defective quotes are removed" 0 "$qclean"
 
 # Pointer check. A sentence that calls an issue current must name a live node; a wrong pointer is
 # retired by a reply that says it is superseded, not by editing the comment.
-pw="$work/pointer-current"; build "$pw"
-printf '%s\n' '{"id":"3-3","body":"POINTER: the current verdict study is issue 999.","replyTo":null}' >> "$pw/notes/3.jsonl"
+pw="$work/pointer-current"; build "$pw" '{"addNotes":[{"nodeId":"3","id":"3-3","body":"POINTER: the current verdict study is issue 999.","replyTo":null}]}'
 expect "a current pointer to a missing issue is caught" 1 "$pw"
-printf '%s\n' '{"id":"3-4","body":"Supersedes 3-3: the current verdict study is issue 3, which is live.","replyTo":"3-3"}' >> "$pw/notes/3.jsonl"
-expect "a superseding reply retires the wrong pointer" 0 "$pw"
+pw2="$work/pointer-superseded"; build "$pw2" '{"addNotes":[{"nodeId":"3","id":"3-3","body":"POINTER: the current verdict study is issue 999.","replyTo":null},{"nodeId":"3","id":"3-4","body":"Supersedes 3-3: the current verdict study is issue 3, which is live.","replyTo":"3-3"}]}'
+expect "a superseding reply retires the wrong pointer" 0 "$pw2"
 
 echo "files-store conformance: all checks passed"

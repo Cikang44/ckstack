@@ -17,7 +17,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { createStore } from "./study-store.mjs";
+import { openStore } from "./study-store.mjs";
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback = null) => {
@@ -140,7 +140,7 @@ function render(f) {
 // ---------------------------------------------------------------- main
 let store;
 try {
-  store = createStore(kind === "files" ? { kind, dir: arg("store-dir") } : { kind, base, scope: project, key });
+  store = await openStore(kind === "files" ? { kind, dir: arg("store-dir"), create: process.argv.includes("--create-store") } : { kind, base, scope: project, key });
 } catch (error) {
   console.error(error.message);
   process.exit(2);

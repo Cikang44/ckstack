@@ -48,8 +48,8 @@ if (!ledgerId) {
   try {
     const quote = await import(pathToFileURL(path.join(__dirname, 'quote-check.mjs')).href);
     ({ checkFact, FACT } = quote);
-    const { createStore } = await import(pathToFileURL(path.join(__dirname, 'study-store.mjs')).href);
-    const store = createStore(kind === 'files' ? { kind, dir: storeDir } : { kind, base, scope: project, key });
+    const { openStore } = await import(pathToFileURL(path.join(__dirname, 'study-store.mjs')).href);
+    const store = await openStore(kind === 'files' ? { kind, dir: storeDir } : { kind, base, scope: project, key });
     const ledger = await store.listNotes(ledgerId);
     if (!ledger.complete) {
       console.error(`cannot certify ledger ${ledgerId}: the read is incomplete`);

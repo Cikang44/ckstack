@@ -1,4 +1,4 @@
-# Store details — publishing to itsaplan
+# The itsaplan adapter: what it does, its limits, and the helper scripts
 
 Loaded on demand from `SKILL.md`. Read this when publishing a run, when a write fails, or when a validation result does not make sense.
 

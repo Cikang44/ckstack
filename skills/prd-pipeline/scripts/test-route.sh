@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Oracle for FR-101 (APIPE-127): route.py chooses the next skill deterministically by tier and phase.
+# Oracle for FR-101: route.py chooses the next skill deterministically by tier and phase.
 # One fixture per state named in the frame. Exits 0 only if every expectation holds.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -109,7 +109,7 @@ sed '/check:/d' <(valid_spec) > "$d/spec.md"
 expect "tier 3, invalid spec → prd-to-spec" "$d" 3 invoke prd-to-spec
 
 d="$work/study"; mkdir -p "$d"
-valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
+valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"
 expect "tier 3, study disposition → ask, never evidence-study" "$d" 3 ask -
 
 d="$work/unlocked"; mkdir -p "$d"; valid_spec > "$d/spec.md"
@@ -164,7 +164,7 @@ awk 'BEGIN{skip=0} /^- \*\*FR-002\*\*/{skip=1} /^## Non-functional/{skip=0} !ski
 expect "tier 3, requirement removed after lock → spec-evolution" "$d" 3 invoke spec-evolution
 
 d="$work/study-tier1"; mkdir -p "$d"
-valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
+valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"
 expect "tier 1 with a study disposition → ask, never ck-ship past it" "$d" 1 ask -
 
 d="$work/corrupt-lock"; mkdir -p "$d"; valid_spec > "$d/spec.md"; echo '[1, 2]' > "$d/spec.lock"
@@ -176,7 +176,7 @@ except Exception:
 if [ "$got" = "stop" ]; then pass "an unreadable lock returns a stop object, not a traceback"; else fail "unreadable lock gave '$got', wanted a stop object"; fi
 
 d="$work/study-invalid"; mkdir -p "$d"
-valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' -e '/check:/d' > "$d/spec.md"
+valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' -e '/check:/d' > "$d/spec.md"
 expect "tier 3, study disposition in an invalid spec → ask" "$d" 3 ask -
 expect "tier 2, study disposition in an invalid spec → ask" "$d" 2 ask -
 
@@ -205,30 +205,30 @@ d="$work/unreadable-invalid"; mkdir -p "$d"; valid_spec | sed '/check:/d' > "$d/
 expect "unreadable lock with an invalid spec → stop before any spec gate" "$d" 3 stop -
 
 d="$work/two-disposition"; mkdir -p "$d"
-valid_spec | sed -e 's/^  - disposition: human$/  - disposition: human\n  - disposition: study\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
+valid_spec | sed -e 's/^  - disposition: human$/  - disposition: human\n  - disposition: study\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"
 expect "two disposition lines, one study → ask" "$d" 3 ask -
 expect "two disposition lines, one study, tier 1 → ask" "$d" 1 ask -
 
 d="$work/trailing-study"; mkdir -p "$d"
-valid_spec | sed -e 's/disposition: human/disposition: study (APIPE-75)/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
+valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"
 expect "study with trailing text still asks" "$d" 1 ask -
 
 # --- round 4 review: lock first, lenient decisions, stated precedence ------
 d="$work/corrupt-lock-study"; mkdir -p "$d"
-valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"; echo '[1, 2]' > "$d/spec.lock"
+valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"; echo '[1, 2]' > "$d/spec.lock"
 expect "untrusted lock beats a study disposition at tier 3 → stop" "$d" 3 stop -
 expect "untrusted lock beats a study disposition at tier 1 → stop" "$d" 1 stop -
 
 d="$work/malformed-id-study"; mkdir -p "$d"
-valid_spec | sed -e 's/DEC-001/DEC-1/g' -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
+valid_spec | sed -e 's/DEC-001/DEC-1/g' -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"
 expect "a malformed decision id cannot hide a study → ask" "$d" 3 ask -
 
 d="$work/lowercase-id-study"; mkdir -p "$d"
-valid_spec | sed -e 's/DEC-001/dec-001/g' -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
+valid_spec | sed -e 's/DEC-001/dec-001/g' -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"
 expect "a lowercase decision id cannot hide a study → ask" "$d" 3 ask -
 
 d="$work/changed-and-study"; mkdir -p "$d"; valid_spec > "$d/spec.md"; "$chain" lock "$d" > /dev/null 2>&1
-sed -e 's/persist the theme choice per account/persist the theme choice globally/' -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' "$d/spec.md" > "$d/spec.tmp" && mv "$d/spec.tmp" "$d/spec.md"
+sed -e 's/persist the theme choice per account/persist the theme choice globally/' -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' "$d/spec.md" > "$d/spec.tmp" && mv "$d/spec.tmp" "$d/spec.md"
 expect "a study outranks drift, as stated in the docstring → ask" "$d" 3 ask -
 
 # --- round 5 review: every written form of a study request must ask ----------
@@ -239,18 +239,18 @@ form_case() {  # form_case <name> <sed script applied to the valid spec> [extra 
   expect "study request as $name, tier 1 → ask" "$d" 1 ask -
   expect "study request as $name, tier 3 → ask" "$d" 3 ask -
 }
-form_case "a heading" $'s/^- \\*\\*DEC-001\\*\\* Which store holds the preference?$/## DEC-001: cache/\ns/disposition: human/disposition: study/\ns/^  - affects: FR-001$/  - affects: FR-001\\n  - study: APIPE-75\\n  - cost: 20 calls/' 
-form_case "DEC without a hyphen" $'s/^- \\*\\*DEC-001\\*\\* Which store holds the preference?$/DEC001: cache/\ns/disposition: human/disposition: study/\ns/^  - affects: FR-001$/  - affects: FR-001\\n  - study: APIPE-75\\n  - cost: 20 calls/'
-form_case "an inline disposition" 's/^  - disposition: human$/  - DEC-001 disposition: study\n  - study: APIPE-75\n  - cost: 20 calls/'
+form_case "a heading" $'s/^- \\*\\*DEC-001\\*\\* Which store holds the preference?$/## DEC-001: cache/\ns/disposition: human/disposition: study/\ns/^  - affects: FR-001$/  - affects: FR-001\\n  - study: PROJ-75\\n  - cost: 20 calls/' 
+form_case "DEC without a hyphen" $'s/^- \\*\\*DEC-001\\*\\* Which store holds the preference?$/DEC001: cache/\ns/disposition: human/disposition: study/\ns/^  - affects: FR-001$/  - affects: FR-001\\n  - study: PROJ-75\\n  - cost: 20 calls/'
+form_case "an inline disposition" 's/^  - disposition: human$/  - DEC-001 disposition: study\n  - study: PROJ-75\n  - cost: 20 calls/'
 form_case "backticked study" 's/disposition: human/disposition: `study`/' 
 form_case "a trailing period" 's/disposition: human/disposition: study./'
 form_case "a bold label" 's/^  - disposition: human$/  - **Disposition:** study/'
 form_case "a table row" 's/^  - disposition: human$/  - disposition: human/' '| DEC-001 | cache | study |'
-form_case "a lowercase id" $'s/DEC-001/dec-001/g\ns/disposition: human/disposition: study/\ns/^  - affects: FR-001$/  - affects: FR-001\\n  - study: APIPE-75\\n  - cost: 20 calls/'
+form_case "a lowercase id" $'s/DEC-001/dec-001/g\ns/disposition: human/disposition: study/\ns/^  - affects: FR-001$/  - affects: FR-001\\n  - study: PROJ-75\\n  - cost: 20 calls/'
 
 # study requests always ask, so add the study fields where the form did not
 d="$work/notes-study"; mkdir -p "$d"
-valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
+valid_spec | sed -e 's/disposition: human/disposition: study/' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"
 expect "a study line under any heading still asks at tier 1" "$d" 1 ask -
 
 d="$work/untrusted-no-tier"; mkdir -p "$d"; valid_spec > "$d/spec.md"; echo '[]' > "$d/spec.lock"
@@ -267,7 +267,7 @@ valid_spec | sed 's/^- \*\*FR-001\*\* The system SHALL persist the theme choice 
 expect "a reviewed study mention clears with study-ack → ck-ship" "$d" 1 invoke ck-ship
 
 d="$work/study-no-tier"; mkdir -p "$d"
-valid_spec | sed 's/disposition: human/disposition: study/' | sed 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: APIPE-75\n  - cost: 20 calls/' > "$d/spec.md"
+valid_spec | sed 's/disposition: human/disposition: study/' | sed 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls/' > "$d/spec.md"
 expect "a study request with no tier still asks about the study first" "$d" "" ask -
 
 # --- round 7: a dangling lock, a lock with no spec, an empty digest --------

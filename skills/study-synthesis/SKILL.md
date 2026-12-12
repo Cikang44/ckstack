@@ -49,7 +49,7 @@ Before writing a single sentence, enumerate what you actually have.
    node, map or report, date, effort. A study missing from the index is a gap to record, not a
    study to add silently.
 2. **Count the facts** in each ledger, and note the ID scheme (`F12` vs `F1.7` — they are not
-   comparable, so keep the source prefix: `APIPE-26/F12`).
+   comparable, so keep the source prefix: `PROJ-26/F12`).
 3. **Record each study's stop reason and stated limitations.** A study that stopped at
    `budget_ceiling_reached` has weaker claims than one that stopped at `complete`, and the
    synthesis must not silently equate them.
@@ -170,7 +170,7 @@ What differs is the citation form: **every claim cites the study it came from**,
 because `F12` alone is ambiguous the moment there are two ledgers.
 
 ```
-Claim (APIPE-26/F12, primary/direct; APIPE-30/F4, secondary/partial) — …
+Claim (PROJ-26/F12, primary/direct; PROJ-30/F4, secondary/partial) — …
 ```
 
 Structure:

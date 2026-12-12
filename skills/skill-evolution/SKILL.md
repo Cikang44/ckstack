@@ -40,7 +40,7 @@ is later corrected gets a comment on it that names the fact that replaces it; th
 
 **Why work items and not notes.** The tracker can filter work items by label (`list_issues`), but
 through MCP it cannot filter notes at all. The contract treats facts as notes, so this is a deliberate
-exception to the evidence-study contract. The deferred store-integration study (APIPE-243) decides
+exception to the evidence-study contract. A deferred study decides
 whether the exception becomes the rule.
 
 ## Phase 1 — Gather facts

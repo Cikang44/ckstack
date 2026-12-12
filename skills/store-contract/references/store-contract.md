@@ -36,7 +36,7 @@ The operations below are the whole surface a tool may use. `study-store.js` impl
 
 | Operation | Returns | Notes |
 |---|---|---|
-| `listNodes()` | `{ nodes: [{id, identifier, title, parent}], complete }` | the scope's nodes, flat; `parent` is an id or null; `identifier` is the store's human key (itsaplan `APIPE-93`) or null where the store has none |
+| `listNodes()` | `{ nodes: [{id, identifier, title, parent}], complete }` | the scope's nodes, flat; `parent` is an id or null; `identifier` is the store's human key (itsaplan `PROJ-93`) or null where the store has none |
 | `readNode(id)` | `{ id, title, parent, body }` | the body is read by id, never from a list row |
 | `listNotes(nodeId)` | `{ notes: [{id, body, replyTo, createdAt}], complete }` | every note on the node, not a page of them |
 | `appendNote(nodeId, body, {replyTo})` | `{ id }` | the only write a fact needs |
@@ -54,7 +54,7 @@ case-insensitive substring, in the item's text. Words are separated by spaces. I
 word, the result is those items with `partial: false`. If none does, the result is the items that hold
 some word, with `partial: true`. An empty result is `partial: true`. Where an item's text cannot be read in
 full (itsaplan's comment cursor can stop advancing), the result is `complete: false`, never a silent
-miss. Identifiers are part of the text, so `261` finds `APIPE-261`.
+miss. Identifiers are part of the text, so `261` finds `PROJ-261`.
 
 `complete` is the honesty flag. `false` means part of the store was not read, and a caller must not
 treat a missing item as absent. The validator reports an incomplete ledger as a defect rather than

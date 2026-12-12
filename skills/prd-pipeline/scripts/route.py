@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Choose the next factory skill for a tier and a feature directory. FR-101 (APIPE-127).
+"""Choose the next factory skill for a tier and a feature directory. FR-101.
 
 Deterministic: no model judgement. For the artefact gates it calls chain.py's own checks. It adds
 routing rules of its own that are not gates (the

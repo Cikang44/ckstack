@@ -9,7 +9,7 @@ vocab="$root/skills/store-contract/scripts/vocabulary.js"
 node --input-type=module -e "
 import { loadVocabulary } from '$vocab';
 const v = loadVocabulary('$contract');
-const need = ['volatile','decision','spike','open-question','risk'];
+const need = ['volatile','decision','spike','open-question','risk','backlog','deferred','fr'];
 const states = ['backlog','todo','in-progress','done','canceled'];
 for (const s of states) if (!v.states.includes(s)) { console.log('missing state ' + s); process.exit(1); }
 for (const l of need) if (!v.labels.exact.includes(l)) { console.log('missing label ' + l); process.exit(1); }

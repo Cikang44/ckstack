@@ -138,7 +138,7 @@ outside this list is a defect. Names are matched exactly, or by a pattern.
 {
   "states": ["backlog", "todo", "in-progress", "done", "canceled"],
   "labels": {
-    "exact": ["volatile", "decision", "spike", "open-question", "risk", "evolve", "evolve-fact"],
+    "exact": ["volatile", "decision", "spike", "open-question", "risk", "evolve", "evolve-fact", "backlog", "deferred", "fr"],
     "patterns": [
       "^prov:(primary|secondary|inference|unknown)$",
       "^sup:(corroborated|direct|partial|contradicted|absent|unjudgeable)$",
@@ -153,4 +153,5 @@ outside this list is a defect. Names are matched exactly, or by a pattern.
 The `prov:*` and `sup:*` labels are the two grade axes of a fact (see the itsaplan object model, section 5).
 `ws:<n>` groups tasks by workstream. `evolve:<skill>` belongs to skill-evolution cycles, and `evolve-fact`
 marks their fact items. `study:<name>` is a project's grouping label, and is listed by pattern so each
-project's grouping labels need no edit here.
+project's grouping labels need no edit here. `backlog`, `deferred` and `fr` mark a parentless item that is
+not a study root (store rules, "Study organisation", rule 5, and the structure checker, FR-017).

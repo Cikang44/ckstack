@@ -4,9 +4,19 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 check="$here/skills/store-contract/scripts/check-boundary.js"
-frame="$here/specs/boundary-conductor-deliver/frame.md"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+frame="$tmp/frame.md"
+cat > "$frame" <<'FRAME'
+# FR-012 — Boundary checks for conductor and ck-deliver
+
+Requirement id: FR-012
+Problem: A fixture frame for the ck-deliver boundary oracle.
+Non-goals: none for the fixture.
+Success measure: The oracle runs against a valid frame.
+Blast radius: Tier 2 for the fixture.
+Tier confirmed by: fixture, tier 2
+FRAME
 feature() { # feature <dir> <attempts-json-or-none> <packet-text-or-none>
   mkdir -p "$1"; cp "$frame" "$1/frame.md"
   [ "$2" != none ] && printf '%s' "$2" > "$1/attempts.json"

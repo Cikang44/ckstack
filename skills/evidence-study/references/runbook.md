@@ -113,7 +113,7 @@ convention the validator depends on — write it with the brackets.
 ## 3. Post the facts
 
 ```bash
-scripts/post-facts.mjs \
+scripts/post-facts.js \
   --ledger <repo>/LEDGER.md \
   --extra <repo>/WS1.md \
   --extra <repo>/WS2.md \

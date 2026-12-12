@@ -19,9 +19,9 @@
  * it asks whether to create one here or in another folder. Without a terminal it fails and names the
  * options. createStore() never prompts.
  *
- * Self-test:  node study-store.mjs --self-test
- * Create:     node study-store.mjs --init <dir>
- * Fixture:    node study-store.mjs --seed <dir> <seed.json>
+ * Self-test:  node study-store.js --self-test
+ * Create:     node study-store.js --init <dir>
+ * Fixture:    node study-store.js --seed <dir> <seed.json>
  */
 
 import crypto from "node:crypto";
@@ -93,7 +93,7 @@ const idOf = (value) => (value === null || value === undefined ? null : String(v
 
 /**
  * The itsaplan adapter. It is the reference for the contract's semantics: the files adapter is checked
- * against it (scripts/test-parity.mjs). Searches use the server's own search, and the adapter checks each
+ * against it (scripts/test-parity.js). Searches use the server's own search, and the adapter checks each
  * hit's text, so `partial` is decided by the same rule the files adapter uses.
  */
 function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
@@ -923,7 +923,7 @@ if (isMain) {
   } else if (args[0] === "--seed" && args[1] && args[2]) {
     seedStore(args[1], JSON.parse(fs.readFileSync(args[2], "utf8"))).then(() => console.log(`seeded ${path.resolve(args[1])}`)).catch(fail);
   } else {
-    console.error("usage: study-store.mjs --self-test | --init <dir> | --seed <dir> <seed.json>");
+    console.error("usage: study-store.js --self-test | --init <dir> | --seed <dir> <seed.json>");
     process.exit(2);
   }
 }

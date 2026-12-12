@@ -3,7 +3,7 @@
  * Validates that a research run is internally complete in its study store.
  *
  * Store-neutral: every read goes through the contract in references/store-contract.md, implemented
- * by scripts/study-store.mjs. Two stores are supported:
+ * by scripts/study-store.js. Two stores are supported:
  *   --store itsaplan   --project <key> --base <url> (--key-file <path> | --key itp_...)
  *   --store files      --store-dir <dir>
  *
@@ -15,7 +15,7 @@
  * documents (a "Report" child of the map, or --report-doc). The [REPORT] node is then only a pointer.
  * Without it, the report is the [REPORT] node's own body.
  *
- * With --quotes, every ledger fact's quote is re-checked at its cited URL (quote-check.mjs). A quote
+ * With --quotes, every ledger fact's quote is re-checked at its cited URL (quote-check.js). A quote
  * that is not on a readable page, or a source that is gone, is a defect unless the fact carries
  * `Quote check: accepted — <reason>` after triage. Blocked or unreadable sources are notes, not defects.
  * This makes a network call per cited source, so it is opt-in.
@@ -24,8 +24,8 @@
  */
 
 import { readFileSync } from "node:fs";
-import { openStore, StoreError } from "./study-store.mjs";
-import { checkFact } from "./quote-check.mjs";
+import { openStore, StoreError } from "./study-store.js";
+import { checkFact } from "./quote-check.js";
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback = null) => {

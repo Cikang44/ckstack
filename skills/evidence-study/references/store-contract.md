@@ -1,8 +1,8 @@
 # Study store contract
 
 The concepts a study needs, stated without any product's vocabulary. Every tool in this skill
-(`validate-run.js`, `post-facts.mjs`, `validate-quotes.js`) reads and writes a study through these
-concepts, and `scripts/study-store.mjs` is the contract in code. A store is usable for studies when
+(`validate-run.js`, `post-facts.js`, `validate-quotes.js`) reads and writes a study through these
+concepts, and `scripts/study-store.js` is the contract in code. A store is usable for studies when
 it implements the operations in section 2 and keeps the invariants in section 3.
 
 Two adapters ship: **itsaplan** (a project tracker, see `itsaplan-object-model.md`) and **files** (a
@@ -32,7 +32,7 @@ that carries a fact is edited in place. A decision changes status by a new regis
 
 ## 2. Operations
 
-The operations below are the whole surface a tool may use. `study-store.mjs` implements each one.
+The operations below are the whole surface a tool may use. `study-store.js` implements each one.
 
 | Operation | Returns | Notes |
 |---|---|---|
@@ -87,7 +87,7 @@ feed's cursor does not advance when re-sent; comment bodies are markdown, not HT
 ## 5. Outside the contract
 
 Creating nodes and documents is not a tool operation. Use the store's own tools (for itsaplan, the
-runbook's `create_issue` and `create_document`). The files adapter's own tool is `study-store.mjs`
+runbook's `create_issue` and `create_document`). The files adapter's own tool is `study-store.js`
 (`--init`, `--seed`, and the store's `createNode`, `createDocument`, `importNote`). Its `index.sqlite`
 is derived from the Markdown files and is never edited by hand. Roles, permissions, pins and archiving are
 store features the study does not depend on. Labels are the exception: `listNodes` and `listDocuments`
@@ -95,9 +95,9 @@ filter by them (section 2).
 
 ## 6. Adding a store
 
-1. Implement the seven operations as a new `kind` in `scripts/study-store.mjs`.
+1. Implement the seven operations as a new `kind` in `scripts/study-store.js`.
 2. Keep the invariants in section 3. The `complete` flag is the one most often lost.
-3. Run `node scripts/study-store.mjs --self-test` and `scripts/test-files-store.sh` against a fixture
+3. Run `node scripts/study-store.js --self-test` and `scripts/test-files-store.sh` against a fixture
    of the new store. A store that passes the files fixture's three seeded defects is checking, not
    just reading.
 

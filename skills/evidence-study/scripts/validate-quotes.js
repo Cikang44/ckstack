@@ -4,7 +4,7 @@
  *
  * The ledger stores a claim's source URL and a verbatim quote. Nothing else re-opens that URL after
  * the fact, so a run can ship a quote the page no longer contains, or a URL that no longer resolves.
- * The per-fact check lives in quote-check.mjs; this is the report over a whole ledger. The gate that
+ * The per-fact check lives in quote-check.js; this is the report over a whole ledger. The gate that
  * fails a run on these results is `validate-run.js --quotes`.
  *
  * Usage:
@@ -46,9 +46,9 @@ if (!ledgerId) {
   let checkFact;
   let FACT;
   try {
-    const quote = await import(pathToFileURL(path.join(__dirname, 'quote-check.mjs')).href);
+    const quote = await import(pathToFileURL(path.join(__dirname, 'quote-check.js')).href);
     ({ checkFact, FACT } = quote);
-    const { openStore } = await import(pathToFileURL(path.join(__dirname, 'study-store.mjs')).href);
+    const { openStore } = await import(pathToFileURL(path.join(__dirname, 'study-store.js')).href);
     const store = await openStore(kind === 'files' ? { kind, dir: storeDir } : { kind, base, scope: project, key });
     const ledger = await store.listNotes(ledgerId);
     if (!ledger.complete) {

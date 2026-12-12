@@ -42,9 +42,9 @@ its evidence.
 
 | Script | Purpose |
 |---|---|
-| `scripts/post-facts.mjs` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and append each fact as a note through the store contract. Itsaplan: an MCP `add_comment`. Idempotent: reads every note on the ledger first and posts only what is absent. Stops if that read is incomplete. |
+| `scripts/post-facts.js` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and append each fact as a note through the store contract. Itsaplan: an MCP `add_comment`. Idempotent: reads every note on the ledger first and posts only what is absent. Stops if that read is incomplete. |
 | `scripts/validate-run.js` | The completeness check above, through the store contract. Dependency-free. |
-| `scripts/study-store.mjs` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `store-contract.md`. `--self-test` runs the files adapter. `--init <dir>` and `--seed <dir> <seed.json>` create a files store. The files adapter keeps Markdown bodies with frontmatter, and a SQLite FTS5 index derived from them (`index.sqlite`). |
+| `scripts/study-store.js` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `store-contract.md`. `--self-test` runs the files adapter. `--init <dir>` and `--seed <dir> <seed.json>` create a files store. The files adapter keeps Markdown bodies with frontmatter, and a SQLite FTS5 index derived from them (`index.sqlite`). |
 | `scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
 
 **Drive itsaplan through MCP, not REST.** The server exposes a generated toolset at
@@ -69,7 +69,7 @@ four traps that make a correct run look broken — is `references/runbook.md`.
 
 ## Publishing and validating (moved from SKILL.md)
 
-The tools read and write through the store contract (`scripts/study-store.mjs`). Pick the store with
+The tools read and write through the store contract (`scripts/study-store.js`). Pick the store with
 `--store itsaplan` (the default) or `--store files --store-dir <dir>`. For itsaplan, the object mapping
 is in `references/itsaplan-object-model.md` and commands are in `references/runbook.md`. Two facts
 decide the shape of an itsaplan run: issues come back flat with no parent filter, so a tree does not de-clutter; and label
@@ -85,7 +85,7 @@ Validate before the report is final. Two checks, both dependency-free:
 `validate-quotes.js` reports `verified` / `failed` / `unverifiable` separately, and a source that
 cannot be quoted says `Quote: none — <why>`. A failed quote that has been triaged (a checker error, or a
 substantively correct paraphrase) is recorded on the fact as `- **Quote check:** accepted — <reason>`, and
-`validate-run.js --quotes` then accepts it. The quote logic lives in `scripts/quote-check.mjs`. The rationale for the third outcome is not written down yet.
+`validate-run.js --quotes` then accepts it. The quote logic lives in `scripts/quote-check.js`. The rationale for the third outcome is not written down yet.
 The adapter-specific behaviours that corrupt a ledger if assumed away (for itsaplan, the 100-row cap and
 the stuck feed cursor), and the helper scripts, are in this file.
 `scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.

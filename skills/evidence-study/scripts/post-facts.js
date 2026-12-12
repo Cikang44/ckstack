@@ -2,14 +2,14 @@
 /**
  * Post ledger facts from a markdown ledger into a study store, through the store contract.
  *
- * Store-neutral: reads and writes go through scripts/study-store.mjs (see references/store-contract.md).
+ * Store-neutral: reads and writes go through scripts/study-store.js (see references/store-contract.md).
  * `--store itsaplan` (default) posts comments to an It's a Plan issue; `--store files` appends to a
  * local ledger file. Idempotent: it reads the ledger first and posts only facts whose ID is absent,
  * so a timeout or rate-limit retry is safe. A ledger read that is not complete stops the run, because
  * facts already posted could then look missing and be posted twice.
  *
  * Usage:
- *   post-facts.mjs --ledger LEDGER.md --node <ledgerNodeId> [--extra WS1.md ...] [--pace 500]
+ *   post-facts.js --ledger LEDGER.md --node <ledgerNodeId> [--extra WS1.md ...] [--pace 500]
  *                  [--store itsaplan --project <key> --base URL (--key-file PATH | --key itp_...)]
  *                  [--store files --store-dir DIR]
  *
@@ -17,7 +17,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { openStore } from "./study-store.mjs";
+import { openStore } from "./study-store.js";
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback = null) => {
@@ -49,7 +49,7 @@ const extras = many("extra");
 const paceMs = Number(arg("pace", "500"));
 
 if (!ledgerPath || !nodeId) {
-  console.error("usage: post-facts.mjs --ledger LEDGER.md --node <id> [--extra f.md] [--store itsaplan|files] ...");
+  console.error("usage: post-facts.js --ledger LEDGER.md --node <id> [--extra f.md] [--store itsaplan|files] ...");
   process.exit(2);
 }
 

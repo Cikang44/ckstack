@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Runs the store-neutral validator against a files store fixture, with no service behind it.
-# The fixtures are seeded through the store itself (study-store.mjs --seed), so the test exercises the
+# The fixtures are seeded through the store itself (study-store.js --seed), so the test exercises the
 # Markdown and SQLite adapter, not a hand-written layout. Exits 0 only if the clean fixture passes and
 # each seeded defect is caught with exit 1.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 validator="$here/validate-run.js"
-store="$here/study-store.mjs"
+store="$here/study-store.js"
 work="$(mktemp -d)"
 SERVER_PID=""
 trap '[ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null; rm -rf "$work"' EXIT
 
-# seedgen.py OUT [PATCH]: the base fixture as a seed for study-store.mjs. PATCH (JSON) may set doc10 or
+# seedgen.py OUT [PATCH]: the base fixture as a seed for study-store.js. PATCH (JSON) may set doc10 or
 # doc11 text, drop notes by id (dropNotes), and add notes (addNotes).
 cat > "$work/seedgen.py" <<'PY'
 import json, sys

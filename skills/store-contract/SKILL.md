@@ -13,5 +13,5 @@ writes one. Both are reference files, not steps:
 - `references/store-rules.md`: how to choose a store (the project's tracker, else `.ckstack/`), when to
   read and write, what counts as finished, and the exceptions with their reasons.
 
-The implementation is `skills/evidence-study/scripts/study-store.js`. The MCP server over it is
-`skills/evidence-study/scripts/store-mcp.js`.
+The implementation is `skills/store-contract/scripts/study-store.js`. The MCP server over it is
+`skills/store-contract/scripts/store-mcp.js`.

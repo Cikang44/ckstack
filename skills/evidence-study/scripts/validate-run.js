@@ -3,7 +3,7 @@
  * Validates that a research run is internally complete in its study store.
  *
  * Store-neutral: every read goes through the contract in skills/store-contract/references/store-contract.md, implemented
- * by scripts/study-store.js. Two stores are supported:
+ * by skills/store-contract/scripts/study-store.js. Two stores are supported:
  *   --store itsaplan   --project <key> --base <url> (--key-file <path> | --key itp_...)
  *   --store files      --store-dir <dir>
  *
@@ -24,7 +24,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { openStore, StoreError } from "./study-store.js";
+import { openStore, StoreError } from "../../store-contract/scripts/study-store.js";
 import { checkFact } from "./quote-check.js";
 
 const argv = process.argv.slice(2);

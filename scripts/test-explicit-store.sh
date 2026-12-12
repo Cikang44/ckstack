@@ -6,7 +6,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 s="$root/skills/evidence-study/scripts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-node "$s/study-store.js" --seed "$tmp/store" <(echo '{"nodes":[{"id":"1","title":"[STUDY] fixture","parent":null,"labels":[],"body":""}],"notes":[],"documents":[]}') >/dev/null || { echo "seed failed"; exit 1; }
+node "$root/skills/store-contract/scripts/study-store.js" --seed "$tmp/store" <(echo '{"nodes":[{"id":"1","title":"[STUDY] fixture","parent":null,"labels":[],"body":""}],"notes":[],"documents":[]}') >/dev/null || { echo "seed failed"; exit 1; }
 expect() { # expect <label> <want-exit> <stderr-substring-or-empty> <cmd...>
   local label="$1" want="$2" needle="$3"; shift 3
   "$@" >"$tmp/out" 2>"$tmp/err"; local got=$?

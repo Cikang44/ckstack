@@ -2,7 +2,7 @@
 # Oracle for FR-011 slice 6: each store-writing skill's boundary check fails its defect and passes its complete case.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/evidence-study/scripts/study-store.js"
+store="$here/skills/store-contract/scripts/study-store.js"
 check="$here/skills/store-contract/scripts/check-boundary.js"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

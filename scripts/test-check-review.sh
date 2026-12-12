@@ -2,7 +2,7 @@
 # Oracle for FR-011 slice 3: a study-review that finishes without its [REVIEW] node or its verdict fails the boundary check.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/evidence-study/scripts/study-store.js"
+store="$here/skills/store-contract/scripts/study-store.js"
 check="$here/skills/evidence-study/scripts/check-review.js"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

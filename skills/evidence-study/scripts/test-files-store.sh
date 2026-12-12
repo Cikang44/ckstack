@@ -6,7 +6,7 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 validator="$here/validate-run.js"
-store="$here/study-store.js"
+store="$here/../../store-contract/scripts/study-store.js"
 work="$(mktemp -d)"
 SERVER_PID=""
 trap '[ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null; rm -rf "$work"' EXIT

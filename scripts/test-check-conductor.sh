@@ -2,7 +2,7 @@
 # Oracle for FR-012 slice A: conductor's marked comments are complete and unique, and a Done item has its evidence.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/evidence-study/scripts/study-store.js"
+store="$here/skills/store-contract/scripts/study-store.js"
 check="$here/skills/store-contract/scripts/check-boundary.js"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

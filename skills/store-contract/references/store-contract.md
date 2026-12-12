@@ -2,7 +2,7 @@
 
 The concepts a study needs, stated without any product's vocabulary. Every tool in this skill
 (`validate-run.js`, `post-facts.js`, `validate-quotes.js`) reads and writes a study through these
-concepts, and `scripts/study-store.js` is the contract in code. A store is usable for studies when
+concepts, and `skills/store-contract/scripts/study-store.js` is the contract in code. A store is usable for studies when
 it implements the operations in section 2 and keeps the invariants in section 3.
 
 Two adapters ship: **itsaplan** (a project tracker, see `itsaplan-object-model.md`) and **files** (a
@@ -95,9 +95,9 @@ filter by them (section 2).
 
 ## 6. Adding a store
 
-1. Implement the seven operations as a new `kind` in `scripts/study-store.js`.
+1. Implement the seven operations as a new `kind` in `skills/store-contract/scripts/study-store.js`.
 2. Keep the invariants in section 3. The `complete` flag is the one most often lost.
-3. Run `node scripts/study-store.js --self-test` and `scripts/test-files-store.sh` against a fixture
+3. Run `node skills/store-contract/scripts/study-store.js --self-test` and `scripts/test-files-store.sh` against a fixture
    of the new store. A store that passes the files fixture's three seeded defects is checking, not
    just reading.
 

@@ -53,6 +53,7 @@ Overrides: `AGENTS_ROOT`, `CLAUDE_ROOT`, `LINK_CLAUDE=0`.
 ```sh
 omp skill list            # 16 skills, source agents:user
 realpath skill://ck-ship  # -> <repo>/skills/ck-ship
+python3 scripts/check-skills.py  # frontmatter rules; documented exceptions in scripts/skill-frontmatter-exceptions.json
 ```
 
 A skill that resolves through the symlink is discovered; the wrapper adds nothing the

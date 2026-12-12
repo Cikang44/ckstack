@@ -1,4 +1,8 @@
-# The itsaplan adapter: what it does, its limits, and the helper scripts
+# The itsaplan solution
+
+The project's tracker. Choose it when the project has an itsaplan project and its studies or work items should live there. It needs a project key, an origin and a key file (never printed).
+
+Code: `adapter.js` in this folder. Its operations are in [../references/store-contract.md](../references/store-contract.md), section 4.
 
 Loaded on demand from `SKILL.md`. Read this when publishing a run, when a write fails, or when a validation result does not make sense.
 

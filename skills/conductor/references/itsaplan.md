@@ -46,7 +46,7 @@ Cost: every write reads the feed. The lookup covers only the page it read. A mar
 ## Truncation
 
 - itsaplan gives no incomplete-read signal. List endpoints return bare JSON arrays with no total, no hasMore and no cursor (F3.10, F3.3, F5.1).
-- The claim that the list endpoint "caps a page at 100 rows" is contradicted for `list_issues_all_projects`, which returned 500 rows at `limit` 500 (F3.3, F5.1). The feed cap of 100 in ckstack/skills/store-contract/references/itsaplan-adapter.md:57 was not re-tested above 100 rows; the feed cap is unmeasured (F5.10).
+- The claim that the list endpoint "caps a page at 100 rows" is contradicted for `list_issues_all_projects`, which returned 500 rows at `limit` 500 (F3.3, F5.1). The feed cap of 100 in ckstack/skills/store-contract/itsaplan/README.md:57 was not re-tested above 100 rows; the feed cap is unmeasured (F5.10).
 - The per-project list has no cap up to 151 rows. On a 151-issue project it returned every row up to the requested limit (F5.10, F5.15; Q3). Above 151 is untested. The earlier runs of 74 and 77 rows were below 100 (F3.3, F5.1).
 - Detection rule: request a `limit` larger than the expected set. If the row count equals `limit`, report the read incomplete and re-read with a larger `limit`. This errs toward "incomplete" when a set is exactly `limit` rows, which is the safe direction.
 - Limit of the rule: a server cap below the requested `limit` returns fewer rows than `limit`, and the rule then reports complete. Catching that needs an expected count from a second source. The ledger names no count endpoint (open question 3).
@@ -55,7 +55,7 @@ Cost: every write reads the feed. The lookup covers only the page it read. A mar
 
 - Labels have no sub-resource. They come embedded in `GET /projects/{key}`, cached per project (F3.6; itsaplan-api.ts:186-205). `get_project` returned 23 labels live (F3.6).
 - Creating a label is a permission row, not a role number. `get_project` returned `permissions.labels.create = true` for the owner key, and `list_roles` returned one role, Member (F3.5). Only the owner key was tested. No label was created and no denial was reproduced (F3.5).
-- Contradicted note: ckstack/skills/store-contract/references/itsaplan-adapter.md:14 says label creation "needs project role 20 (Admin)" and that role 15 returns 403. F3.5 contradicts it. paseo-plane src/main.ts:174 says itsaplan has no member list or role numbers (F3.5). Do not use the role-20 rule. Check `labels.create` in `get_project` for the key in use.
+- Contradicted note: ckstack/skills/store-contract/itsaplan/README.md:14 says label creation "needs project role 20 (Admin)" and that role 15 returns 403. F3.5 contradicts it. paseo-plane src/main.ts:174 says itsaplan has no member list or role numbers (F3.5). Do not use the role-20 rule. Check `labels.create` in `get_project` for the key in use.
 - A label the key cannot apply is logged and skipped, not fatal (C7; F1.7).
 
 ## Webhooks and automations

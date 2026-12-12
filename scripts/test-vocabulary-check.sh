@@ -2,7 +2,7 @@
 # Oracle for FR-013 slice B: the boundary checker refuses a label or a state outside the contract's vocabulary.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/evidence-study/scripts/study-store.js"
+store="$here/skills/store-contract/scripts/study-store.js"
 check="$here/skills/store-contract/scripts/check-boundary.js"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

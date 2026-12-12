@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openStore, StoreError } from "../../evidence-study/scripts/study-store.js";
+import { openStore, StoreError } from "./study-store.js";
 import { loadVocabulary } from "./vocabulary.js";
 const CONTRACT = new URL("../references/store-contract.md", import.meta.url).pathname;
 

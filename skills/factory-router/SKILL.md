@@ -54,3 +54,7 @@ an agent runs the command above.
 
 `scripts/test-wiring.sh` (FR-102) runs the command written above on a fixture and checks the
 pipeline skill's cross-reference. `prd-pipeline/scripts/test-route.sh` (FR-101) covers the logic.
+
+## Store
+
+The router reads the item's artefacts and writes nothing to the store. Any state or label it names follows the vocabulary in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).

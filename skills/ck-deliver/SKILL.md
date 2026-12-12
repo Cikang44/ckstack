@@ -89,3 +89,5 @@ cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 a
 The frame, the attempts and the merge packet are files in the repo (`specs/<feature>/`), and they are the driver's state. The item's status and merge result go to the tracker through the conductor. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
 
 Boundary check, run before the feature is reported done: `node skills/store-contract/scripts/check-boundary.js --skill ck-deliver --feature-dir specs/<feature>`.
+
+Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `node skills/store-contract/scripts/check-boundary.js ... --state <state>` refuses one outside the vocabulary.

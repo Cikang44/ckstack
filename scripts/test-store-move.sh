@@ -16,7 +16,8 @@ for md in glob.glob(os.path.join(root, "skills", "*", "**", "*.md"), recursive=T
         if target.startswith("http"):
             continue
         links += 1
-        if not os.path.exists(os.path.normpath(os.path.join(os.path.dirname(md), target))):
+        path = target.split("#", 1)[0]  # the anchor is not a file
+        if not os.path.exists(os.path.normpath(os.path.join(os.path.dirname(md), path))):
             bad.append(f"{os.path.relpath(md, root)} -> {target}")
 if bad:
     print("unresolved links:\n  " + "\n  ".join(bad))

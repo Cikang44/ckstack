@@ -8,7 +8,7 @@ at `itsaplan.cikang.dev` (2026-12-10). Everything below was exercised through it
 toolset or its REST API, not inferred from the UI.
 
 **Role.** This is the *itsaplan adapter* of the store contract. The concepts (node, note, fact,
-document, register) are defined without any product in [`store-contract.md`](store-contract.md);
+document, register) are defined without any product in [`store-contract.md`](../../store-contract/references/store-contract.md);
 this page maps each one to an itsaplan object. A store with other objects needs its own adapter
 page, not an edit here.
 

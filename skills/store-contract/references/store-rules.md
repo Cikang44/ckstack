@@ -2,7 +2,7 @@
 
 Applies to every skill that reads or writes a study or tracker: evidence-study, study-review,
 study-synthesis (evidence), and ck-ship, ck-deliver, tasks-to-mvp, conductor (software engineering).
-The contract the stores implement is `skills/evidence-study/references/store-contract.md`.
+The contract the stores implement is `store-contract.md`, next to this file.
 
 ## Choosing the store
 

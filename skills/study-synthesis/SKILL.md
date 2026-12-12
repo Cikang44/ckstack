@@ -268,4 +268,4 @@ the headline, that is the output — not a problem to be smoothed away.
 
 ## Store
 
-Reads the ledgers and registers of the finished studies it merges. Writes a `[SYNTHESIS]` node, and a conflict record for each disagreement, with its resolution. The shared rule is [references/store-rules.md](references/store-rules.md).
+Reads the ledgers and registers of the finished studies it merges. Writes a `[SYNTHESIS]` node, and a conflict record for each disagreement, with its resolution. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).

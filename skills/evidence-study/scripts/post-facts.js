@@ -2,7 +2,7 @@
 /**
  * Post ledger facts from a markdown ledger into a study store, through the store contract.
  *
- * Store-neutral: reads and writes go through scripts/study-store.js (see references/store-contract.md).
+ * Store-neutral: reads and writes go through scripts/study-store.js (see skills/store-contract/references/store-contract.md).
  * `--store itsaplan` (default) posts comments to an It's a Plan issue; `--store files` appends to a
  * local ledger file. Idempotent: it reads the ledger first and posts only facts whose ID is absent,
  * so a timeout or rate-limit retry is safe. A ledger read that is not complete stops the run, because

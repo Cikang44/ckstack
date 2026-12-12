@@ -177,4 +177,4 @@ authority ends at a commit on its worktree branch.
 
 ## Store
 
-Reads the task item and its brief from the store. Writes the verification result and the isolated review outcome as a comment on the task. The shared rule is [references/store-rules.md](references/store-rules.md).
+Reads the task item and its brief from the store. Writes the verification result and the isolated review outcome as a comment on the task. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).

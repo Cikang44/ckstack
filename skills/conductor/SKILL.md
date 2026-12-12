@@ -106,3 +106,5 @@ the tracker adapter reference, in the same three statuses.
 ## Store
 
 Owns the tracker writes for work items: its comment convention and command table are defined in this skill. Every write it makes follows the shared rule, [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
+
+Boundary check, run before an item is marked Done: `node skills/store-contract/scripts/check-boundary.js --skill conductor --item <nodeId>`.

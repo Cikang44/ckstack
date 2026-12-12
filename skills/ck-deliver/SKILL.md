@@ -87,3 +87,5 @@ cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 a
 ## Store
 
 The frame, the attempts and the merge packet are files in the repo (`specs/<feature>/`), and they are the driver's state. The item's status and merge result go to the tracker through the conductor. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
+
+Boundary check, run before the feature is reported done: `node skills/store-contract/scripts/check-boundary.js --skill ck-deliver --feature-dir specs/<feature>`.

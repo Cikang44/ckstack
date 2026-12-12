@@ -30,7 +30,11 @@ const many = (name) => {
   return out;
 };
 
-const kind = arg("store", "itsaplan");
+const kind = arg("store");
+if (kind !== "files" && kind !== "itsaplan") {
+  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url> --key-file <path>");
+  process.exit(2);
+}
 const project = arg("project", process.env.ITSAPLAN_PROJECT ?? "");
 const base = arg("base", process.env.ITSAPLAN_BASE ?? "https://itsaplan.cikang.dev");
 let key = arg("key", process.env.ITSAPLAN_API_KEY ?? "");
@@ -145,6 +149,7 @@ try {
   console.error(error.message);
   process.exit(2);
 }
+console.error(`store: ${store.describe()}`);
 
 const facts = {};
 for (const p of [ledgerPath, ...extras]) {

@@ -33,7 +33,11 @@ const arg = (name, fallback = null) => {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : fallback;
 };
 
-const kind = arg("store", "itsaplan");
+const kind = arg("store");
+if (kind !== "files" && kind !== "itsaplan") {
+  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url> --key-file <path>");
+  process.exit(2);
+}
 const rootId = arg("root");
 const ledgerId = arg("ledger");
 const reportId = arg("report");
@@ -70,6 +74,7 @@ try {
   console.error(error.message);
   process.exit(2);
 }
+console.error(`store: ${store.describe()}`);
 
 // Fact IDs are the first token of a note's body. Bodies are markdown, so the usual form is `**F1.7** title`;
 // the rendered <strong> form is accepted too, so a ledger posted before a format switch still counts.

@@ -21,7 +21,11 @@ if (!root) {
   process.exit(2);
 }
 
-const kind = arg("store") ?? "files";
+const kind = arg("store");
+if (kind !== "files" && kind !== "itsaplan") {
+  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url> --key-file <path>");
+  process.exit(2);
+}
 let store;
 try {
   const keyFile = arg("key-file");
@@ -35,6 +39,7 @@ try {
   console.error(error instanceof StoreError ? error.message : `cannot open the store: ${error.message}`);
   process.exit(2);
 }
+console.error(`store: ${store.describe()}`);
 
 try {
   const reviews = (await store.listNodes()).nodes.filter((n) => n.parent === String(root) && n.title.startsWith("[REVIEW]"));

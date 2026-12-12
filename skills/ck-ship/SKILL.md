@@ -376,3 +376,6 @@ that is not shipped.
   assert the review bottleneck more than they measure it. If agent code turns out to be genuinely
   cheaper to review, this workflow is over-built — and the audit in step 8 is how you would find
   out.
+## Store
+
+Reads the framed issue and its FR id. Writes its oracle result and review outcome as comments on the issue, and marks the item done only after a merge is observed. The shared rule is [references/store-rules.md](references/store-rules.md).

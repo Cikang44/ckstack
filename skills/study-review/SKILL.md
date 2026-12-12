@@ -197,3 +197,7 @@ unusual amount of work or is overstating; say which.
 One review item, one verdict, one scoped next step, and the verdict recorded on the affected
 register row of the study's map. A review that ends in `accept` with an honest
 `Does not` list is worth more than one that ends in a long list of small complaints.
+
+## Store
+
+Reads the report, the `[LEDGER]`, the `[CHARTER]` and the map's register. Writes one `[REVIEW] <study id>` node with a note per phase, and a new register row for the verdict. The shared rule is [references/store-rules.md](references/store-rules.md).

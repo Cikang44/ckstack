@@ -174,3 +174,7 @@ Stage-specific, and only what differs at this stage: it drives the conductor's `
 when a merge is observed, and no role holds the tracker token, pushes, or merges — the worker's
 authority ends at a commit on its worktree branch.
 
+
+## Store
+
+Reads the task item and its brief from the store. Writes the verification result and the isolated review outcome as a comment on the task. The shared rule is [references/store-rules.md](references/store-rules.md).

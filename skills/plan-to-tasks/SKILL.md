@@ -102,12 +102,14 @@ line in `tasks.md`, not its source.
 ## Self-check
 
 ```bash
-# chain.py ships inside the prd-pipeline skill. Resolve it wherever this host installed
-# that skill; set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
+# chain.py ships inside the prd-pipeline skill. Resolve it: first the sibling of this skill, with
+# SKILL_BASE set to the "Base directory for this skill" the host printed when it loaded this skill;
+# then the usual install roots. Set CKSTACK_SKILLS to the skills/ dir of a checkout elsewhere.
 C="${CKSTACK_SKILLS:-}/prd-pipeline/scripts/chain.py"
+[ -f "$C" ] || C="${SKILL_BASE:-}/../prd-pipeline/scripts/chain.py"
 [ -f "$C" ] || C=$(ls ~/.agents/skills/prd-pipeline/scripts/chain.py \
                      ~/.claude/skills/prd-pipeline/scripts/chain.py 2>/dev/null | head -1)
-[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS" >&2; exit 2; }
+[ -f "$C" ] || { echo "prd-pipeline skill not installed; set CKSTACK_SKILLS or SKILL_BASE" >&2; exit 2; }
 $C tasks specs/<feature>
 $C trace specs/<feature>   # the matrix must be 100% or say exactly what is missing
 ```

@@ -48,6 +48,15 @@ into some other checkout is reported and left alone.
 
 Overrides: `AGENTS_ROOT`, `CLAUDE_ROOT`, `LINK_CLAUDE=0`.
 
+### Copies
+
+A copy of `skills/` (a plugin cache, or a skills-CLI copy) does not follow this repo. Its
+`chain.py` lookups find the validator in the copy when the host gives each skill's base
+directory as `SKILL_BASE`, so the five chain-dependent skills need no environment variable.
+Without `SKILL_BASE`, set `CKSTACK_SKILLS` to the copy's `skills/` directory; otherwise the
+lookup fails with a message. A copy also goes stale without a warning when this repo changes:
+compare it with `diff -r` before relying on it.
+
 ## Verify
 
 ```sh

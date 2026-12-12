@@ -3,6 +3,7 @@
  * Boundary check for the skills that write store objects. A finished step leaves its store record; a run
  * that skipped the record fails here. Reads through the store contract; writes nothing.
  *
+ *   check-boundary.js --skill ck-deliver --feature-dir <specs/feature>   (files, not the store)
  *   check-boundary.js --skill ck-ship|tasks-to-mvp|skill-evolution|conductor --item <nodeId> [--store files --store-dir DIR | --store itsaplan ...]
  *
  * Rules:
@@ -13,7 +14,10 @@
  *                     a note starting "Done:" needs a "Merged:" note, or a "Done test:" and a "Result:" note (C11)
  * Exit 0: the record is complete. Exit 1: a defect. Exit 2: the store or the item could not be read.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { openStore, StoreError } from "../../evidence-study/scripts/study-store.js";
 
 const args = process.argv.slice(2);
@@ -23,6 +27,45 @@ const arg = (name) => {
 };
 const skill = arg("skill");
 const item = arg("item");
+
+// ck-deliver keeps its state in files, not in the store: the checks read the feature folder.
+if (skill === "ck-deliver") {
+  const dir = arg("feature-dir");
+  if (!dir) {
+    console.error("usage: check-boundary.js --skill ck-deliver --feature-dir <specs/feature>");
+    process.exit(2);
+  }
+  const defects = [];
+  const framePath = path.join(dir, "frame.md");
+  if (!fs.existsSync(framePath)) {
+    defects.push("no frame.md");
+  } else {
+    const intake = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "ck-deliver", "scripts", "intake.py");
+    const verdict = JSON.parse(execFileSync("python3", [intake, "frame", framePath], { encoding: "utf8" }).trim() || "{}");
+    for (const m of verdict.missing ?? []) defects.push(`frame: ${m}`);
+  }
+  const attemptsPath = path.join(dir, "attempts.json");
+  if (fs.existsSync(attemptsPath)) {
+    const a = JSON.parse(fs.readFileSync(attemptsPath, "utf8"));
+    if (!Number.isInteger(a.attempts) || a.attempts > 3) defects.push(`attempts is ${a.attempts}; the budget is 3`);
+    if (Array.isArray(a.failures) && a.failures.length !== a.attempts) defects.push("failures do not match the attempt count");
+  }
+  const packetPath = path.join(dir, "merge-packet.md");
+  if (fs.existsSync(packetPath)) {
+    const lines = fs.readFileSync(packetPath, "utf8").split("\n");
+    const oracle = lines.findIndex((l) => /oracle/i.test(l));
+    const gate = lines.findIndex((l) => /\bgates?\b/i.test(l));
+    if (oracle < 0) defects.push("merge packet names no oracle");
+    else if (gate >= 0 && gate < oracle) defects.push("merge packet puts the gates before the oracle");
+  }
+  if (defects.length) {
+    for (const d of defects) console.log(`DEFECT: ${d}`);
+    process.exit(1);
+  }
+  console.log(`ck-deliver record complete in ${dir}`);
+  process.exit(0);
+}
+
 const RULES = new Set(["ck-ship", "tasks-to-mvp", "skill-evolution", "conductor"]);
 if (!RULES.has(skill) || !item) {
   console.error("usage: check-boundary.js --skill ck-ship|tasks-to-mvp|skill-evolution --item <nodeId> [--store files --store-dir DIR | --store itsaplan ...]");

@@ -26,7 +26,11 @@ const arg = (name, fallback) => {
 };
 const flag = (name) => args.includes(`--${name}`);
 
-const kind = arg('store', 'itsaplan');
+const kind = arg("store");
+if (kind !== "files" && kind !== "itsaplan") {
+  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url> --key-file <path>");
+  process.exit(2);
+}
 const ledgerId = arg('ledger');
 const project = arg('project', process.env.ITSAPLAN_PROJECT ?? '');
 const base = arg('base', process.env.ITSAPLAN_BASE ?? 'https://itsaplan.cikang.dev');
@@ -50,6 +54,7 @@ if (!ledgerId) {
     ({ checkFact, FACT } = quote);
     const { openStore } = await import(pathToFileURL(path.join(__dirname, 'study-store.js')).href);
     const store = await openStore(kind === 'files' ? { kind, dir: storeDir } : { kind, base, scope: project, key });
+    console.error(`store: ${store.describe()}`);
     const ledger = await store.listNotes(ledgerId);
     if (!ledger.complete) {
       console.error(`cannot certify ledger ${ledgerId}: the read is incomplete`);

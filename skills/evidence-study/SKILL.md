@@ -84,18 +84,9 @@ guard, not a posture: it stops the run, it does not make it careful.
 | `balanced` | 4 | ×1 | the default |
 | `wide` | 6–8 | ×0.5 | surveying a landscape under time pressure |
 
-### State the bias cost you are accepting
+### The bias cost of a level
 
-A level is honest only if it says what it gives up. Quote the cost in the charter:
-
-| level | what you are accepting |
-|---|---|
-| `quick` | One rater, no independent screen: roughly **13% of relevant material is missed** against ~3% with a second reader. |
-| `standard` | Coverage gaps are invisible; no adversarial pass. |
-| `deep` / `exhaustive` | Cost and time only. |
-
-Do not invent other levels. If a run needs something between two rows, pick the higher one and
-note why in the charter.
+Quote the level's bias cost in the charter before Phase 0. The cost each level accepts is in [`references/protocol-notes.md`](references/protocol-notes.md). Do not invent other levels: between two rows, pick the higher one and say why in the charter.
 
 ### Ceilings that apply at every level
 
@@ -438,11 +429,7 @@ describes the document. **Self-description goes stale fastest** — a total, a t
 
 ## Rationale, failure modes and budgets
 
-The v2 change log and its evidence, the ten failure modes this protocol exists to prevent,
-and the per-task-shape call budgets are in
-[`references/protocol-notes.md`](references/protocol-notes.md). Read it when editing this
-skill, when a run fails in a way this file does not explain, or when sizing a task. The
-stop rule that always applies: stop when the next search would not move a decision.
+The v2 change log, the ten failure modes and the per-task-shape call budgets are in [`references/protocol-notes.md`](references/protocol-notes.md). Read it when editing this skill or sizing a task. The stop rule that always applies: stop when the next search would not move a decision.
 
 ## The floor — no effort level may reduce this
 
@@ -461,27 +448,7 @@ wrong level, not exempt.
 
 ## Publishing to a store, and validating it
 
-The tools read and write through the store contract (`scripts/study-store.mjs`). Pick the store with
-`--store itsaplan` (the default) or `--store files --store-dir <dir>`. For itsaplan, the object mapping
-is in `references/itsaplan-object-model.md` and commands are in `references/runbook.md`. Two facts
-decide the shape of an itsaplan run: issues come back flat with no parent filter, so a tree does not de-clutter; and label
-creation needs project role 20, checked in Phase 0 rather than after the first fact.
-
-Validate before the report is final. Two checks, both dependency-free:
-
-| Script | Checks | Exit 1 means |
-|---|---|---|
-| `scripts/validate-run.js` | structure: one root, scaffolding, every cited fact on the ledger; with `--map-doc`, the map's citations, the decision register (status, replacement, matching `[Dk]` nodes) and the report document's citations; a sentence that calls a study or issue "current" must name a live node, unless a reply marks that note superseded. Any store. `--quotes` adds the quote check per fact (a network call per source; opt-in) | findings live in files, not the store |
-| `scripts/validate-quotes.js` | evidence: each fact's quoted span is still at its cited URL | a quote the source no longer contains, or a dead URL |
-
-`validate-quotes.js` reports `verified` / `failed` / `unverifiable` separately, and a source that
-cannot be quoted says `Quote: none — <why>`. A failed quote that has been triaged (a checker error, or a
-substantively correct paraphrase) is recorded on the fact as `- **Quote check:** accepted — <reason>`, and
-`validate-run.js --quotes` then accepts it. The quote logic lives in `scripts/quote-check.mjs`. Why the third outcome exists, and why it does not fail
-the run, is in [`references/store-details.md`](references/store-details.md).
-The adapter-specific behaviours that corrupt a ledger if assumed away (for itsaplan, the 100-row cap and
-the stuck feed cursor), and the helper scripts, are in [`references/store-details.md`](references/store-details.md).
-`scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.
+Pick the store with `--store itsaplan` (the default) or `--store files --store-dir <dir>`; the contract is `references/store-contract.md`. Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`references/store-details.md`](references/store-details.md).
 
 ## Closing the run — so it can be picked up, not just read
 

@@ -73,6 +73,14 @@ run "a report with no parent is a defect" 1 "$(mutate 's.documents.push({"id":"1
 run "a report under a document that is not a map is a defect" 1 "$(mutate 's.documents.push({"id":"12","title":"Report — fixture","parent":"11","text":"Under the index."})')" "is not under a study map"
 run "an appendix under the study map passes" 0 "$(mutate 's.documents.push({"id":"12","title":"Appendix — fixture","parent":"10","text":"Recapture lists."})')"
 
+# A study can live inside another study (FR-023). A nested study is a [STUDY] node whose parent is a study; its map is a
+# child of the parent study's map, and its row is in the index.
+NEST='s.nodes.push({id:"7",identifier:"APIPE-70",title:"[STUDY] fixture child",parent:"1",labels:[],body:"child"},{id:"8",identifier:"APIPE-71",title:"[CHARTER] child",parent:"7",labels:[],body:"Question: is the child nested?"},{id:"9",identifier:"APIPE-72",title:"[LEDGER] Facts",parent:"7",labels:[],body:""}); s.documents.push({id:"13",title:"fixture child",parent:"10",text:"The child study."}); s.documents[1].text+="| child | APIPE-70 | APIPE-72 | doc 13 |\n";'
+run "a study nested inside another, with its map under the parent's map, passes" 0 "$(mutate "$NEST")"
+run "a nested study whose map sits under the index is no map for it" 1 "$(mutate "$NEST; s.documents[2].parent='11'")" "no map for APIPE-70"
+run "a study inside a node that is not a study is a defect" 1 "$(mutate "$NEST; s.nodes[3].parent='2'")" "sits inside APIPE-51"
+run "a nested study with no ledger is a defect" 1 "$(mutate "$NEST; s.nodes=s.nodes.filter(n=>n.id!=='9')")" "no ledger for APIPE-70"
+
 # An unreadable store is not certified: exit 2, not a pass.
 node "$check" --store files --store-dir "$tmp/missing" >/dev/null 2>&1
 got=$?

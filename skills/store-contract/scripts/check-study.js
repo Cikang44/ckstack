@@ -55,7 +55,8 @@ const uncertified = (what) => {
 };
 
 const BACKLOG_LABELS = ["backlog", "deferred", "fr"];
-const isRoot = (n) => (n.parent === null || n.parent === undefined) && /^\[STUDY\]/.test(n.title);
+// A study root is any [STUDY] node: a top-level study, or a study nested inside another study (FR-023).
+const isRoot = (n) => /^\[STUDY\]/.test(n.title);
 const tokensOf = (n) => [n.identifier, n.id].filter((t) => t !== null && t !== undefined && t !== "").map(String);
 const label = (n) => n.identifier ?? n.id;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -89,7 +90,16 @@ const indexDocs = [];
 for (const d of docs) if (/^Study index/.test(d.title)) indexDocs.push(await store.readDocument(d.id));
 const indexIdSet = new Set(indexDocs.map((d) => String(d.id)));
 const underIndex = docs.filter((d) => indexIdSet.has(String(d.parent)));
-const mapsFor = (root) => underIndex.filter((d) => d.title === studyName(root));
+// The study a root sits inside, if any. A top-level study has none.
+const parentStudyOf = (root) =>
+  root.parent === null || root.parent === undefined ? undefined : roots.find((r) => String(r.id) === String(root.parent));
+// A top-level study's map is a child of the study index; a nested study's map is a child of its parent study's map.
+const mapsFor = (root, depth = 0) => {
+  if (depth > 50) return [];
+  const parent = parentStudyOf(root);
+  const homes = parent ? new Set(mapsFor(parent, depth + 1).map((d) => String(d.id))) : indexIdSet;
+  return docs.filter((d) => d.title === studyName(root) && homes.has(String(d.parent)));
+};
 
 // Checks 1 to 3, per root.
 const indexCells = indexDocs.map((d) => indexRootCells(d.text ?? "")).filter((c) => c !== null).flat();
@@ -129,9 +139,18 @@ for (const cell of indexCells) {
 for (const d of docs) {
   if (/^Study map/.test(d.title)) defects.push(`document "${d.title}" uses the "Study map" prefix; name a study map after its study`);
 }
-const rootNames = new Set(roots.map(studyName));
 for (const d of underIndex) {
-  if (!rootNames.has(d.title)) defects.push(`document "${d.title}" is under the study index but names no study root`);
+  const named = roots.find((r) => studyName(r) === d.title);
+  if (!named) defects.push(`document "${d.title}" is under the study index but names no study root`);
+  else if (parentStudyOf(named)) defects.push(`document "${d.title}" is under the study index but its study sits inside another study; place it under that study's map`);
+}
+
+// Check 3c (FR-023): a study nested inside another sits inside a study, not inside some other node.
+for (const root of roots) {
+  if (root.parent === null || root.parent === undefined) continue;
+  const parentNode = nodes.find((n) => String(n.id) === String(root.parent));
+  if (!parentNode) defects.push(`study ${label(root)} sits inside a node the store does not hold`);
+  else if (!isRoot(parentNode)) defects.push(`study ${label(root)} sits inside ${label(parentNode)}, which is not a study`);
 }
 
 // Check 4: every parentless node is a study root or carries a backlog, deferred or fr label.

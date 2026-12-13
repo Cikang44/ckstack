@@ -36,7 +36,8 @@ const fail = (message) => {
   process.exit(2);
 };
 
-const isRoot = (n) => (n.parent === null || n.parent === undefined) && /^\[STUDY\]/.test(n.title);
+// A study root is any [STUDY] node: a top-level study, or a study nested inside another study (FR-023).
+const isRoot = (n) => /^\[STUDY\]/.test(n.title);
 const label = (n) => n.identifier ?? n.id;
 // The store's id is opaque (contract invariant 4): it is never matched in prose. A root is named by its identifier,
 // or by its exact title, the same rule as check-study.js.
@@ -92,8 +93,15 @@ async function main() {
 
   // Map documents are read in full, because a map names its root in its text.
   const indexIds = new Set(docs.filter((doc) => /^Study index/.test(doc.title)).map((doc) => String(doc.id)));
-  const underIndex = docs.filter((doc) => indexIds.has(String(doc.parent)));
-  const mapsFor = (root) => underIndex.filter((doc) => doc.title === studyName(root));
+  // A top-level study's map is a child of the study index; a nested study's map is a child of its parent study's map.
+  const parentStudyOf = (root) =>
+    root.parent === null || root.parent === undefined ? undefined : roots.find((r) => String(r.id) === String(root.parent));
+  const mapsFor = (root, depth = 0) => {
+    if (depth > 50) return [];
+    const parent = parentStudyOf(root);
+    const homes = parent ? new Set(mapsFor(parent, depth + 1).map((d) => String(d.id))) : indexIds;
+    return docs.filter((doc) => doc.title === studyName(root) && homes.has(String(doc.parent)));
+  };
   const reportDocs = docs.filter((doc) => /^Report/.test(doc.title));
 
   const rows = roots.map((root) => {

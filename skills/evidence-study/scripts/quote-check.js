@@ -26,7 +26,9 @@ export const field = (body, name) => {
 /**
  * Normalise both the page and the quote the same way, so presentation differences do not read as
  * misquotes: HTML tags and entities, curly quotes and dashes, LaTeX macros, whitespace, and spaces
- * around `= ( ) ≈ , ; :`. Words are never changed, so a real wording difference still fails.
+ * around `= ( ) ≈ , ; :`, and quote characters (straight and curly double quotes, single quotes, and
+ * back-quotes all compare equal: a stored quote often swaps the inner quote kind to fit its wrapper).
+ * Words are never changed, so a real wording difference still fails.
  */
 export function normalise(text) {
   return String(text)
@@ -40,7 +42,7 @@ export function normalise(text) {
     .replace(/<[^>]*>/g, ' ')
     .replace(/\\[a-zA-Z]+(?:\{[^{}]*\})?/g, ' ')
     .replace(/[‘’ʼ`´]/g, "'")
-    .replace(/[“”]/g, '"')
+    .replace(/[“”"]/g, "'")
     .replace(/[‐-―−]/g, '-')
     .replace(/\s+/g, ' ')
     .replace(/\s*([=()≈,;:])\s*/g, '$1')
@@ -81,9 +83,12 @@ export async function checkFact(fact, { timeoutMs = 20000 } = {}) {
       const raw = await res.text();
       if (normalise(raw).includes(needle)) return { id: fact.id, verdict: 'verified', url };
       // A client-rendered page answers 200 with a shell and no prose. Reporting that as a missing
-      // quote is a false negative, so separate "cannot see" from "not there".
+      // quote is a false negative, so separate "cannot see" from "not there". Plain text (a README,
+      // a raw file, anything that is not an HTML document) is always readable, however short.
+      const plain = /raw\.githubusercontent\.com|\.(md|txt|json|ya?ml|toml|py|mjs|js|sh)(\?|$)/i.test(url)
+        || !/^\s*<(!doctype|html)/i.test(raw);
       const words = (raw.match(/[a-z]{3,}/gi) ?? []).length;
-      if (raw.length < 6000 || words < 300) {
+      if (!plain && (raw.length < 6000 || words < 300)) {
         blocked = { detail: 'page answered but carries little text (likely client-rendered)', url };
         continue;
       }

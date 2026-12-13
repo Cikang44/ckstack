@@ -22,6 +22,7 @@
  */
 import fs from "node:fs";
 import { openStore, StoreError } from "./study-store.js";
+import { isRoot, studyName, studyRules } from "./study-rules.js";
 
 const args = process.argv.slice(2);
 const arg = (name) => {
@@ -55,14 +56,9 @@ const uncertified = (what) => {
 };
 
 const BACKLOG_LABELS = ["backlog", "deferred", "fr"];
-// A study root is any [STUDY] node: a top-level study, or a study nested inside another study (FR-023).
-const isRoot = (n) => /^\[STUDY\]/.test(n.title);
 const tokensOf = (n) => [n.identifier, n.id].filter((t) => t !== null && t !== undefined && t !== "").map(String);
 const label = (n) => n.identifier ?? n.id;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// A study's name is its root's title without the [STUDY] tag. A study map is a child of the study index, and its title
-// is exactly that name (FR-022): the index is the entry point, so the map carries no "Study map" prefix.
-const studyName = (n) => n.title.replace(/^\[STUDY\]\s*/, "");
 
 // The index's root column: the first table whose header has a "Root" cell.
 function indexRootCells(text) {
@@ -82,7 +78,6 @@ if (!docsRead.complete) uncertified("the document list is incomplete");
 const nodes = nodesRead.nodes;
 const docs = docsRead.documents;
 
-const roots = nodes.filter(isRoot);
 const childrenOf = (id) => nodes.filter((n) => n.parent === id);
 
 // The study index is read in full, because it holds the root table. Its children are the study maps.
@@ -90,16 +85,7 @@ const indexDocs = [];
 for (const d of docs) if (/^Study index/.test(d.title)) indexDocs.push(await store.readDocument(d.id));
 const indexIdSet = new Set(indexDocs.map((d) => String(d.id)));
 const underIndex = docs.filter((d) => indexIdSet.has(String(d.parent)));
-// The study a root sits inside, if any. A top-level study has none.
-const parentStudyOf = (root) =>
-  root.parent === null || root.parent === undefined ? undefined : roots.find((r) => String(r.id) === String(root.parent));
-// A top-level study's map is a child of the study index; a nested study's map is a child of its parent study's map.
-const mapsFor = (root, depth = 0) => {
-  if (depth > 50) return [];
-  const parent = parentStudyOf(root);
-  const homes = parent ? new Set(mapsFor(parent, depth + 1).map((d) => String(d.id))) : indexIdSet;
-  return docs.filter((d) => d.title === studyName(root) && homes.has(String(d.parent)));
-};
+const { roots, parentStudyOf, mapsFor } = studyRules({ nodes, docs, indexIds: indexIdSet });
 
 // Checks 1 to 3, per root.
 const indexCells = indexDocs.map((d) => indexRootCells(d.text ?? "")).filter((c) => c !== null).flat();

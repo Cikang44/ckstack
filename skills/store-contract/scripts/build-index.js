@@ -21,6 +21,7 @@
  */
 import fs from "node:fs";
 import { openStore, StoreError } from "./study-store.js";
+import { studyName, studyRules } from "./study-rules.js";
 
 const args = process.argv.slice(2);
 const arg = (name) => {
@@ -36,15 +37,10 @@ const fail = (message) => {
   process.exit(2);
 };
 
-// A study root is any [STUDY] node: a top-level study, or a study nested inside another study (FR-023).
-const isRoot = (n) => /^\[STUDY\]/.test(n.title);
 const label = (n) => n.identifier ?? n.id;
 // The store's id is opaque (contract invariant 4): it is never matched in prose. A root is named by its identifier,
 // or by its exact title, the same rule as check-study.js.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// A study's name is its root's title without the [STUDY] tag. A study map is a child of the study index and is
-// titled exactly with that name (FR-022), so the index's children identify the maps and no text is searched.
-const studyName = (n) => n.title.replace(/^\[STUDY\]\s*/, "");
 const cell = (text) => String(text).replace(/\|/g, "\\|");
 const numberOf = (n) => {
   const m = /(\d+)$/.exec(label(n) ?? "");
@@ -88,20 +84,13 @@ async function main() {
   const nodes = nodesRead.nodes;
   const docs = docsRead.documents;
 
-  const roots = nodes.filter(isRoot).sort((a, b) => numberOf(a) - numberOf(b) || String(label(a)).localeCompare(String(label(b))));
   const childrenOf = (id) => nodes.filter((n) => n.parent === id);
 
-  // Map documents are read in full, because a map names its root in its text.
+  // The index's children are the study maps; a map is titled with its study's name (FR-022).
   const indexIds = new Set(docs.filter((doc) => /^Study index/.test(doc.title)).map((doc) => String(doc.id)));
-  // A top-level study's map is a child of the study index; a nested study's map is a child of its parent study's map.
-  const parentStudyOf = (root) =>
-    root.parent === null || root.parent === undefined ? undefined : roots.find((r) => String(r.id) === String(root.parent));
-  const mapsFor = (root, depth = 0) => {
-    if (depth > 50) return [];
-    const parent = parentStudyOf(root);
-    const homes = parent ? new Set(mapsFor(parent, depth + 1).map((d) => String(d.id))) : indexIds;
-    return docs.filter((doc) => doc.title === studyName(root) && homes.has(String(doc.parent)));
-  };
+  const rules = studyRules({ nodes, docs, indexIds });
+  const roots = rules.roots.sort((a, b) => numberOf(a) - numberOf(b) || String(label(a)).localeCompare(String(label(b))));
+  const { mapsFor } = rules;
   const reportDocs = docs.filter((doc) => /^Report/.test(doc.title));
 
   const rows = roots.map((root) => {
@@ -114,7 +103,7 @@ async function main() {
       ...kids.filter((n) => /^\[REPORT\]/.test(n.title)).map((n) => `report ${label(n)}`),
     ];
     const parts = [...maps.map((d) => `doc ${d.id}`), ...reports];
-    const name = root.title.replace(/^\[STUDY\]\s*/, "");
+    const name = studyName(root);
     const id = label(root);
     return `| ${cell(name)} | ${cell(id)} | ${ledger ? cell(label(ledger)) : "not found"} | ${parts.length ? parts.join("; ") : "not found"} | ${cell(states[id] ?? "not recorded")} |`;
   });

@@ -113,4 +113,12 @@ node "$build" --store files --store-dir "$dir" --write --print >"$tmp/e2" 2>&1
 [ "$?" -eq 2 ] || fail "--write followed by a flag exits 2" "$tmp/e2"
 echo "ok   errors: exit 2, no stack trace, flag is not an id"
 
+# 10. A map is attributed by its title first. A map titled for one root but citing another in its text is not the other's map.
+tm="$(mutate 's.documents[0].title="Study map: [STUDY] fixture one"; s.documents[0].text="Reading order; cites APIPE-60 for comparison."; s.documents[1].text="Register for APIPE-62 only."')"
+dir="$(seed titled "$tm")"
+node "$build" --store files --store-dir "$dir" --print >"$tmp/titled" 2>&1 || fail "print with a titled map exits 0" "$tmp/titled"
+grep -q '| APIPE-50 | APIPE-52 | doc 10 |' "$tmp/titled" || fail "a map titled for APIPE-50 is listed for APIPE-50 even though its text cites APIPE-60" "$tmp/titled"
+grep -q '| APIPE-60 | APIPE-62 | doc 10' "$tmp/titled" && fail "a map titled for APIPE-50 is not listed for APIPE-60" "$tmp/titled"
+echo "ok   titled map: attributed by its title, not by a citation in its text"
+
 echo "build-index: all cases pass"

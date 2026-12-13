@@ -41,9 +41,15 @@ const label = (n) => n.identifier ?? n.id;
 // The store's id is opaque (contract invariant 4): it is never matched in prose. A root is named by its identifier,
 // or by its exact title, the same rule as check-study.js.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const mentions = (text, n) =>
+const namesIn = (text, n) =>
   (n.identifier ? new RegExp(`(^|[^A-Za-z0-9-])${escapeRe(String(n.identifier))}(?![0-9])`).test(text) : false) ||
   (n.title !== "" && text.includes(n.title));
+// A map is its root's when its title names the root. Only a map whose title names no root is attributed by its text,
+// so a map titled for one study is not claimed by another study it cites.
+const mapsFor = (root, maps, roots) => {
+  const titleNamesARoot = (m) => roots.some((r) => namesIn(m.title, r));
+  return maps.filter((m) => namesIn(m.title, root) || (!titleNamesARoot(m) && namesIn(m.text, root)));
+};
 const cell = (text) => String(text).replace(/\|/g, "\\|");
 const numberOf = (n) => {
   const m = /(\d+)$/.exec(label(n) ?? "");
@@ -94,14 +100,14 @@ async function main() {
   const mapDocs = [];
   for (const d of docs.filter((doc) => /^Study map/.test(doc.title))) {
     const read = await store.readDocument(d.id);
-    mapDocs.push({ id: String(d.id), text: read.text ?? "" });
+    mapDocs.push({ id: String(d.id), title: d.title, text: read.text ?? "" });
   }
   const reportDocs = docs.filter((doc) => /^Report/.test(doc.title));
 
   const rows = roots.map((root) => {
     const kids = childrenOf(root.id);
     const ledger = kids.find((n) => /^\[LEDGER\]/.test(n.title));
-    const maps = mapDocs.filter((d) => mentions(d.text, root));
+    const maps = mapsFor(root, mapDocs, roots);
     const mapIds = maps.map((d) => d.id);
     const reports = [
       ...reportDocs.filter((d) => mapIds.includes(String(d.parent))).map((d) => `report doc ${d.id}`),

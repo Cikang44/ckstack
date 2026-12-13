@@ -21,7 +21,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { StoreError } from "./common.js";
 // study-store.js is still JavaScript (converted in T-013), so TypeScript has no types for this import yet.
-// @ts-expect-error TS7016: drop this directive when study-store.ts exists (T-013)
 import { openStore } from "./study-store.js";
 import { loadVocabulary } from "./vocabulary.js";
 
@@ -32,7 +31,7 @@ interface NodeRecord {
   title: string;
   parent?: string | number | null;
   state?: string | null;
-  labels?: string[] | null;
+  labels?: (string | null)[] | null;
 }
 interface NoteRecord {
   body: string;
@@ -189,7 +188,7 @@ try {
   const labelled = [...all.filter((n) => n.id === String(item)), ...all.filter((n) => n.parent === String(item))];
   for (const n of labelled) {
     for (const label of n.labels ?? []) {
-      if (!vocab.allows(label)) defects.push(`label "${label}" on ${n.id} is not in the store contract's vocabulary`);
+      if (!vocab.allows(label as string)) defects.push(`label "${label}" on ${n.id} is not in the store contract's vocabulary`);
     }
   }
   const state = arg("state");

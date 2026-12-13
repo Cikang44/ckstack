@@ -52,7 +52,7 @@ if (!ledgerId) {
   try {
     const quote = await import(pathToFileURL(path.join(__dirname, 'quote-check.js')).href);
     ({ checkFact, FACT } = quote);
-    const { openStore } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'store-contract', 'scripts', 'study-store.js')).href);
+    const { openStore } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'store-contract', 'scripts', 'study-store.ts')).href);
     const store = await openStore(kind === 'files' ? { kind, dir: storeDir } : { kind, base, scope: project, key });
     console.error(`store: ${store.describe()}`);
     const ledger = await store.listNotes(ledgerId);

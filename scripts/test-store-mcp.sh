@@ -3,8 +3,8 @@
 # and an appended note is visible to the next read. Everything goes over stdio, as an MCP client would use it.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/store-contract/scripts/study-store.js"
-server="$here/skills/store-contract/scripts/store-mcp.js"
+store="$here/skills/store-contract/scripts/study-store.ts"
+server="$here/skills/store-contract/scripts/store-mcp.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 bun -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({nodes:[{id:"1",title:"[STUDY] mcp fixture",parent:null,labels:[],body:""},{id:"3",title:"[LEDGER] Facts",parent:"1",labels:["ledger"],body:""}],notes:[{nodeId:"3",id:"3-1",body:"**F1.1** the store speaks MCP",replyTo:null}],documents:[]}))' "$tmp/seed.json"

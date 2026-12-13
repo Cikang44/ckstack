@@ -19,6 +19,9 @@
     "skills/store-contract/scripts/check-study.ts",
     "skills/store-contract/scripts/build-index.ts",
     "skills/store-contract/scripts/check-boundary.ts",
-    "skills/store-contract/files/schema.ts"
+    "skills/store-contract/files/schema.ts",
+    "skills/store-contract/scripts/study-store.ts",
+    "skills/store-contract/scripts/store-mcp.ts",
+    "skills/store-contract/scripts/itsaplan-mcp-bridge.ts"
   ]
 }

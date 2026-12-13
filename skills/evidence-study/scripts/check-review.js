@@ -7,7 +7,7 @@
  *
  * Exit 0: the review is stored. Exit 1: it is not. Exit 2: the store could not be read.
  */
-import { openStore, StoreError } from "../../store-contract/scripts/study-store.js";
+import { openStore, StoreError } from "../../store-contract/scripts/study-store.ts";
 
 const args = process.argv.slice(2);
 const arg = (name) => {

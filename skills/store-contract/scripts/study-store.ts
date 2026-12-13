@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * The study store: the tooling-neutral surface that evidence-study's tools read and write through.
  *
@@ -19,9 +19,9 @@
  * it asks whether to create one here or in another folder. Without a terminal it fails and names the
  * options. createStore() never prompts.
  *
- * Self-test:  node study-store.js --self-test
- * Create:     node study-store.js --init <dir>
- * Fixture:    node study-store.js --seed <dir> <seed.json>
+ * Self-test:  bun study-store.ts --self-test
+ * Create:     bun study-store.ts --init <dir>
+ * Fixture:    bun study-store.ts --seed <dir> <seed.json>
  */
 
 
@@ -33,12 +33,21 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { StoreError } from "./common.js";
+// The itsaplan adapter is still JavaScript (T-016 converts it), so TypeScript has no types for this import yet.
+// @ts-expect-error TS7016: drop this directive when itsaplan/adapter.ts exists (T-016)
 import { itsaplanStore } from "../itsaplan/adapter.js";
-import { filesStore, filesStoreInitialised, initFilesStore } from "../files/adapter.ts";
+import { filesStore, filesStoreInitialised, initFilesStore } from "../files/adapter.js";
 
 export { StoreError, filesStoreInitialised, initFilesStore };
 
-export function defaultStoreDir(cwd = process.cwd()) {
+/** The files store's type. The itsaplan store is untyped until T-016, so `createStore` returns this type for both kinds. */
+export type Store = ReturnType<typeof filesStore>;
+export type StoreOptions =
+  | { kind: "itsaplan"; base?: string; scope?: string; key?: string; fetchImpl?: typeof fetch }
+  | { kind: "files"; dir?: string; create?: boolean };
+type Seed = { nodes?: any[]; documents?: any[]; notes?: { nodeId: string; id: string; body: string; replyTo?: string | null }[] };
+
+export function defaultStoreDir(cwd = process.cwd()): string {
   let root = cwd;
   try {
     root = execFileSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { stdio: ["ignore", "pipe", "ignore"] }).toString().trim() || cwd;
@@ -48,7 +57,7 @@ export function defaultStoreDir(cwd = process.cwd()) {
   return path.join(root, ".ckstack");
 }
 
-export function createStore(options) {
+export function createStore(options: StoreOptions): Store {
   if (options.kind === "itsaplan") return itsaplanStore(options);
   if (options.kind === "files") {
     const dir = options.dir ?? defaultStoreDir();
@@ -57,11 +66,14 @@ export function createStore(options) {
     }
     return filesStore({ ...options, dir });
   }
-  throw new StoreError(`unknown store kind "${options.kind}"; expected itsaplan or files`);
+  throw new StoreError(`unknown store kind "${(options as { kind: string }).kind}"; expected itsaplan or files`);
 }
 
 /** The tools' entry point. A files store that does not exist yet is created here or elsewhere, on the user's word. */
-export async function openStore(options, { ask = askLocation } = {}) {
+export async function openStore(
+  options: StoreOptions,
+  { ask = askLocation }: { ask?: (dir: string) => Promise<string> } = {},
+): Promise<Store> {
   if (options.kind !== "files") return createStore(options);
   let dir = path.resolve(options.dir ?? defaultStoreDir());
   if (!filesStoreInitialised(dir)) {
@@ -80,7 +92,7 @@ export async function openStore(options, { ask = askLocation } = {}) {
 }
 
 /** Asks where the study store goes. Returns the folder to use. */
-export async function askLocation(dir) {
+export async function askLocation(dir: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
     console.log(`No study store at ${dir}.`);
@@ -102,7 +114,7 @@ export async function askLocation(dir) {
 }
 
 /** Fixture and first-run helper: creates the store in <dir> and writes the seed's nodes, documents and notes. */
-export async function seedStore(dir, seed) {
+export async function seedStore(dir: string, seed: Seed): Promise<void> {
   const store = await openStore({ kind: "files", dir, create: true });
   try {
     for (const n of seed.nodes ?? []) await store.createNode(n);
@@ -115,10 +127,10 @@ export async function seedStore(dir, seed) {
 
 // ---------------------------------------------------------------- self-test
 
-async function selfTest() {
+async function selfTest(): Promise<void> {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "study-store-"));
   const home = path.join(base, "study");
-  const check = (condition, message) => {
+  const check = (condition: boolean, message: string) => {
     if (!condition) throw new Error(`self-test failed: ${message}`);
   };
 
@@ -145,13 +157,13 @@ async function selfTest() {
   // A node carries its state (contract section 2): a canceled item is readable as canceled, and an unset state is null.
   await store.createNode({ id: "77", title: "[DEFERRED] stateful", parent: null, labels: [], state: "canceled", body: "" });
   const stated = (await store.listNodes()).nodes.find((n) => n.id === "77");
-  check(stated && stated.state === "canceled", "listNodes carries a node's state");
-  check((await store.listNodes()).nodes.find((n) => n.id === "2").state === null, "a node with no state reads as null");
+  check(stated !== undefined && stated.state === "canceled", "listNodes carries a node's state");
+  check((await store.listNodes()).nodes.find((n) => n.id === "2")!.state === null, "a node with no state reads as null");
   // A node carries the initiative it belongs to (FR-025): an initiative is a grouping of delivery items, not a parent.
   await store.createNode({ id: "78", title: "[FR-025] initiative fixture", parent: null, labels: [], initiative: "1", body: "" });
   const grouped = (await store.listNodes()).nodes.find((n) => n.id === "78");
-  check(grouped && grouped.initiative === "1", "listNodes carries a node's initiative");
-  check((await store.listNodes()).nodes.find((n) => n.id === "2").initiative === null, "a node with no initiative reads as null");
+  check(grouped !== undefined && grouped.initiative === "1", "listNodes carries a node's initiative");
+  check((await store.listNodes()).nodes.find((n) => n.id === "2")!.initiative === null, "a node with no initiative reads as null");
 
   check((await store.listNotes("2")).notes.length === 0, "an empty ledger lists no notes");
   const one = await store.appendNote("2", "**F1** first fact");
@@ -219,7 +231,7 @@ async function selfTest() {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isMain) {
   const args = process.argv.slice(2);
-  const fail = (error) => {
+  const fail = (error: Error) => {
     console.error(error.message);
     process.exit(1);
   };
@@ -231,7 +243,7 @@ if (isMain) {
   } else if (args[0] === "--seed" && args[1] && args[2]) {
     seedStore(args[1], JSON.parse(fs.readFileSync(args[2], "utf8"))).then(() => console.log(`seeded ${path.resolve(args[1])}`)).catch(fail);
   } else {
-    console.error("usage: study-store.js --self-test | --init <dir> | --seed <dir> <seed.json>");
+    console.error("usage: study-store.ts --self-test | --init <dir> | --seed <dir> <seed.json>");
     process.exit(2);
   }
 }

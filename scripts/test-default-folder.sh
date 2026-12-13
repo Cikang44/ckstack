@@ -2,7 +2,7 @@
 # Oracle for FR-011 slice 2: a file store with no folder named goes to .ckstack/ at the git root, or at the working directory without one.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/store-contract/scripts/study-store.js"
+store="$here/skills/store-contract/scripts/study-store.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/proj/sub" && git -C "$tmp/proj" init -q

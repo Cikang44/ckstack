@@ -1,9 +1,9 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * A stdio MCP bridge to itsaplan's remote MCP endpoint (`<base>/api/mcp`, JSON-RPC over HTTP POST).
  * It lets a stdio-only host (T3 Code) reach the 248 itsaplan tools without a key in its config.
  *
- *   node itsaplan-mcp-bridge.js --key-file <path> [--base <origin>]
+ *   bun itsaplan-mcp-bridge.ts --key-file <path> [--base <origin>]
  *
  * The key is read once, from the file, at startup. It is sent only as the `x-api-key` header to the
  * origin, and is never printed, logged or echoed back to the host. Each line on stdin is one JSON-RPC
@@ -14,7 +14,7 @@ import fs from "node:fs";
 import readline from "node:readline";
 
 const args = process.argv.slice(2);
-const arg = (name, fallback) => {
+const arg = (name: string, fallback: string): string => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
@@ -22,26 +22,26 @@ const arg = (name, fallback) => {
 const base = (arg("base", "https://itsaplan.cikang.dev") || "").replace(/\/+$/, "");
 const keyFile = arg("key-file", "");
 
-function fail(message) {
+function fail(message: string): never {
   process.stderr.write(`itsaplan-mcp-bridge: ${message}\n`);
   process.exit(2);
 }
 
 if (!keyFile) fail("missing --key-file <path>");
-let key;
+let key: string;
 try {
   key = fs.readFileSync(keyFile, "utf8").trim();
 } catch (error) {
-  fail(`cannot read the key file: ${error.code ?? error.message}`);
+  fail(`cannot read the key file: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`);
 }
 if (!key) fail("the key file is empty");
 
 const endpoint = `${base}/api/mcp`;
 
-const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+const write = (message: unknown) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 // Turn one HTTP response into the JSON-RPC messages it carries.
-async function messagesFrom(response) {
+async function messagesFrom(response: Response): Promise<any[]> {
   if (response.status === 202 || response.status === 204) return [];
   const text = await response.text();
   if (!text.trim()) return [];
@@ -57,8 +57,8 @@ async function messagesFrom(response) {
   return [JSON.parse(text)];
 }
 
-async function forward(line) {
-  let message;
+async function forward(line: string): Promise<void> {
+  let message: any;
   try {
     message = JSON.parse(line);
   } catch {
@@ -84,14 +84,15 @@ async function forward(line) {
     for (const reply of await messagesFrom(response)) write(reply);
   } catch (error) {
     if (message.id !== undefined) {
-      write({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: `itsaplan unreachable: ${error.code ?? error.name}` } });
+      const { code, name } = error as NodeJS.ErrnoException;
+      write({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: `itsaplan unreachable: ${code ?? name}` } });
     }
   }
 }
 
 // Requests run one after another, in the order the host sent them, so `initialize` always answers first.
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-let queue = Promise.resolve();
+let queue: Promise<void> = Promise.resolve();
 rl.on("line", (line) => {
   if (!line.trim()) return;
   queue = queue.then(() => forward(line));

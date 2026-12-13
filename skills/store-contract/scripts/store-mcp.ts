@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * The study store as an MCP server (stdio, JSON-RPC 2.0). Every tool call names its store, so the choice is
  * the session's, not the server's. Stores are opened once per configuration and reused.
@@ -11,7 +11,12 @@
  */
 import fs from "node:fs";
 import readline from "node:readline";
-import { openStore, StoreError } from "./study-store.js";
+import { openStore, StoreError, type Store, type StoreOptions } from "./study-store.js";
+
+/** The `store` object a call carries, as the client sent it: untrusted JSON. */
+type StoreArg = { kind?: string; dir?: string; project?: string; base?: string; keyFile?: string };
+/** A tool's arguments: untrusted JSON, checked by each handler's use of it. */
+type Args = Record<string, any>;
 
 const str = { type: "string" };
 const optStr = { type: ["string", "null"] };
@@ -22,7 +27,7 @@ const storeArg = {
   properties: { kind: { enum: ["files", "itsaplan"] }, dir: str, project: str, base: str, keyFile: str },
   required: ["kind"],
 };
-const withStore = (properties = {}, required = []) => ({ type: "object", properties: { store: storeArg, ...properties }, required: ["store", ...required] });
+const withStore = (properties = {}, required: string[] = []) => ({ type: "object", properties: { store: storeArg, ...properties }, required: ["store", ...required] });
 const TOOLS = [
   { name: "store_list_nodes", description: "List the nodes of the study store. Filter by parent (id or null for roots) and labels (all must match).", inputSchema: withStore({ parent: optStr, labels }) },
   { name: "store_read_node", description: "Read one node: its title, parent and body.", inputSchema: withStore({ id: str }, ["id"]) },
@@ -37,14 +42,14 @@ const TOOLS = [
 ];
 
 // One open store per configuration. The key is part of the cache key only as a file path, never as a value.
-const opened = new Map();
-function storeFor(spec) {
+const opened = new Map<string, Promise<Store>>();
+function storeFor(spec: StoreArg | undefined): Promise<Store> {
   if (!spec || (spec.kind !== "files" && spec.kind !== "itsaplan")) {
     throw new StoreError("choose a store for this call: store {kind:'files', dir} or {kind:'itsaplan', project, base, keyFile}");
   }
   const cacheKey = JSON.stringify(spec);
   if (!opened.has(cacheKey)) {
-    const config =
+    const config: StoreOptions =
       spec.kind === "files"
         ? { kind: "files", dir: spec.dir }
         : {
@@ -59,10 +64,10 @@ function storeFor(spec) {
       },
     }));
   }
-  return opened.get(cacheKey);
+  return opened.get(cacheKey)!;
 }
 
-const handlers = {
+const handlers: Record<string, (s: Store, a: Args) => unknown> = {
   store_list_nodes: (s, a) => s.listNodes({ parent: a.parent, labels: a.labels }),
   store_read_node: (s, a) => s.readNode(a.id),
   store_list_notes: (s, a) => s.listNotes(a.nodeId),
@@ -75,9 +80,9 @@ const handlers = {
   store_search_documents: (s, a) => s.searchDocuments(a.text),
 };
 
-const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+const send = (message: unknown) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
-async function dispatch(method, params) {
+async function dispatch(method: string, params: Args): Promise<unknown> {
   if (method === "initialize") {
     return { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "study-store", version: "2" } };
   }
@@ -85,14 +90,14 @@ async function dispatch(method, params) {
   if (method === "tools/call") {
     const handler = handlers[params.name];
     if (!handler) throw new Error(`unknown tool ${params.name}`);
-    const args = params.arguments ?? {};
+    const args: Args = params.arguments ?? {};
     try {
       const store = await storeFor(args.store);
       const { store: _ignored, ...rest } = args;
       const result = await handler(store, rest);
       return { content: [{ type: "text", text: JSON.stringify(result) }, { type: "text", text: `store: ${store.describe()}` }] };
     } catch (error) {
-      return { isError: true, content: [{ type: "text", text: error.message }] };
+      return { isError: true, content: [{ type: "text", text: (error as Error).message }] };
     }
   }
   throw Object.assign(new Error(`unknown method ${method}`), { code: -32601 });
@@ -100,7 +105,7 @@ async function dispatch(method, params) {
 
 readline.createInterface({ input: process.stdin }).on("line", async (line) => {
   if (!line.trim()) return;
-  let msg;
+  let msg: Args;
   try {
     msg = JSON.parse(line);
   } catch {
@@ -110,6 +115,6 @@ readline.createInterface({ input: process.stdin }).on("line", async (line) => {
   try {
     send({ jsonrpc: "2.0", id: msg.id, result: await dispatch(msg.method, msg.params ?? {}) });
   } catch (error) {
-    send({ jsonrpc: "2.0", id: msg.id, error: { code: error.code ?? -32000, message: error.message } });
+    send({ jsonrpc: "2.0", id: msg.id, error: { code: (error as { code?: number }).code ?? -32000, message: (error as Error).message } });
   }
 });

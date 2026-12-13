@@ -22,7 +22,6 @@
 import fs from "node:fs";
 import { StoreError } from "./common.js";
 // study-store.js is still JavaScript (converted in T-013), so TypeScript has no types for this import yet.
-// @ts-expect-error TS7016: drop this directive when study-store.ts exists (T-013)
 import { openStore } from "./study-store.js";
 import { studyName, studyRules } from "./study-rules.js";
 

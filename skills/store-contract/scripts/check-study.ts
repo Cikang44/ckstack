@@ -23,7 +23,6 @@
 import fs from "node:fs";
 import { StoreError } from "./common.js";
 // study-store.js is still JavaScript (converted in T-013), so TypeScript has no types for this import yet.
-// @ts-expect-error TS7016: drop this directive when study-store.ts exists (T-013)
 import { openStore } from "./study-store.js";
 import { isRoot, studyName, studyRules } from "./study-rules.js";
 
@@ -34,7 +33,7 @@ interface NodeRecord {
   title: string;
   parent?: string | number | null;
   state?: string | null;
-  labels?: string[] | null;
+  labels?: (string | null)[] | null;
 }
 interface DocRecord {
   id: string | number;
@@ -194,7 +193,7 @@ for (const n of nodes) {
   if (n.parent !== null && n.parent !== undefined) continue;
   if (isRoot(n)) continue;
   if (n.state === "canceled") continue; // a canceled item is finished work; it needs no study home
-  if ((n.labels ?? []).some((l) => BACKLOG_LABELS.includes(l))) continue;
+  if ((n.labels ?? []).some((l) => BACKLOG_LABELS.includes(l as string))) continue;
   defects.push(`unparented ${label(n)}: not a study root and no backlog, deferred or fr label`);
 }
 

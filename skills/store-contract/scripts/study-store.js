@@ -142,6 +142,11 @@ async function selfTest() {
   check((await store.listNodes({ labels: ["ledger", "fact"] })).nodes.map((n) => n.id).join() === "2", "a label filter needs every label");
   check((await store.listNodes({ labels: ["ledger", "missing"] })).nodes.length === 0, "a missing label matches nothing");
   check((await store.listNodes({ parent: "1" })).nodes.map((n) => n.id).join() === "2", "a parent filter");
+  // A node carries its state (contract section 2): a canceled item is readable as canceled, and an unset state is null.
+  await store.createNode({ id: "77", title: "[DEFERRED] stateful", parent: null, labels: [], state: "canceled", body: "" });
+  const stated = (await store.listNodes()).nodes.find((n) => n.id === "77");
+  check(stated && stated.state === "canceled", "listNodes carries a node's state");
+  check((await store.listNodes()).nodes.find((n) => n.id === "2").state === null, "a node with no state reads as null");
 
   check((await store.listNotes("2")).notes.length === 0, "an empty ledger lists no notes");
   const one = await store.appendNote("2", "**F1** first fact");

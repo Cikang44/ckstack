@@ -157,6 +157,7 @@ for (const root of roots) {
 for (const n of nodes) {
   if (n.parent !== null && n.parent !== undefined) continue;
   if (isRoot(n)) continue;
+  if (n.state === "canceled") continue; // a canceled item is finished work; it needs no study home
   if ((n.labels ?? []).some((l) => BACKLOG_LABELS.includes(l))) continue;
   defects.push(`unparented ${label(n)}: not a study root and no backlog, deferred or fr label`);
 }

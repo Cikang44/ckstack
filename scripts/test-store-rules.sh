@@ -19,6 +19,7 @@ for n in 1 2 3 4 5 6 7 8; do
   printf '%s\n' "$sec" | grep -q "^$n\. " || { echo "study organisation rule $n is missing"; exit 1; }
 done
 printf '%s\n' "$sec" | grep -q 'study:<slug>' || { echo "rule 6 does not name the study:<slug> label"; exit 1; }
+printf '%s\n' "$sec" | grep -q 'or is canceled' || { echo "rule 5 does not exempt canceled items"; exit 1; }
 printf '%s\n' "$sec" | grep -q 'backlog, deferred or fr' || { echo "rule 5 does not name the backlog, deferred or fr labels"; exit 1; }
 printf '%s\n' "$sec" | grep -q 'evolve-fact' || { echo "rule 7 does not name the evolve-fact work items"; exit 1; }
 

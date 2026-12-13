@@ -71,12 +71,12 @@ export function filesStore({ dir }) {
   // Trigram tokens give case-insensitive substring matching (the itsaplan search rule). Words shorter than
   // three characters cannot use a trigram, so they are matched with instr() over the same indexed text.
   // The index is derived from the files, so an index of another schema version is dropped and rebuilt.
-  const SCHEMA = 3;
+  const SCHEMA = 4;
   if (db.prepare("PRAGMA user_version").get().user_version !== SCHEMA) {
     db.exec("DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS labels; DROP TABLE IF EXISTS entries;");
   }
   db.exec(`
-    CREATE TABLE IF NOT EXISTS entries (kind TEXT, id TEXT, parent TEXT, title TEXT, version INTEGER, hash TEXT, archived INTEGER DEFAULT 0, PRIMARY KEY (kind, id));
+    CREATE TABLE IF NOT EXISTS entries (kind TEXT, id TEXT, parent TEXT, title TEXT, version INTEGER, hash TEXT, archived INTEGER DEFAULT 0, state TEXT, PRIMARY KEY (kind, id));
     CREATE TABLE IF NOT EXISTS labels (kind TEXT, id TEXT, label TEXT, PRIMARY KEY (kind, id, label));
     CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(kind UNINDEXED, id UNINDEXED, body, tokenize = 'trigram');
     PRAGMA user_version = ${SCHEMA};
@@ -125,9 +125,9 @@ export function filesStore({ dir }) {
     db.prepare("DELETE FROM fts WHERE kind = ? AND id = ?").run(kind, key);
   }
 
-  function putRows(kind, key, { parent, title, version, hash, labels = [], text, archived = false }) {
+  function putRows(kind, key, { parent, title, version, hash, labels = [], text, archived = false, state = null }) {
     removeRows(kind, key);
-    db.prepare("INSERT INTO entries (kind, id, parent, title, version, hash, archived) VALUES (?, ?, ?, ?, ?, ?, ?)").run(kind, key, parent, title, version, hash, archived ? 1 : 0);
+    db.prepare("INSERT INTO entries (kind, id, parent, title, version, hash, archived, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(kind, key, parent, title, version, hash, archived ? 1 : 0, state);
     for (const label of labels) db.prepare("INSERT INTO labels (kind, id, label) VALUES (?, ?, ?)").run(kind, key, String(label));
     db.prepare("INSERT INTO fts (kind, id, body) VALUES (?, ?, ?)").run(kind, key, text);
   }
@@ -141,7 +141,7 @@ export function filesStore({ dir }) {
     const text = fs.readFileSync(file, "utf8");
     const { meta } = parseFront(text);
     const full = nodeText(nodeId, text);
-    putRows("node", String(nodeId), { parent: idOf(meta.parent), title: meta.title ?? "", version: null, hash: hashOf(full), labels: meta.labels ?? [], text: full, archived: meta.archived === true });
+    putRows("node", String(nodeId), { parent: idOf(meta.parent), title: meta.title ?? "", version: null, hash: hashOf(full), labels: meta.labels ?? [], text: full, archived: meta.archived === true, state: meta.state ?? null });
   }
 
   function indexNote(nodeId, noteId, file) {
@@ -232,7 +232,7 @@ export function filesStore({ dir }) {
 
   // Filters over the index: parent (exact) and labels (all must match), as list_issues does.
   function listRows(kind, { parent, labels = [], includeArchived = false } = {}) {
-    let sql = "SELECT id, parent, title FROM entries WHERE kind = ?";
+    let sql = "SELECT id, parent, title, state FROM entries WHERE kind = ?";
     const args = [kind];
     if (kind === "node" && !includeArchived) sql += " AND archived = 0";
     if (parent !== undefined) {
@@ -248,6 +248,7 @@ export function filesStore({ dir }) {
       id: r.id,
       parent: r.parent,
       title: r.title,
+      state: r.state ?? null,
       labels: db.prepare("SELECT label FROM labels WHERE kind = ? AND id = ? ORDER BY label").all(kind, r.id).map((x) => x.label),
     }));
   }
@@ -301,7 +302,7 @@ export function filesStore({ dir }) {
     describe: () => `files store ${root} (Markdown bodies, SQLite FTS5 index)`,
 
     async listNodes(filter = {}) {
-      return { nodes: listRows("node", filter).map((r) => ({ id: r.id, identifier: nodeIdentifier(r.id), title: r.title ?? "", parent: idOf(r.parent), labels: r.labels })), complete: true };
+      return { nodes: listRows("node", filter).map((r) => ({ id: r.id, identifier: nodeIdentifier(r.id), title: r.title ?? "", parent: idOf(r.parent), labels: r.labels, state: r.state })), complete: true };
     },
 
     async readNode(id) {
@@ -370,10 +371,11 @@ export function filesStore({ dir }) {
 
     // ---- outside the contract (section 5): the store's own tools create nodes, documents and notes
 
-    async createNode({ id, identifier = null, title = "", parent = null, labels = [], body = "", archived = false }) {
+    async createNode({ id, identifier = null, title = "", parent = null, labels = [], body = "", archived = false, state = null }) {
       return locked(() => {
         const file = fileFor.node(id);
-        writeFile(file, renderFront({ id: String(id), identifier, title, parent: idOf(parent), labels: labels.map(String), archived: archived === true }, String(body)), { exclusive: true });
+        const meta = { id: String(id), identifier, title, parent: idOf(parent), labels: labels.map(String), archived: archived === true, ...(state ? { state: String(state) } : {}) };
+        writeFile(file, renderFront(meta, String(body)), { exclusive: true });
         indexNode(String(id));
         return { id: String(id) };
       });

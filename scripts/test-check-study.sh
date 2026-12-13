@@ -81,6 +81,9 @@ run "a nested study whose map sits under the index is no map for it" 1 "$(mutate
 run "a study inside a node that is not a study is a defect" 1 "$(mutate "$NEST; s.nodes[3].parent='2'")" "sits inside APIPE-51"
 run "a nested study with no ledger is a defect" 1 "$(mutate "$NEST; s.nodes=s.nodes.filter(n=>n.id!=='9')")" "no ledger for APIPE-70"
 
+# A canceled item needs no study home (FR-023 follow-up): the checker does not count it as a parentless defect.
+run "a parentless canceled item is not a defect" 0 "$(mutate 's.nodes.push({id:"4",identifier:"APIPE-60",title:"[DEFERRED] stray",parent:null,labels:[],state:"canceled",body:""})')"
+
 # An unreadable store is not certified: exit 2, not a pass.
 node "$check" --store files --store-dir "$tmp/missing" >/dev/null 2>&1
 got=$?

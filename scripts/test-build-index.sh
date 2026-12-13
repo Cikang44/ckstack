@@ -91,4 +91,26 @@ grep -q 'complete; D1 accepted' "$tmp/st" || fail "the state file fills the Stat
 grep -q 'not recorded' "$tmp/st" || fail "a root with no state entry says not recorded" "$tmp/st"
 echo "ok   states: from the file, or not recorded"
 
+# 7. A map is attributed by identifier or exact title only. A bare numeric id in prose is not a mention.
+dir="$(seed bareid "$(mutate 's.documents[0].text="Covers item 1 and 2025 figures."')")"
+node "$build" --store files --store-dir "$dir" --print >"$tmp/bare" 2>&1 || fail "print with a bare-id map exits 0" "$tmp/bare"
+grep -q '| APIPE-50 | APIPE-52 | not found |' "$tmp/bare" || fail "a map that shares only the bare id 1 is not listed for APIPE-50" "$tmp/bare"
+echo "ok   bare id: a map that only mentions the id is not this root's map"
+
+# 8. Reports are listed with their map: a [REPORT] child node, and a Report document whose parent is the map.
+rep="$(mutate 's.nodes.push({"id":"7","identifier":"APIPE-70","title":"[REPORT] fixture one","parent":"1","labels":[],"body":""}); s.documents.push({"id":"13","title":"Report — fixture one","parent":"10","text":"The report of APIPE-50."})')"
+dir="$(seed report "$rep")"
+node "$build" --store files --store-dir "$dir" --print >"$tmp/rep" 2>&1 || fail "print with reports exits 0" "$tmp/rep"
+grep -q '| APIPE-50 | APIPE-52 | doc 10; report doc 13; report APIPE-70 |' "$tmp/rep" || fail "APIPE-50 row lists its map, its report document and its report node" "$tmp/rep"
+echo "ok   reports: listed beside the map"
+
+# 9. Store errors exit 2 with a message, never a stack trace; a flag is not taken as the document id.
+dir="$(seed errs "$base")"
+node "$build" --store files --store-dir "$dir" --write 999 >"$tmp/e1" 2>&1
+[ "$?" -eq 2 ] || fail "a missing document id exits 2" "$tmp/e1"
+grep -q 'at ' "$tmp/e1" && fail "a missing document id prints no stack trace" "$tmp/e1"
+node "$build" --store files --store-dir "$dir" --write --print >"$tmp/e2" 2>&1
+[ "$?" -eq 2 ] || fail "--write followed by a flag exits 2" "$tmp/e2"
+echo "ok   errors: exit 2, no stack trace, flag is not an id"
+
 echo "build-index: all cases pass"

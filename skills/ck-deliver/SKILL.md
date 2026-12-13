@@ -88,8 +88,8 @@ cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 a
 
 The frame, the attempts and the merge packet are files in the repo (`specs/<feature>/`), and they are the driver's state. The item's status and merge result go to the tracker through the conductor. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
 
-Boundary check, run before the feature is reported done: `node skills/store-contract/scripts/check-boundary.js --skill ck-deliver --feature-dir specs/<feature>`.
+Boundary check, run before the feature is reported done: `bun skills/store-contract/scripts/check-boundary.ts --skill ck-deliver --feature-dir specs/<feature>`.
 
 To check the Done rule and the tracker record too, add the state and the item: `--state done --branch <feature branch> --default <default branch> --repo .`, and `--item <node id> --store itsaplan --project <key> --base <url> --key-file <path>` (or `--store files --store-dir <folder>`). Done needs the feature branch merged into the default branch, and an item needs an Oracle note; a Done note needs a Merged note.
 
-Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `node skills/store-contract/scripts/check-boundary.js ... --state <state>` refuses one outside the vocabulary.
+Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `bun skills/store-contract/scripts/check-boundary.ts ... --state <state>` refuses one outside the vocabulary.

@@ -4,7 +4,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 store="$here/skills/store-contract/scripts/study-store.js"
-check="$here/skills/store-contract/scripts/check-study.js"
+check="$here/skills/store-contract/scripts/check-study.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 

@@ -5,7 +5,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 store="$here/skills/store-contract/scripts/study-store.js"
-gate="$here/skills/store-contract/scripts/check-study.js"
+gate="$here/skills/store-contract/scripts/check-study.ts"
 skill="$here/skills/evidence-study/SKILL.md"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -36,7 +36,7 @@ gate_run "a study with no index row keeps the gate shut" 1 "$(bun -e 'const s=JS
 # The skill must make the gate part of Phase 1: named, run before the root is created, and a failure stops it.
 phase1="$(awk '/^## Phase 1 /{f=1;next} /^## /{f=0} f' "$skill")"
 [ -n "$phase1" ] || { echo "evidence-study has no Phase 1 section"; exit 1; }
-printf '%s\n' "$phase1" | grep -q 'check-study.js' || { echo "Phase 1 does not run check-study.js"; exit 1; }
+printf '%s\n' "$phase1" | grep -q 'check-study.ts' || { echo "Phase 1 does not run check-study.ts"; exit 1; }
 printf '%s\n' "$phase1" | grep -qi 'exit 1' || { echo "Phase 1 does not say what exit 1 does"; exit 1; }
 printf '%s\n' "$phase1" | grep -qi 'refuse' || { echo "Phase 1 does not say the skill refuses to create the root"; exit 1; }
 echo "ok   evidence-study Phase 1 names the gate and says what a failure does"

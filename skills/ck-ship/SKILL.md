@@ -380,6 +380,6 @@ that is not shipped.
 
 Reads the framed issue and its FR id. Writes its oracle result and review outcome as comments on the issue, and marks the item done only after a merge is observed. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
 
-Boundary check, run before the item is marked done: `node skills/store-contract/scripts/check-boundary.js --skill ck-ship --item <nodeId>`.
+Boundary check, run before the item is marked done: `bun skills/store-contract/scripts/check-boundary.ts --skill ck-ship --item <nodeId>`.
 
-Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `node skills/store-contract/scripts/check-boundary.js ... --state <state>` refuses one outside the vocabulary.
+Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `bun skills/store-contract/scripts/check-boundary.ts ... --state <state>` refuses one outside the vocabulary.

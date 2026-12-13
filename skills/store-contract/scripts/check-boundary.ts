@@ -1,10 +1,10 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Boundary check for the skills that write store objects. A finished step leaves its store record; a run
  * that skipped the record fails here. Reads through the store contract; writes nothing.
  *
- *   check-boundary.js --skill ck-deliver --feature-dir <specs/feature>   (files, not the store)
- *   check-boundary.js --skill ck-ship|tasks-to-mvp|skill-evolution|conductor --item <nodeId> [--state <state>]
+ *   check-boundary.ts --skill ck-deliver --feature-dir <specs/feature>   (files, not the store)
+ *   check-boundary.ts --skill ck-ship|tasks-to-mvp|skill-evolution|conductor --item <nodeId> [--state <state>]
  *   Every label on the item and its direct children, and the state if given, must be in the vocabulary (store contract, section 6). [--store files --store-dir DIR | --store itsaplan ...]
  *
  * Rules:
@@ -19,12 +19,35 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openStore, StoreError } from "./study-store.js";
+import { StoreError } from "./common.js";
+// study-store.js is still JavaScript (converted in T-013), so TypeScript has no types for this import yet.
+// @ts-expect-error TS7016: drop this directive when study-store.ts exists (T-013)
+import { openStore } from "./study-store.js";
 import { loadVocabulary } from "./vocabulary.js";
+
+// The node and note records the store lists, and the reads this check makes (store contract, section 3).
+interface NodeRecord {
+  id: string | number;
+  identifier?: string | null;
+  title: string;
+  parent?: string | number | null;
+  state?: string | null;
+  labels?: string[] | null;
+}
+interface NoteRecord {
+  body: string;
+}
+interface BoundaryStore {
+  describe(): string;
+  readNode(id: string): Promise<NodeRecord>;
+  listNodes(query?: { parent?: string; labels?: string[] }): Promise<{ complete: boolean; nodes: NodeRecord[] }>;
+  listNotes(id: string): Promise<{ complete: boolean; notes: NoteRecord[] }>;
+}
+
 const CONTRACT = new URL("../references/store-contract.md", import.meta.url).pathname;
 
 const args = process.argv.slice(2);
-const arg = (name) => {
+const arg = (name: string): string | undefined => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : undefined;
 };
@@ -35,21 +58,23 @@ const item = arg("item");
 if (skill === "ck-deliver") {
   const dir = arg("feature-dir");
   if (!dir) {
-    console.error("usage: check-boundary.js --skill ck-deliver --feature-dir <specs/feature>");
+    console.error("usage: check-boundary.ts --skill ck-deliver --feature-dir <specs/feature>");
     process.exit(2);
   }
-  const defects = [];
+  const defects: string[] = [];
   const framePath = path.join(dir, "frame.md");
   if (!fs.existsSync(framePath)) {
     defects.push("no frame.md");
   } else {
     const intake = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "ck-deliver", "scripts", "intake.py");
-    const verdict = JSON.parse(execFileSync("python3", [intake, "frame", framePath], { encoding: "utf8" }).trim() || "{}");
+    const verdict = JSON.parse(execFileSync("python3", [intake, "frame", framePath], { encoding: "utf8" }).trim() || "{}") as {
+      missing?: string[];
+    };
     for (const m of verdict.missing ?? []) defects.push(`frame: ${m}`);
   }
   const attemptsPath = path.join(dir, "attempts.json");
   if (fs.existsSync(attemptsPath)) {
-    const a = JSON.parse(fs.readFileSync(attemptsPath, "utf8"));
+    const a = JSON.parse(fs.readFileSync(attemptsPath, "utf8")) as { attempts: number; failures?: unknown[] };
     if (!Number.isInteger(a.attempts) || a.attempts > 3) defects.push(`attempts is ${a.attempts}; the budget is 3`);
     if (Array.isArray(a.failures) && a.failures.length !== a.attempts) defects.push("failures do not match the attempt count");
   }
@@ -90,7 +115,7 @@ if (skill === "ck-deliver") {
     if (kindOf !== "files" && kindOf !== "itsaplan") {
       defects.push("--item needs a store: --store files --store-dir DIR, or --store itsaplan ...");
     } else {
-      let tracker;
+      let tracker: BoundaryStore;
       try {
         const keyFile = arg("key-file");
         tracker = await openStore(
@@ -99,7 +124,7 @@ if (skill === "ck-deliver") {
             : { kind: kindOf, base: arg("base"), scope: arg("project"), key: keyFile ? fs.readFileSync(keyFile, "utf8").trim() : undefined },
         );
       } catch (error) {
-        console.error(error instanceof StoreError ? error.message : `cannot open the store: ${error.message}`);
+        console.error(error instanceof StoreError ? error.message : `cannot open the store: ${(error as Error).message}`);
         process.exit(2);
       }
       const listed = await tracker.listNotes(String(itemId));
@@ -108,7 +133,7 @@ if (skill === "ck-deliver") {
         process.exit(2);
       }
       const bodies = listed.notes.map((n) => n.body);
-      const has = (re) => bodies.some((b) => re.test(b));
+      const has = (re: RegExp): boolean => bodies.some((b) => re.test(b));
       if (!has(/^Oracle:/m)) defects.push(`no Oracle note on ${itemId} (the oracle result)`);
       if (has(/^Done:/m) && !has(/^Merged:/m)) defects.push(`Done is recorded with no Merged note on ${itemId}`);
     }
@@ -122,9 +147,9 @@ if (skill === "ck-deliver") {
   process.exit(0);
 }
 
-const RULES = new Set(["ck-ship", "tasks-to-mvp", "skill-evolution", "conductor"]);
-if (!RULES.has(skill) || !item) {
-  console.error("usage: check-boundary.js --skill ck-ship|tasks-to-mvp|skill-evolution --item <nodeId> [--store files --store-dir DIR | --store itsaplan ...]");
+const RULES = new Set<string>(["ck-ship", "tasks-to-mvp", "skill-evolution", "conductor"]);
+if (skill === undefined || !RULES.has(skill) || !item) {
+  console.error("usage: check-boundary.ts --skill ck-ship|tasks-to-mvp|skill-evolution --item <nodeId> [--store files --store-dir DIR | --store itsaplan ...]");
   process.exit(2);
 }
 
@@ -133,7 +158,7 @@ if (kind !== "files" && kind !== "itsaplan") {
   console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url> --key-file <path>");
   process.exit(2);
 }
-let store;
+let store: BoundaryStore;
 try {
   const keyFile = arg("key-file");
   store = await openStore(
@@ -142,7 +167,7 @@ try {
       : { kind, base: arg("base"), scope: arg("project"), key: keyFile ? fs.readFileSync(keyFile, "utf8").trim() : undefined },
   );
 } catch (error) {
-  console.error(error instanceof StoreError ? error.message : `cannot open the store: ${error.message}`);
+  console.error(error instanceof StoreError ? error.message : `cannot open the store: ${(error as Error).message}`);
   process.exit(2);
 }
 console.error(`store: ${store.describe()}`);
@@ -155,8 +180,8 @@ try {
     process.exit(2);
   }
   const bodies = listed.notes.map((n) => n.body);
-  const has = (re) => bodies.some((b) => re.test(b));
-  const defects = [];
+  const has = (re: RegExp): boolean => bodies.some((b) => re.test(b));
+  const defects: string[] = [];
 
   // The vocabulary (store contract, section 6): every label on the item and its direct children, and the state if given.
   const vocab = loadVocabulary(CONTRACT);
@@ -183,7 +208,7 @@ try {
   }
   if (skill === "conductor") {
     const turns = bodies.filter((b) => b.startsWith("[role:"));
-    const heads = new Set();
+    const heads = new Set<string>();
     for (const b of turns) {
       const m = /^\[role:[^\]]+\]\[run:([^\]]+)\]\[seq:(\d+)\]/.exec(b);
       if (!m) {
@@ -210,6 +235,6 @@ try {
   }
   console.log(`${skill} record complete for ${item}`);
 } catch (error) {
-  console.error(`cannot read the store: ${error.message}`);
+  console.error(`cannot read the store: ${(error as Error).message}`);
   process.exit(2);
 }

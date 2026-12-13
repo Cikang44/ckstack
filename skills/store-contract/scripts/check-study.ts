@@ -1,10 +1,10 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * The study structure checker (FR-017, APIPE-278; decision D3 option A, APIPE-277). Read-only: it reads the store
  * through the contract's list and read operations and writes nothing.
  *
- *   check-study.js --store files --store-dir <folder>
- *   check-study.js --store itsaplan --project <key> --base <origin> --key-file <path>
+ *   check-study.ts --store files --store-dir <folder>
+ *   check-study.ts --store itsaplan --project <key> --base <origin> --key-file <path>
  *
  * Checks, for every study root (a parentless node titled [STUDY]):
  *   1. a [LEDGER] child exists, and a "Study map" document names the root;
@@ -21,22 +21,51 @@
  * Exit 0: complete. Exit 1: one or more DEFECT lines. Exit 2: the store or a read could not be certified.
  */
 import fs from "node:fs";
-import { openStore, StoreError } from "./study-store.js";
+import { StoreError } from "./common.js";
+// study-store.js is still JavaScript (converted in T-013), so TypeScript has no types for this import yet.
+// @ts-expect-error TS7016: drop this directive when study-store.ts exists (T-013)
+import { openStore } from "./study-store.js";
 import { isRoot, studyName, studyRules } from "./study-rules.js";
 
+// The node and document records the store lists, and the reads this checker makes (store contract, section 3).
+interface NodeRecord {
+  id: string | number;
+  identifier?: string | null;
+  title: string;
+  parent?: string | number | null;
+  state?: string | null;
+  labels?: string[] | null;
+}
+interface DocRecord {
+  id: string | number;
+  title: string;
+  parent?: string | number | null;
+}
+interface NoteRecord {
+  body: string;
+}
+interface CheckerStore {
+  describe(): string;
+  listNodes(query?: { parent?: string; labels?: string[] }): Promise<{ complete: boolean; nodes: NodeRecord[] }>;
+  listDocuments(): Promise<{ complete: boolean; documents: DocRecord[] }>;
+  readNode(id: string | number): Promise<{ body?: string | null }>;
+  readDocument(id: string | number): Promise<{ id?: string | number; text?: string | null }>;
+  listNotes(id: string | number): Promise<{ complete: boolean; notes: NoteRecord[] }>;
+}
+
 const args = process.argv.slice(2);
-const arg = (name) => {
+const arg = (name: string): string | undefined => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : undefined;
 };
 
 const kind = arg("store");
 if (kind !== "files" && kind !== "itsaplan") {
-  console.error("usage: check-study.js --store files --store-dir <folder> | --store itsaplan --project <key> --base <origin> --key-file <path>");
+  console.error("usage: check-study.ts --store files --store-dir <folder> | --store itsaplan --project <key> --base <origin> --key-file <path>");
   process.exit(2);
 }
 
-let store;
+let store: CheckerStore;
 try {
   const keyFile = arg("key-file");
   store = await openStore(
@@ -45,12 +74,12 @@ try {
       : { kind, base: arg("base"), scope: arg("project"), key: keyFile ? fs.readFileSync(keyFile, "utf8").trim() : undefined },
   );
 } catch (error) {
-  console.error(error instanceof StoreError ? error.message : `cannot open the store: ${error.message}`);
+  console.error(error instanceof StoreError ? error.message : `cannot open the store: ${(error as Error).message}`);
   process.exit(2);
 }
 console.error(`store: ${store.describe()}`);
 
-const uncertified = (what) => {
+const uncertified = (what: string): never => {
   console.error(`cannot certify: ${what}`);
   process.exit(2);
 };
@@ -59,14 +88,16 @@ const uncertified = (what) => {
 // be certified (FR-012). Each read the checker makes goes through this wrapper, so the error is reported as one line
 // on standard error with exit 2, not as an uncaught exception with a stack trace (which Node exits with status 1).
 // The defect rules are unchanged: only a read that throws is affected.
-const READS = ["listNodes", "listDocuments", "readNode", "readDocument", "listNotes"];
+const READS = ["listNodes", "listDocuments", "readNode", "readDocument", "listNotes"] as const;
+type ReadName = (typeof READS)[number];
+const guarded = store as unknown as Record<ReadName, (...readArgs: unknown[]) => Promise<unknown>>;
 for (const name of READS) {
-  const read = store[name].bind(store);
-  store[name] = async (...readArgs) => {
+  const read = guarded[name].bind(store);
+  guarded[name] = async (...readArgs: unknown[]) => {
     try {
       return await read(...readArgs);
     } catch (error) {
-      const first = String(error?.message ?? error).split("\n")[0];
+      const first = String((error as Error | null)?.message ?? error).split("\n")[0];
       console.error(`cannot certify: the store could not be read (${name}): ${first}`);
       process.exit(2);
     }
@@ -74,20 +105,21 @@ for (const name of READS) {
 }
 
 const BACKLOG_LABELS = ["backlog", "deferred", "fr"];
-const tokensOf = (n) => [n.identifier, n.id].filter((t) => t !== null && t !== undefined && t !== "").map(String);
-const label = (n) => n.identifier ?? n.id;
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const tokensOf = (n: { identifier?: string | null; id: string | number }): string[] =>
+  [n.identifier, n.id].filter((t) => t !== null && t !== undefined && t !== "").map(String);
+const label = (n: { identifier?: string | null; id: string | number }): string | number => n.identifier ?? n.id;
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // The index's root column: the first table whose header has a "Root" cell.
-function indexRootCells(text) {
+function indexRootCells(text: string): string[] | null {
   const rows = text.split("\n").filter((line) => line.trim().startsWith("|")).map((line) => line.split("|").slice(1, -1).map((c) => c.trim()));
   const header = rows.findIndex((cells) => cells.includes("Root"));
   if (header < 0) return null;
-  const col = rows[header].indexOf("Root");
+  const col = rows[header]!.indexOf("Root");
   return rows.slice(header + 1).filter((cells) => !/^[-:\s]+$/.test(cells.join(""))).map((cells) => cells[col] ?? "");
 }
 
-const defects = [];
+const defects: string[] = [];
 
 const nodesRead = await store.listNodes();
 if (!nodesRead.complete) uncertified("the node list is incomplete");
@@ -96,17 +128,17 @@ if (!docsRead.complete) uncertified("the document list is incomplete");
 const nodes = nodesRead.nodes;
 const docs = docsRead.documents;
 
-const childrenOf = (id) => nodes.filter((n) => n.parent === id);
+const childrenOf = (id: string | number): NodeRecord[] => nodes.filter((n) => n.parent === id);
 
 // The study index is read in full, because it holds the root table. Its children are the study maps.
-const indexDocs = [];
+const indexDocs: { id?: string | number; text?: string | null }[] = [];
 for (const d of docs) if (/^Study index/.test(d.title)) indexDocs.push(await store.readDocument(d.id));
 const indexIdSet = new Set(indexDocs.map((d) => String(d.id)));
 const underIndex = docs.filter((d) => indexIdSet.has(String(d.parent)));
 const { roots, parentStudyOf, mapsFor } = studyRules({ nodes, docs, indexIds: indexIdSet });
 
 // Checks 1 to 3, per root.
-const indexCells = indexDocs.map((d) => indexRootCells(d.text ?? "")).filter((c) => c !== null).flat();
+const indexCells = indexDocs.map((d) => indexRootCells(d.text ?? "")).filter((c): c is string[] => c !== null).flat();
 if (roots.length && !indexDocs.length) defects.push("no study index document");
 for (const root of roots) {
   const kids = childrenOf(root.id);

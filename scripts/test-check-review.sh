@@ -7,7 +7,7 @@ check="$here/skills/evidence-study/scripts/check-review.js"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 seed() { # seed <out.json> <with-review:0|1>
-  node -e '
+  bun -e '
     const fs = require("fs");
     const withReview = process.argv[2] === "1";
     const nodes = [
@@ -21,10 +21,10 @@ seed() { # seed <out.json> <with-review:0|1>
 }
 seed "$tmp/without.json" 0
 seed "$tmp/with.json" 1
-node "$store" --seed "$tmp/s-without" "$tmp/without.json" >/dev/null || { echo "seed failed"; exit 1; }
-node "$store" --seed "$tmp/s-with" "$tmp/with.json" >/dev/null || { echo "seed failed"; exit 1; }
-node "$check" --store files --store-dir "$tmp/s-without" --root 1 >"$tmp/out1" 2>&1
+bun "$store" --seed "$tmp/s-without" "$tmp/without.json" >/dev/null || { echo "seed failed"; exit 1; }
+bun "$store" --seed "$tmp/s-with" "$tmp/with.json" >/dev/null || { echo "seed failed"; exit 1; }
+bun "$check" --store files --store-dir "$tmp/s-without" --root 1 >"$tmp/out1" 2>&1
 [ $? -eq 1 ] || { echo "a study with no review passed the check"; cat "$tmp/out1"; exit 1; }
-node "$check" --store files --store-dir "$tmp/s-with" --root 1 >"$tmp/out2" 2>&1
+bun "$check" --store files --store-dir "$tmp/s-with" --root 1 >"$tmp/out2" 2>&1
 [ $? -eq 0 ] || { echo "a study with a complete review failed the check"; cat "$tmp/out2"; exit 1; }
 echo "study-review boundary: no review fails, a complete review passes"

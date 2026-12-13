@@ -7,12 +7,12 @@ check="$here/skills/store-contract/scripts/check-boundary.js"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # seed <out.json> <json-of-nodes-and-notes>
-mkseed() { node -e 'require("fs").writeFileSync(process.argv[1], process.argv[2])' "$1" "$2"; }
+mkseed() { bun -e 'require("fs").writeFileSync(process.argv[1], process.argv[2])' "$1" "$2"; }
 run() { # run <label> <want-exit> <skill> <seed-json-text> <item-id>
   local label="$1" want="$2" skill="$3" body="$4" item="$5" dir="$tmp/s-$RANDOM"
   mkseed "$tmp/seed.json" "$body"
-  node "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: $label"; exit 1; }
-  node "$check" --skill "$skill" --item "$item" --store files --store-dir "$dir" >"$tmp/out" 2>&1
+  bun "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: $label"; exit 1; }
+  bun "$check" --skill "$skill" --item "$item" --store files --store-dir "$dir" >"$tmp/out" 2>&1
   local got=$?
   [ "$got" -eq "$want" ] || { echo "FAIL $label: exit $got, want $want"; cat "$tmp/out"; exit 1; }
   echo "ok   $label (exit $got)"

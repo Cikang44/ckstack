@@ -19,14 +19,14 @@ base='{"nodes":[
  "notes":[]}'
 
 # mutate <js statements>: the clean study, changed by the statements (s is the parsed study).
-mutate() { node -e 'const s=JSON.parse(process.argv[1]); eval(process.argv[2]); process.stdout.write(JSON.stringify(s));' "$base" "$1"; }
+mutate() { bun -e 'const s=JSON.parse(process.argv[1]); eval(process.argv[2]); process.stdout.write(JSON.stringify(s));' "$base" "$1"; }
 
 # run <label> <want-exit> <study-json> [expected text in output]
 run() {
   local label="$1" want="$2" body="$3" expect="${4:-}" dir="$tmp/s-$RANDOM"
   printf '%s' "$body" > "$tmp/seed.json"
-  node "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: $label"; exit 1; }
-  node "$check" --store files --store-dir "$dir" >"$tmp/out" 2>&1
+  bun "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: $label"; exit 1; }
+  bun "$check" --store files --store-dir "$dir" >"$tmp/out" 2>&1
   local got=$?
   [ "$got" -eq "$want" ] || { echo "FAIL $label: exit $got, want $want"; cat "$tmp/out"; exit 1; }
   if [ -n "$expect" ] && ! grep -qF -- "$expect" "$tmp/out"; then
@@ -58,10 +58,10 @@ run "a study document citing a non-root is a defect" 1 "$(mutate 's.nodes.push({
 # edited by hand and is rebuilt from the Markdown.
 dir="$tmp/ro"
 printf '%s' "$base" > "$tmp/seed.json"
-node "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: read-only"; exit 1; }
+bun "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: read-only"; exit 1; }
 sources() { find "$dir" -type f ! -name index.sqlite -exec sha256sum {} + | sort; }
 before="$(sources)"
-node "$check" --store files --store-dir "$dir" >/dev/null 2>&1
+bun "$check" --store files --store-dir "$dir" >/dev/null 2>&1
 after="$(sources)"
 [ "$before" = "$after" ] || { echo "FAIL the checker changed the store's source files"; exit 1; }
 echo "ok   the checker leaves the store's source files unchanged"
@@ -85,7 +85,7 @@ run "a nested study with no ledger is a defect" 1 "$(mutate "$NEST; s.nodes=s.no
 run "a parentless canceled item is not a defect" 0 "$(mutate 's.nodes.push({id:"4",identifier:"APIPE-60",title:"[DEFERRED] stray",parent:null,labels:[],state:"canceled",body:""})')"
 
 # An unreadable store is not certified: exit 2, not a pass.
-node "$check" --store files --store-dir "$tmp/missing" >/dev/null 2>&1
+bun "$check" --store files --store-dir "$tmp/missing" >/dev/null 2>&1
 got=$?
 [ "$got" -eq 2 ] || { echo "FAIL an unreadable store: exit $got, want 2"; exit 1; }
 echo "ok   an unreadable store exits 2"

@@ -90,4 +90,42 @@ got=$?
 [ "$got" -eq 2 ] || { echo "FAIL an unreadable store: exit $got, want 2"; exit 1; }
 echo "ok   an unreadable store exits 2"
 
+# FR-012: a store that cannot be read is not certified. Exit 2, one line on standard error, and no stack trace.
+# A read that throws must not fall through to Node's default handler, which prints a stack and exits 1.
+# NODE_NO_WARNINGS hides Node's module-type notice, which is not part of the checker's output.
+uncertified_ok() { # <label> <stderr file>
+  local label="$1" err="$2" lines
+  grep -qE '^[[:space:]]+at ' "$err" && { echo "FAIL $label: a stack trace on standard error"; cat "$err"; exit 1; }
+  lines="$(grep -vc '^store: ' "$err")"
+  [ "$lines" -eq 1 ] || { echo "FAIL $label: want one message line on standard error, got $lines"; cat "$err"; exit 1; }
+  echo "ok   $label (exit 2, one line, no stack trace)"
+}
+
+# An unreachable itsaplan base: a closed loopback port, so every request is refused (as in test-key-not-printed.sh).
+keyfile="$tmp/unreachable-key"
+printf 'UNREACHABLE-KEY\n' > "$keyfile"
+chmod 600 "$keyfile"
+NODE_NO_WARNINGS=1 node "$check" --store itsaplan --project UNREACHABLE --base http://127.0.0.1:59993 --key-file "$keyfile" \
+  >"$tmp/unreach.out" 2>"$tmp/unreach.err"
+got=$?
+[ "$got" -eq 2 ] || { echo "FAIL an unreachable itsaplan store: exit $got, want 2"; cat "$tmp/unreach.err"; exit 1; }
+grep -qF -- "fetch failed" "$tmp/unreach.err" || { echo "FAIL an unreachable itsaplan store: the refused request is not named"; cat "$tmp/unreach.err"; exit 1; }
+uncertified_ok "an unreachable itsaplan store is not certified" "$tmp/unreach.err"
+
+# A files store whose node file is corrupt: the store cannot be read, so it is not certified, with the same output.
+dir="$tmp/corrupt-files"
+printf '%s' "$base" > "$tmp/seed.json"
+node "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: corrupt files store"; exit 1; }
+printf 'not a node file\n' > "$dir/nodes/1.md"
+NODE_NO_WARNINGS=1 node "$check" --store files --store-dir "$dir" >"$tmp/corrupt.out" 2>"$tmp/corrupt.err"
+got=$?
+[ "$got" -eq 2 ] || { echo "FAIL a corrupt files store: exit $got, want 2"; cat "$tmp/corrupt.err"; exit 1; }
+uncertified_ok "a corrupt files store is not certified" "$tmp/corrupt.err"
+
+# A missing files store is not certified either, and prints no stack trace.
+NODE_NO_WARNINGS=1 node "$check" --store files --store-dir "$tmp/missing" >"$tmp/missing.out" 2>"$tmp/missing.err"
+got=$?
+[ "$got" -eq 2 ] || { echo "FAIL a missing files store: exit $got, want 2"; cat "$tmp/missing.err"; exit 1; }
+uncertified_ok "a missing files store is not certified" "$tmp/missing.err"
+
 echo "all FR-017 checks passed"

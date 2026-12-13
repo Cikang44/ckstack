@@ -23,7 +23,7 @@ scripts default to `--store itsaplan`, and the protocol does not change between 
 | **Note** | An append-only remark on a node: id, body, `replyTo`, `createdAt` | never edited, never deleted once it carries a fact | comments on the ledger and on decisions |
 | **Fact** | A note on the `[LEDGER]` node whose body begins with its id (`**F1.7** …`) | the id is the first token; bodies are markdown | the unit of evidence; every citation resolves to one |
 | **Pointer** | A note on a `[Dk]` node containing `[LEDGER]` | a decision names where its evidence is | checked by the validator |
-| **Document** | Versioned text with an id, a title and an optional parent | writes compare the version they read | the study map, its register, and the report |
+| **Document** | Versioned text with an id, a title and an optional parent. The parent is a document or null: documents form a tree, as nodes do | writes compare the version they read | the study map, its register, and the report (a child of the map) |
 | **Register** | A `## Decision register` table in the map document: ID, Question, Outcome, Status, Basis | status is one of `proposed`, `accepted`, `superseded`, `open`; a superseded row names `replaced by Dn` | the one place a decision's state is read |
 | **Report** | The deliverable: a document that is a child of the map, or the body of a `[REPORT]` node | cites facts by id | checked for citations against the ledger |
 
@@ -68,6 +68,7 @@ certifying citations it could not see.
 4. **Ids are opaque.** Tools compare ids as strings; no tool parses an id for meaning.
 5. **Order is not relied on** except through `replyTo`. A caller matches by id.
 6. **Reads are scoped.** No operation reaches outside the scope it was created with.
+7. **Document parents form a tree.** A document's `parent` is a document or null, and no document is its own ancestor. `listDocuments({parent})` returns the children of a document. A study's reports and appendices are children of its map (store rules, "Study organisation", rule 8).
 
 ## 4. How the two solutions meet the operations
 

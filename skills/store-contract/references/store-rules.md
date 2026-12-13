@@ -57,6 +57,7 @@ rules it can see.
 5. Every parentless item is a study root, or carries a backlog, deferred or fr label. Those labels are not yet in the store vocabulary (section 6 of the contract), so until they are, every parentless non-study item is reported.
 6. Every study's items carry its study:<slug> label, in addition to the title tags.
 7. Two fact models exist. Each study says in its charter which one it uses: ledger comments (the default), or evolve-fact work items (the skill-evolution exception above).
+8. Study documents hang off their map. A document titled "Report" or "Appendix" has a "Study map" document as its parent, and a map is parentless. `check-study.js` reports a Report or Appendix that is not under a map (FR-021).
 
 ## Never
 

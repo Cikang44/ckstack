@@ -62,6 +62,13 @@ after="$(sources)"
 [ "$before" = "$after" ] || { echo "FAIL the checker changed the store's source files"; exit 1; }
 echo "ok   the checker leaves the store's source files unchanged"
 
+# Study documents hang off their map (FR-021): a Report or Appendix is a child of the study's Study map document.
+under_map="$(mutate 's.documents.push({"id":"12","title":"Report — fixture","parent":"10","text":"The report of APIPE-50."})')"
+run "a report under the study map passes" 0 "$under_map"
+run "a report with no parent is a defect" 1 "$(mutate 's.documents.push({"id":"12","title":"Report — fixture","parent":null,"text":"No map."})')" "is not under a study map"
+run "a report under a document that is not a map is a defect" 1 "$(mutate 's.documents.push({"id":"12","title":"Report — fixture","parent":"11","text":"Under the index."})')" "is not under a study map"
+run "an appendix under the study map passes" 0 "$(mutate 's.documents.push({"id":"12","title":"Appendix — fixture","parent":"10","text":"Recapture lists."})')"
+
 # An unreadable store is not certified: exit 2, not a pass.
 node "$check" --store files --store-dir "$tmp/missing" >/dev/null 2>&1
 got=$?

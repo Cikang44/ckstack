@@ -161,6 +161,10 @@ async function selfTest() {
   const doc = await store.readDocument("5");
   check(doc.text === "map v1" && doc.version === 1, "readDocument returns text and version");
   check((await store.searchDocuments("map")).ids.join() === "5", "search finds a document");
+  // Document parents form a tree (contract invariant 7): a child carries its parent and is listed under it.
+  await store.createDocument({ id: "6", title: "Report — study", parent: "5", text: "report" });
+  check((await store.readDocument("6")).parent === "5", "readDocument keeps a document's parent");
+  check((await store.listDocuments({ parent: "5" })).documents.map((d) => d.id).join() === "6", "listDocuments({parent}) returns the children of a document");
   await store.writeDocument("5", "map v2", 1);
   let stale = false;
   try {

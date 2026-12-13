@@ -151,6 +151,13 @@ for (const d of docs.filter((doc) => /^Study\b/.test(doc.title))) {
   }
 }
 
+// Check 6 (FR-021): a study's Report or Appendix document is a child of a Study map document. Study documents hang
+// off their map, so a reader finds a study's report from its map.
+const mapDocIds = new Set(docs.filter((d) => /^Study map/.test(d.title)).map((d) => String(d.id)));
+for (const d of docs.filter((doc) => /^(Report|Appendix)\b/.test(doc.title))) {
+  if (!mapDocIds.has(String(d.parent))) defects.push(`document "${d.title}" is not under a study map`);
+}
+
 if (defects.length) {
   for (const defect of defects) console.log(`DEFECT: ${defect}`);
   process.exit(1);

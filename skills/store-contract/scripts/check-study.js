@@ -55,6 +55,24 @@ const uncertified = (what) => {
   process.exit(2);
 };
 
+// A store read that throws (an unreachable itsaplan base, a files store that cannot be read) means the store cannot
+// be certified (FR-012). Each read the checker makes goes through this wrapper, so the error is reported as one line
+// on standard error with exit 2, not as an uncaught exception with a stack trace (which Node exits with status 1).
+// The defect rules are unchanged: only a read that throws is affected.
+const READS = ["listNodes", "listDocuments", "readNode", "readDocument", "listNotes"];
+for (const name of READS) {
+  const read = store[name].bind(store);
+  store[name] = async (...readArgs) => {
+    try {
+      return await read(...readArgs);
+    } catch (error) {
+      const first = String(error?.message ?? error).split("\n")[0];
+      console.error(`cannot certify: the store could not be read (${name}): ${first}`);
+      process.exit(2);
+    }
+  };
+}
+
 const BACKLOG_LABELS = ["backlog", "deferred", "fr"];
 const tokensOf = (n) => [n.identifier, n.id].filter((t) => t !== null && t !== undefined && t !== "").map(String);
 const label = (n) => n.identifier ?? n.id;

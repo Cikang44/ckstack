@@ -43,7 +43,8 @@ runtime_path="$bun_bin:$tmp/node-stub:$PATH"
 #   test-type-gate.sh: runs tsc, a Node-shebang dev tool, which the node stub would block; the store code is not involved.
 #   test-store-details-moved.sh: a one-time check that greps the whole repo, including the spec files that name it;
 #     it is deleted by the one-time-check replacement (T-005), so it is excluded only until then.
-excluded=(scripts/test-type-gate.sh scripts/test-store-details-moved.sh)
+#   test-oracle-count.sh, test-suite-time.sh: measurement checks that run the whole suite; they recurse through run-all-tests.sh.
+excluded=(scripts/test-type-gate.sh scripts/test-store-details-moved.sh scripts/test-oracle-count.sh scripts/test-suite-time.sh)
 is_excluded() { local e; for e in "${excluded[@]}"; do [ "$1" = "$e" ] && return 0; done; return 1; }
 
 passed=0

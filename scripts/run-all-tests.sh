@@ -3,13 +3,14 @@
 # under scripts/ and skills/*/scripts/. Prints each oracle's output in order. Runs them all, then exits 0 only if every
 # one exits 0. Otherwise it names each failing script and exits 1.
 #
-# Excluded: the two measurement checks. They call this runner and read its output and time, so running them here would
-# recurse. They are scripts/test-oracle-count.sh and scripts/test-suite-time.sh.
+# Excluded: the two measurement checks (they call this runner and read its output and time, so running them here would
+# recurse: scripts/test-oracle-count.sh and scripts/test-suite-time.sh), and scripts/test-runtime.sh, which runs every oracle
+# on bun and so would recurse through the measurement checks.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root" || exit 2
 
-excluded=(scripts/test-oracle-count.sh scripts/test-suite-time.sh)
+excluded=(scripts/test-oracle-count.sh scripts/test-suite-time.sh scripts/test-runtime.sh)
 
 shopt -s nullglob
 candidates=(scripts/test-*.sh skills/*/scripts/test-*.sh scripts/test_*.py skills/*/scripts/test_*.py)

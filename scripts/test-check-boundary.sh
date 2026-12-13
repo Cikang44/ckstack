@@ -3,7 +3,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 store="$here/skills/store-contract/scripts/study-store.js"
-check="$here/skills/store-contract/scripts/check-boundary.js"
+check="$here/skills/store-contract/scripts/check-boundary.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # seed <out.json> <json-of-nodes-and-notes>

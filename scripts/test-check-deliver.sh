@@ -3,7 +3,7 @@
 # budget is not exceeded, and the merge packet puts the oracle before the gates.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-check="$here/skills/store-contract/scripts/check-boundary.js"
+check="$here/skills/store-contract/scripts/check-boundary.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 frame="$tmp/frame.md"

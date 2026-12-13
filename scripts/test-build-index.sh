@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Oracle for FR-020 (APIPE): build-index.js regenerates only the marked block of the study index from the study
+# Oracle for FR-020 (APIPE): build-index.ts regenerates only the marked block of the study index from the study
 # roots and their maps, refuses an index with no markers, keeps hand text outside the markers, and leaves a
-# checker-clean index that check-study.js accepts.
+# checker-clean index that check-study.ts accepts.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 store="$here/skills/store-contract/scripts/study-store.js"
-check="$here/skills/store-contract/scripts/check-study.js"
-build="$here/skills/store-contract/scripts/build-index.js"
+check="$here/skills/store-contract/scripts/check-study.ts"
+build="$here/skills/store-contract/scripts/build-index.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Regenerates the study index from the study roots (FR-020, APIPE). The index is a document with a marked block:
  *
@@ -6,8 +6,8 @@
  *
  * Only that block is rewritten. Text outside the markers is hand text and is kept.
  *
- *   build-index.js --store files --store-dir <folder> --print [--states <file.json>]
- *   build-index.js --store itsaplan --project <key> --base <origin> --key-file <path> --write <doc id> [--states <file>]
+ *   build-index.ts --store files --store-dir <folder> --print [--states <file.json>]
+ *   build-index.ts --store itsaplan --project <key> --base <origin> --key-file <path> --write <doc id> [--states <file>]
  *
  * --print writes the block to stdout and writes nothing. --write <doc id> rewrites the block in that document
  * (compare-and-set on its version). --states is a JSON object mapping a root's identifier to its State text;
@@ -20,11 +20,33 @@
  * be certified. Every failure exits 2 with a message; none prints a stack trace.
  */
 import fs from "node:fs";
-import { openStore, StoreError } from "./study-store.js";
+import { StoreError } from "./common.js";
+// study-store.js is still JavaScript (converted in T-013), so TypeScript has no types for this import yet.
+// @ts-expect-error TS7016: drop this directive when study-store.ts exists (T-013)
+import { openStore } from "./study-store.js";
 import { studyName, studyRules } from "./study-rules.js";
 
+// The node and document records the store lists, and the calls this generator makes (store contract, section 3).
+interface NodeRecord {
+  id: string | number;
+  identifier?: string | null;
+  title: string;
+  parent?: string | number | null;
+}
+interface DocRecord {
+  id: string | number;
+  title: string;
+  parent?: string | number | null;
+}
+interface GeneratorStore {
+  listNodes(query?: { parent?: string; labels?: string[] }): Promise<{ complete: boolean; nodes: NodeRecord[] }>;
+  listDocuments(): Promise<{ complete: boolean; documents: DocRecord[] }>;
+  readDocument(id: string): Promise<{ text?: string | null; version?: string | number | null }>;
+  writeDocument(id: string, text: string, version: string | number | null | undefined): Promise<{ version?: string | number | null }>;
+}
+
 const args = process.argv.slice(2);
-const arg = (name) => {
+const arg = (name: string): string | undefined => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : undefined;
 };
@@ -32,40 +54,41 @@ const arg = (name) => {
 const START = "<!-- index:start -->";
 const END = "<!-- index:end -->";
 
-const fail = (message) => {
+// A function declaration, not a const: TypeScript only treats a call as "never returns" (for definite assignment)
+// when the callee is declared with an explicit type.
+function fail(message: string): never {
   console.error(message);
   process.exit(2);
-};
+}
 
-const label = (n) => n.identifier ?? n.id;
+const label = (n: { identifier?: string | null; id: string | number }): string | number => n.identifier ?? n.id;
 // The store's id is opaque (contract invariant 4): it is never matched in prose. A root is named by its identifier,
-// or by its exact title, the same rule as check-study.js.
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const cell = (text) => String(text).replace(/\|/g, "\\|");
-const numberOf = (n) => {
-  const m = /(\d+)$/.exec(label(n) ?? "");
+// or by its exact title, the same rule as check-study.ts.
+const cell = (text: unknown): string => String(text).replace(/\|/g, "\\|");
+const numberOf = (n: { identifier?: string | null; id: string | number }): number => {
+  const m = /(\d+)$/.exec(String(label(n) ?? ""));
   return m ? Number(m[1]) : Number.POSITIVE_INFINITY;
 };
 
-async function main() {
+async function main(): Promise<void> {
   const kind = arg("store");
   if (kind !== "files" && kind !== "itsaplan") {
-    fail("usage: build-index.js --store files --store-dir <folder> | --store itsaplan --project <key> --base <origin> --key-file <path>  (--print | --write <doc id>) [--states <file>]");
+    fail("usage: build-index.ts --store files --store-dir <folder> | --store itsaplan --project <key> --base <origin> --key-file <path>  (--print | --write <doc id>) [--states <file>]");
   }
   const writeId = arg("write");
   if (writeId !== undefined && writeId.startsWith("--")) fail("--write needs a document id, not a flag");
   if (writeId === undefined && !args.includes("--print")) fail("choose --print or --write <doc id>");
 
-  let states = {};
+  let states: Record<string, string> = {};
   if (arg("states")) {
     try {
-      states = JSON.parse(fs.readFileSync(arg("states"), "utf8"));
+      states = JSON.parse(fs.readFileSync(arg("states")!, "utf8")) as Record<string, string>;
     } catch (error) {
-      fail(`cannot read the states file: ${error.message}`);
+      fail(`cannot read the states file: ${(error as Error).message}`);
     }
   }
 
-  let store;
+  let store: GeneratorStore;
   try {
     const keyFile = arg("key-file");
     store = await openStore(
@@ -74,7 +97,7 @@ async function main() {
         : { kind, base: arg("base"), scope: arg("project"), key: keyFile ? fs.readFileSync(keyFile, "utf8").trim() : undefined },
     );
   } catch (error) {
-    fail(error instanceof StoreError ? error.message : `cannot open the store: ${error.message}`);
+    fail(error instanceof StoreError ? error.message : `cannot open the store: ${(error as Error).message}`);
   }
 
   const nodesRead = await store.listNodes();
@@ -84,7 +107,7 @@ async function main() {
   const nodes = nodesRead.nodes;
   const docs = docsRead.documents;
 
-  const childrenOf = (id) => nodes.filter((n) => n.parent === id);
+  const childrenOf = (id: string | number): NodeRecord[] => nodes.filter((n) => n.parent === id);
 
   // The index's children are the study maps; a map is titled with its study's name (FR-022).
   const indexIds = new Set(docs.filter((doc) => /^Study index/.test(doc.title)).map((doc) => String(doc.id)));
@@ -105,12 +128,12 @@ async function main() {
     const parts = [...maps.map((d) => `doc ${d.id}`), ...reports];
     const name = studyName(root);
     const id = label(root);
-    return `| ${cell(name)} | ${cell(id)} | ${ledger ? cell(label(ledger)) : "not found"} | ${parts.length ? parts.join("; ") : "not found"} | ${cell(states[id] ?? "not recorded")} |`;
+    return `| ${cell(name)} | ${cell(id)} | ${ledger ? cell(label(ledger)) : "not found"} | ${parts.length ? parts.join("; ") : "not found"} | ${cell(states[String(id)] ?? "not recorded")} |`;
   });
 
   const block = [
     START,
-    "Generated by `build-index.js` from the study roots. Change a study in the store, then regenerate; do not edit this table by hand.",
+    "Generated by `build-index.ts` from the study roots. Change a study in the store, then regenerate; do not edit this table by hand.",
     "",
     "| Study | Root | Ledger | Map or report | State |",
     "|---|---|---|---|---|",
@@ -123,11 +146,11 @@ async function main() {
     process.exit(0);
   }
 
-  let doc;
+  let doc: { text?: string | null; version?: string | number | null };
   try {
     doc = await store.readDocument(String(writeId));
   } catch (error) {
-    fail(error instanceof StoreError ? error.message : `cannot read doc ${writeId}: ${error.message}`);
+    fail(error instanceof StoreError ? error.message : `cannot read doc ${writeId}: ${(error as Error).message}`);
   }
   const text = doc.text ?? "";
   const start = text.indexOf(START);
@@ -143,9 +166,9 @@ async function main() {
     const written = await store.writeDocument(String(writeId), next, doc.version);
     console.log(`wrote doc ${writeId} version ${written.version}, ${roots.length} study root(s)`);
   } catch (error) {
-    fail(error instanceof StoreError ? error.message : `write refused: ${error.message}`);
+    fail(error instanceof StoreError ? error.message : `write refused: ${(error as Error).message}`);
   }
   process.exit(0);
 }
 
-main().catch((error) => fail(`cannot complete: ${error instanceof StoreError ? error.message : error.message}`));
+main().catch((error: unknown) => fail(`cannot complete: ${error instanceof StoreError ? error.message : (error as Error).message}`));

@@ -15,6 +15,10 @@
     "skills/store-contract/scripts/common.ts",
     "skills/store-contract/scripts/vocabulary.ts",
     "skills/store-contract/scripts/study-rules.ts",
-    "skills/store-contract/files/adapter.ts"
+    "skills/store-contract/files/adapter.ts",
+    "skills/store-contract/scripts/check-study.ts",
+    "skills/store-contract/scripts/build-index.ts",
+    "skills/store-contract/scripts/check-boundary.ts",
+    "skills/store-contract/files/schema.ts"
   ]
 }

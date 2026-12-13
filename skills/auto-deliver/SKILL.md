@@ -8,6 +8,8 @@ description: Carry one task (tier 1, 2 or 3) to a locally merged change by runni
 An orchestrator that runs a task to a local merge. It decides with rules, scripts and artefacts. Workers do the
 creative work. The only items a human decides are the ones that change this skill or the default branch.
 
+The integration branch is `integration/<feature>`, cut from the default branch when the feature starts. Slices merge into it, never into the default branch.
+
 Design decisions: the **worker writes the oracle**; the agent **may merge locally** into the integration branch;
 **tier 3 goes through auto-deliver**, and its approval is the orchestrator's gates, not a separate reviewer.
 
@@ -80,7 +82,7 @@ dependency may run in parallel.
 
 The orchestrator launches **one T3 thread per slice** with `t3_thread_launch`:
 
-- `workspaceStrategy`: `{ type: "worktree", branch: "ad/<feature>/<slice>", baseRef: "integration", startFromOrigin: false }`
+- `workspaceStrategy`: `{ type: "worktree", branch: "ad/<feature>/<slice>", baseRef: "integration/<feature>", startFromOrigin: false }`
   (the integration branch is local, so the base is local);
 - `runtimeMode`: `auto-accept-edits`.
 
@@ -116,7 +118,7 @@ When the thread finishes, the orchestrator runs its own checks from the worktree
    The base is the slice's base commit from `slices.json`, never the moving integration head. Read the gate's `ok`
    field from its JSON output: a gate that does not run counts as not passed.
 3. If the gates pass, merge locally:
-   `sliceloop.py merge --repo . --branch ad/<feature>/<slice> --into integration`. It refuses the default branch.
+   `sliceloop.py merge --repo . --branch ad/<feature>/<slice> --into integration/<feature>`. It refuses the default branch.
 4. If a gate fails, run `sliceloop.py attempt --state specs/<feature>/attempts.json --failure "<what failed>"`
    and launch a fresh worker for the same slice with the failure in its brief. Exit 1 means the budget of 3 is spent:
    stop with `stopped-budget`.
@@ -140,7 +142,7 @@ that could be split is split, not excepted.
 
 ### 6. Done
 
-When every slice is merged into `integration`, the orchestrator writes the merge packet: oracle first, then gate
+When every slice is merged into `integration/<feature>`, the orchestrator writes the merge packet: oracle first, then gate
 results, attempts, and what was not checked. Stop with `done-local`. It records each local merge as a comment on the
 item. The final merge to the default branch is human-only; the run then stops with `stopped-human`. Only then is the
 item marked done, and only after that merge is observed. The orchestrator never marks an item done on a local merge.
@@ -149,7 +151,7 @@ item marked done, and only after that merge is observed. The orchestrator never 
 
 | Reason | Meaning |
 |---|---|
-| `done-local` | every slice is merged into `integration`; the final merge is still open |
+| `done-local` | every slice is merged into `integration/<feature>`; the final merge is still open |
 | `stopped-human` | the final merge to the default branch is the human's |
 | `stopped-refused` | intake refused the prompt (a study, or not a task) |
 | `stopped-unfinished` | the frame could not be completed from the prompt, or the step cap was reached |

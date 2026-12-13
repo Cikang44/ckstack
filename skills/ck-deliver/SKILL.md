@@ -62,7 +62,9 @@ These are the owner's decisions, and they belong here, not in `ck-ship`.
   the default branch.
 - **The agent writes the oracle.** `ck-ship` says the author of the code must not author its oracle. Here it
   does, at every tier, so the reader of the merge packet is the only independent check. Read the oracle first.
-  At tier 3 the second human stays.
+  At tier 3 there is no second approval from a reviewer or a second human: the gates and the merge packet are the
+  approval. The final merge to the default branch stays with the human at every tier (owner decision, auto-deliver
+  cycle 1, APIPE-331).
 
 ## Never
 

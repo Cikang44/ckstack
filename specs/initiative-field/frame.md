@@ -10,4 +10,4 @@ Success measure: study-store.js --self-test passes with a check that a node crea
 
 Blast radius: tier 2. It changes the shared store contract and both adapters (files, itsaplan). No workflow skill changes behaviour.
 
-Tier confirmed by: jingglang (answered Tier 2 in the question asked in this session; the agent wrote this line from that answer, and the human to confirm it)
+Tier confirmed by: jingglang (confirmed Tier 2 in this session)

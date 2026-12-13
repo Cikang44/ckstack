@@ -12,5 +12,5 @@ done
 for f in validate-run.js post-facts.js check-review.js; do
   grep -q 'store-contract/scripts/study-store.js' "$root/skills/evidence-study/scripts/$f" || { echo "$f does not import the shared store"; exit 1; }
 done
-node "$root/skills/store-contract/scripts/study-store.js" --self-test >/dev/null || { echo "the moved store fails its self-test"; exit 1; }
+bun "$root/skills/store-contract/scripts/study-store.js" --self-test >/dev/null || { echo "the moved store fails its self-test"; exit 1; }
 echo "store home: implementation and MCP server are in store-contract; evidence tools import them"

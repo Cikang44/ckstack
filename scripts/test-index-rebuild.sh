@@ -21,7 +21,7 @@ cat > "$tmp/seed.json" <<'JSON'
  "documents":[{"id":"200","title":"registry note","parent":"100","text":"registry text for the store","version":1}],
  "notes":[{"nodeId":"101","id":"101-1","body":"bridge comment about ledgerwords"}]}
 JSON
-node "$facade" --seed "$store" "$tmp/seed.json" >/dev/null || fail "seed the store"
+bun "$facade" --seed "$store" "$tmp/seed.json" >/dev/null || fail "seed the store"
 
 # 2. The queries. The same script runs before and after the rebuild; it writes the results as JSON.
 cat > "$tmp/query.mjs" <<'JS'
@@ -44,7 +44,7 @@ const out = {
 store.close();
 fs.writeFileSync(process.env.OUT, `${JSON.stringify(out, null, 2)}\n`);
 JS
-query() { FACADE="$facade" STORE_DIR="$store" OUT="$1" node "$tmp/query.mjs" || fail "query run ($1)"; }
+query() { FACADE="$facade" STORE_DIR="$store" OUT="$1" bun "$tmp/query.mjs" || fail "query run ($1)"; }
 
 # 3. Record the results from the index built on the first open after seeding.
 query "$tmp/before.json"
@@ -56,7 +56,7 @@ query "$tmp/after.json"
 [ -e "$store/index.sqlite" ] || fail "index.sqlite rebuilt on reopen"
 
 # 5. The results are non-empty, so the comparison is not vacuous, and the rebuilt results equal the recorded ones.
-node -e '
+bun -e '
   const fs = require("node:fs");
   const before = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   const ids = (rows) => rows.map((r) => r.id);

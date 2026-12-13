@@ -4,23 +4,12 @@
 # and a node stub that fails loudly, so a node call anywhere in an oracle's process tree also fails the check.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-oracles=(
-  scripts/test-build-index.sh
-  scripts/test-check-boundary.sh
-  scripts/test-check-conductor.sh
-  scripts/test-check-deliver.sh
-  scripts/test-check-review.sh
-  scripts/test-check-study.sh
-  scripts/test-default-folder.sh
-  scripts/test-explicit-store.sh
-  scripts/test-mcp-store-arg.sh
-  scripts/test-solution-split.sh
-  scripts/test-store-mcp.sh
-  scripts/test-study-gate.sh
-  scripts/test-vocabulary-check.sh
-  scripts/test-vocabulary-contract.sh
-  skills/evidence-study/scripts/test-files-store.sh
-)
+oracles=()
+# Every oracle in the repository, not a fixed list: a new oracle must not escape the runtime check.
+for f in scripts/test-*.sh skills/*/scripts/test-*.sh; do
+  [ "$(basename "$f")" = "test-runtime.sh" ] && continue
+  oracles+=("$f")
+done
 fail=0
 
 # Part 1: node as a command. Command position: line start, after $( ( | & ; { or a quote, or after env -u VAR.
@@ -50,8 +39,16 @@ runtime_path="$bun_bin:$tmp/node-stub:$PATH"
 [ "$(PATH="$runtime_path" command -v bun)" = "$bun_bin/bun" ] || { echo "FAIL bun is not first on PATH"; exit 1; }
 [ "$(PATH="$runtime_path" command -v node)" = "$tmp/node-stub/node" ] || { echo "FAIL node stub is not in place"; exit 1; }
 
+# Oracles excluded from the bun run (Part 2 only; Part 1 still scans them). Each exclusion is named with its reason.
+#   test-type-gate.sh: runs tsc, a Node-shebang dev tool, which the node stub would block; the store code is not involved.
+#   test-store-details-moved.sh: a one-time check that greps the whole repo, including the spec files that name it;
+#     it is deleted by the one-time-check replacement (T-005), so it is excluded only until then.
+excluded=(scripts/test-type-gate.sh scripts/test-store-details-moved.sh)
+is_excluded() { local e; for e in "${excluded[@]}"; do [ "$1" = "$e" ] && return 0; done; return 1; }
+
 passed=0
 for f in "${oracles[@]}"; do
+  if is_excluded "$f"; then echo "skip $f (excluded from the bun run; see the header of this check)"; continue; fi
   out="$(cd "$root" && env PATH="$runtime_path" bash "$root/$f" 2>&1)"
   rc=$?
   if [ "$rc" -eq 0 ]; then

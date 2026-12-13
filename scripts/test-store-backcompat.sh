@@ -38,5 +38,5 @@ try {
 console.log(`store backcompat: ${actual.nodes.nodes.length} nodes and ${actual.documents.documents.length} documents from the pre-change store match the recorded results`);
 JS
 
-node "$tmp/compare.mjs" "$store" "$tmp/store" "$expected" || exit 1
+bun "$tmp/compare.mjs" "$store" "$tmp/store" "$expected" || exit 1
 echo "PASS: scripts/test-store-backcompat.sh"

@@ -59,17 +59,9 @@ const isRoot = (n) => (n.parent === null || n.parent === undefined) && /^\[STUDY
 const tokensOf = (n) => [n.identifier, n.id].filter((t) => t !== null && t !== undefined && t !== "").map(String);
 const label = (n) => n.identifier ?? n.id;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// A map names its root by identifier or by the root's exact title (maps in this project link by title). The store's
-// id is opaque and is never matched in prose: a bare "1" in a map is not a mention of the root whose id is 1.
-const namesIn = (text, n) =>
-  (n.identifier ? new RegExp(`(^|[^A-Za-z0-9-])${escapeRe(String(n.identifier))}(?![0-9])`).test(text) : false) ||
-  (n.title !== "" && text.includes(n.title));
-// A map is its root's when its title names the root. A map whose title names no root is attributed by its text.
-// The rule is the same as build-index.js (FR-020), so the index and the checker agree.
-const mapsFor = (root, maps) => {
-  const titleNamesARoot = (m) => roots.some((r) => namesIn(m.title ?? "", r));
-  return maps.filter((m) => namesIn(m.title ?? "", root) || (!titleNamesARoot(m) && namesIn(m.text ?? "", root)));
-};
+// A study's name is its root's title without the [STUDY] tag. A study map is a child of the study index, and its title
+// is exactly that name (FR-022): the index is the entry point, so the map carries no "Study map" prefix.
+const studyName = (n) => n.title.replace(/^\[STUDY\]\s*/, "");
 
 // The index's root column: the first table whose header has a "Root" cell.
 function indexRootCells(text) {
@@ -92,14 +84,12 @@ const docs = docsRead.documents;
 const roots = nodes.filter(isRoot);
 const childrenOf = (id) => nodes.filter((n) => n.parent === id);
 
-// Documents that may hold a map or an index are read in full; the others are not needed.
-const readDoc = async (d) => store.readDocument(d.id);
-const mapDocs = [];
+// The study index is read in full, because it holds the root table. Its children are the study maps.
 const indexDocs = [];
-for (const d of docs) {
-  if (/^Study map/.test(d.title)) mapDocs.push(await readDoc(d));
-  if (/^Study index/.test(d.title)) indexDocs.push(await readDoc(d));
-}
+for (const d of docs) if (/^Study index/.test(d.title)) indexDocs.push(await store.readDocument(d.id));
+const indexIdSet = new Set(indexDocs.map((d) => String(d.id)));
+const underIndex = docs.filter((d) => indexIdSet.has(String(d.parent)));
+const mapsFor = (root) => underIndex.filter((d) => d.title === studyName(root));
 
 // Checks 1 to 3, per root.
 const indexCells = indexDocs.map((d) => indexRootCells(d.text ?? "")).filter((c) => c !== null).flat();
@@ -122,7 +112,7 @@ for (const root of roots) {
     }
   }
 
-  if (!mapsFor(root, mapDocs).length) defects.push(`no map for ${name}`);
+  if (!mapsFor(root).length) defects.push(`no map for ${name}`);
 
   if (indexDocs.length && !indexCells.some((cell) => tokensOf(root).includes(cell))) {
     defects.push(`no index row for ${name}`);
@@ -132,6 +122,16 @@ for (const root of roots) {
 // Check 3, the other direction: an index row must name a root.
 for (const cell of indexCells) {
   if (!roots.some((root) => tokensOf(root).includes(cell))) defects.push(`index row ${cell} names no study root`);
+}
+
+// Check 3b (FR-022): a study map is titled with its study's name and sits under the study index. The "Study map"
+// prefix is not used, and nothing under the index is a page that names no study.
+for (const d of docs) {
+  if (/^Study map/.test(d.title)) defects.push(`document "${d.title}" uses the "Study map" prefix; name a study map after its study`);
+}
+const rootNames = new Set(roots.map(studyName));
+for (const d of underIndex) {
+  if (!rootNames.has(d.title)) defects.push(`document "${d.title}" is under the study index but names no study root`);
 }
 
 // Check 4: every parentless node is a study root or carries a backlog, deferred or fr label.
@@ -153,7 +153,7 @@ for (const d of docs.filter((doc) => /^Study\b/.test(doc.title))) {
 
 // Check 6 (FR-021): a study's Report or Appendix document is a child of a Study map document. Study documents hang
 // off their map, so a reader finds a study's report from its map.
-const mapDocIds = new Set(docs.filter((d) => /^Study map/.test(d.title)).map((d) => String(d.id)));
+const mapDocIds = new Set(roots.flatMap((r) => mapsFor(r).map((d) => String(d.id))));
 for (const d of docs.filter((doc) => /^(Report|Appendix)\b/.test(doc.title))) {
   if (!mapDocIds.has(String(d.parent))) defects.push(`document "${d.title}" is not under a study map`);
 }

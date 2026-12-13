@@ -20,8 +20,8 @@ base='{"nodes":[
  {"id":"5","identifier":"APIPE-61","title":"[CHARTER] fixture two","parent":"4","labels":[],"body":"Question: is the map found by identifier?"},
  {"id":"6","identifier":"APIPE-62","title":"[LEDGER] Facts","parent":"4","labels":[],"body":""}],
  "documents":[
- {"id":"10","title":"Study map — fixture one","parent":null,"text":"The map of APIPE-50."},
- {"id":"12","title":"Study map — fixture two","parent":null,"text":"Register for APIPE-60."},
+ {"id":"10","title":"fixture one","parent":"11","text":"The map of APIPE-50."},
+ {"id":"12","title":"fixture two","parent":"11","text":"Register for APIPE-60."},
  {"id":"11","title":"Study index — fixture","parent":null,"text":"Hand intro: kept.\n\n<!-- index:start -->\n| Study | Root | Ledger | Map | State |\n|---|---|---|---|---|\n| old | APIPE-23 | not found | not found | stale |\n<!-- index:end -->\n\nHand footer: kept.\n"}],
  "notes":[]}'
 
@@ -91,11 +91,12 @@ grep -q 'complete; D1 accepted' "$tmp/st" || fail "the state file fills the Stat
 grep -q 'not recorded' "$tmp/st" || fail "a root with no state entry says not recorded" "$tmp/st"
 echo "ok   states: from the file, or not recorded"
 
-# 7. A map is attributed by identifier or exact title only. A bare numeric id in prose is not a mention.
-dir="$(seed bareid "$(mutate 's.documents[0].text="Covers item 1 and 2025 figures."')")"
-node "$build" --store files --store-dir "$dir" --print >"$tmp/bare" 2>&1 || fail "print with a bare-id map exits 0" "$tmp/bare"
-grep -q '| APIPE-50 | APIPE-52 | not found |' "$tmp/bare" || fail "a map that shares only the bare id 1 is not listed for APIPE-50" "$tmp/bare"
-echo "ok   bare id: a map that only mentions the id is not this root's map"
+# 7. A map is a child of the study index. A map that is not under the index is not listed for its study.
+orph="$(mutate 's.documents[0].parent=null')"
+dir="$(seed bareid "$orph")"
+node "$build" --store files --store-dir "$dir" --print >"$tmp/bare" 2>&1 || fail "print with an orphan map exits 0" "$tmp/bare"
+grep -q '| APIPE-50 | APIPE-52 | not found |' "$tmp/bare" || fail "a map not under the index is not listed for APIPE-50" "$tmp/bare"
+echo "ok   orphan map: not listed for its study"
 
 # 8. Reports are listed with their map: a [REPORT] child node, and a Report document whose parent is the map.
 rep="$(mutate 's.nodes.push({"id":"7","identifier":"APIPE-70","title":"[REPORT] fixture one","parent":"1","labels":[],"body":""}); s.documents.push({"id":"13","title":"Report — fixture one","parent":"10","text":"The report of APIPE-50."})')"
@@ -113,12 +114,12 @@ node "$build" --store files --store-dir "$dir" --write --print >"$tmp/e2" 2>&1
 [ "$?" -eq 2 ] || fail "--write followed by a flag exits 2" "$tmp/e2"
 echo "ok   errors: exit 2, no stack trace, flag is not an id"
 
-# 10. A map is attributed by its title first. A map titled for one root but citing another in its text is not the other's map.
-tm="$(mutate 's.documents[0].title="Study map: [STUDY] fixture one"; s.documents[0].text="Reading order; cites APIPE-60 for comparison."; s.documents[1].text="Register for APIPE-62 only."')"
+# 10. A map is its study's by its title, under the index. Its text does not decide which study it is.
+tm="$(mutate 's.documents[0].title="fixture two"; s.documents[0].text="Cites APIPE-50 for comparison."; s.documents[1].title="fixture three"')"
 dir="$(seed titled "$tm")"
 node "$build" --store files --store-dir "$dir" --print >"$tmp/titled" 2>&1 || fail "print with a titled map exits 0" "$tmp/titled"
-grep -q '| APIPE-50 | APIPE-52 | doc 10 |' "$tmp/titled" || fail "a map titled for APIPE-50 is listed for APIPE-50 even though its text cites APIPE-60" "$tmp/titled"
-grep -q '| APIPE-60 | APIPE-62 | doc 10' "$tmp/titled" && fail "a map titled for APIPE-50 is not listed for APIPE-60" "$tmp/titled"
-echo "ok   titled map: attributed by its title, not by a citation in its text"
+grep -q '| APIPE-60 | APIPE-62 | doc 10 |' "$tmp/titled" || fail "a map titled with study two's name is listed for APIPE-60" "$tmp/titled"
+grep -q '| APIPE-50 | APIPE-52 | not found |' "$tmp/titled" || fail "a map that cites APIPE-50 in its text is not listed for APIPE-50" "$tmp/titled"
+echo "ok   titled map: attributed by its name under the index, not by its text"
 
 echo "build-index: all cases pass"

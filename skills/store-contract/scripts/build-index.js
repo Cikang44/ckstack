@@ -13,7 +13,7 @@
  * (compare-and-set on its version). --states is a JSON object mapping a root's identifier to its State text;
  * a root with no entry says "not recorded".
  *
- * A root's Map or report cell lists: the "Study map" documents that name the root by identifier or exact title;
+ * A root's Map or report cell lists: the study maps (children of the study index, titled with the study's name);
  * the "Report" documents whose parent is one of those maps; and the [REPORT] children of the root.
  *
  * Exit 0: printed, written, or unchanged. Exit 2: the store, a read, the marker check or the arguments could not
@@ -41,15 +41,9 @@ const label = (n) => n.identifier ?? n.id;
 // The store's id is opaque (contract invariant 4): it is never matched in prose. A root is named by its identifier,
 // or by its exact title, the same rule as check-study.js.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const namesIn = (text, n) =>
-  (n.identifier ? new RegExp(`(^|[^A-Za-z0-9-])${escapeRe(String(n.identifier))}(?![0-9])`).test(text) : false) ||
-  (n.title !== "" && text.includes(n.title));
-// A map is its root's when its title names the root. Only a map whose title names no root is attributed by its text,
-// so a map titled for one study is not claimed by another study it cites.
-const mapsFor = (root, maps, roots) => {
-  const titleNamesARoot = (m) => roots.some((r) => namesIn(m.title, r));
-  return maps.filter((m) => namesIn(m.title, root) || (!titleNamesARoot(m) && namesIn(m.text, root)));
-};
+// A study's name is its root's title without the [STUDY] tag. A study map is a child of the study index and is
+// titled exactly with that name (FR-022), so the index's children identify the maps and no text is searched.
+const studyName = (n) => n.title.replace(/^\[STUDY\]\s*/, "");
 const cell = (text) => String(text).replace(/\|/g, "\\|");
 const numberOf = (n) => {
   const m = /(\d+)$/.exec(label(n) ?? "");
@@ -97,18 +91,16 @@ async function main() {
   const childrenOf = (id) => nodes.filter((n) => n.parent === id);
 
   // Map documents are read in full, because a map names its root in its text.
-  const mapDocs = [];
-  for (const d of docs.filter((doc) => /^Study map/.test(doc.title))) {
-    const read = await store.readDocument(d.id);
-    mapDocs.push({ id: String(d.id), title: d.title, text: read.text ?? "" });
-  }
+  const indexIds = new Set(docs.filter((doc) => /^Study index/.test(doc.title)).map((doc) => String(doc.id)));
+  const underIndex = docs.filter((doc) => indexIds.has(String(doc.parent)));
+  const mapsFor = (root) => underIndex.filter((doc) => doc.title === studyName(root));
   const reportDocs = docs.filter((doc) => /^Report/.test(doc.title));
 
   const rows = roots.map((root) => {
     const kids = childrenOf(root.id);
     const ledger = kids.find((n) => /^\[LEDGER\]/.test(n.title));
-    const maps = mapsFor(root, mapDocs, roots);
-    const mapIds = maps.map((d) => d.id);
+    const maps = mapsFor(root);
+    const mapIds = maps.map((d) => String(d.id));
     const reports = [
       ...reportDocs.filter((d) => mapIds.includes(String(d.parent))).map((d) => `report doc ${d.id}`),
       ...kids.filter((n) => /^\[REPORT\]/.test(n.title)).map((n) => `report ${label(n)}`),

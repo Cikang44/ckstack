@@ -14,7 +14,7 @@ base='{"nodes":[
  {"id":"2","identifier":"APIPE-51","title":"[CHARTER] fixture","parent":"1","labels":[],"body":"Question: does the checker hold?"},
  {"id":"3","identifier":"APIPE-52","title":"[LEDGER] Facts","parent":"1","labels":[],"body":""}],
  "documents":[
- {"id":"10","title":"Study map — fixture","parent":null,"text":"The map of APIPE-50: reading order and register."},
+ {"id":"10","title":"fixture root","parent":"11","text":"The map of APIPE-50: reading order and register."},
  {"id":"11","title":"Study index","parent":null,"text":"| Study | Root | Ledger | Map |\n|---|---|---|---|\n| fixture | APIPE-50 | APIPE-52 | doc 10 |\n"}],
  "notes":[]}'
 
@@ -37,10 +37,14 @@ run() {
 
 run "a complete study passes" 0 "$base"
 run "no map document is a defect" 1 "$(mutate 's.documents=s.documents.filter(d=>d.id!=="10")')" "no map for APIPE-50"
-run "a map naming its root by title passes" 0 "$(mutate 's.documents[0].text="Root: [STUDY] fixture root. Reading order."')"
-run "a map that shares only the bare id is no map for its root" 1 "$(mutate 's.documents[0].text="Covers item 1 and 2025 figures."')" "no map for APIPE-50"
-run "a map titled for its root passes even when its text cites another root" 0 "$(mutate 's.documents[0].title="Study map: [STUDY] fixture root"; s.documents[0].text="Reading order; cites APIPE-60."')"
-run "a map naming a root title that no longer exists is a defect" 1 "$(mutate 's.documents[0].text="Root: [STUDY] an older title of this study."')" "no map for APIPE-50"
+# A study map is a child of the study index, titled with its study's name (the root title without "[STUDY] ").
+run "a map titled with its study's name, under the index, passes" 0 "$base"
+run "a map not under the study index is no map for its root" 1 "$(mutate 's.documents[0].parent=null')" "no map for APIPE-50"
+run "a map titled with the Study map prefix is a defect" 1 "$(mutate 's.documents[0].title="Study map: fixture root"')" 'uses the "Study map" prefix'
+run "a map titled with another name is no map for its root" 1 "$(mutate 's.documents[0].title="fixture root (old)"')" "no map for APIPE-50"
+run "a map whose text names the root but whose title does not is no map" 1 "$(mutate 's.documents[0].title="fixture page"; s.documents[0].text="Root: [STUDY] fixture root."')" "no map for APIPE-50"
+run "a map's text does not decide its study" 0 "$(mutate 's.documents[0].text="Reading order; cites APIPE-60 for comparison."')"
+run "a document under the index that names no study is a defect" 1 "$(mutate 's.documents.push({"id":"12","title":"A page that is not a study","parent":"11","text":""})')" 'is under the study index but names no study root'
 run "no ledger is a defect" 1 "$(mutate 's.nodes=s.nodes.filter(n=>n.id!=="3")')" "no ledger for APIPE-50"
 run "an empty charter with no notes is a defect" 1 "$(mutate 's.nodes[1].body=""')" "charter APIPE-51 has an empty body"
 run "a root with no index row is a defect" 1 "$(mutate 's.documents[1].text="| Study | Root |\n|---|---|\n"')" "no index row for APIPE-50"

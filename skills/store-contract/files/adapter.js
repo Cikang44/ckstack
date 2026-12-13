@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { Database } from "bun:sqlite";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/bun-sqlite";
 import { StoreError, idOf } from "../scripts/common.js";
+import { entries, labels as labelTable } from "./schema.ts";
 
 // ---------------------------------------------------------------- files
 
@@ -67,15 +70,17 @@ export function filesStore({ dir }) {
   const docsDir = path.join(root, "documents");
   const notesDir = path.join(root, "notes");
   const lockPath = path.join(root, ".lock");
-  const db = new DatabaseSync(path.join(root, "index.sqlite"));
+  // The bun:sqlite handle is the client; db is Drizzle over it. DDL, PRAGMA and the FTS5 queries stay raw SQL.
+  const client = new Database(path.join(root, "index.sqlite"));
+  const db = drizzle(client);
   // Trigram tokens give case-insensitive substring matching (the itsaplan search rule). Words shorter than
   // three characters cannot use a trigram, so they are matched with instr() over the same indexed text.
   // The index is derived from the files, so an index of another schema version is dropped and rebuilt.
   const SCHEMA = 5;
-  if (db.prepare("PRAGMA user_version").get().user_version !== SCHEMA) {
-    db.exec("DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS labels; DROP TABLE IF EXISTS entries;");
+  if (client.prepare("PRAGMA user_version").get().user_version !== SCHEMA) {
+    client.exec("DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS labels; DROP TABLE IF EXISTS entries;");
   }
-  db.exec(`
+  client.exec(`
     CREATE TABLE IF NOT EXISTS entries (kind TEXT, id TEXT, parent TEXT, title TEXT, version INTEGER, hash TEXT, archived INTEGER DEFAULT 0, state TEXT, initiative TEXT, PRIMARY KEY (kind, id));
     CREATE TABLE IF NOT EXISTS labels (kind TEXT, id TEXT, label TEXT, PRIMARY KEY (kind, id, label));
     CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(kind UNINDEXED, id UNINDEXED, body, tokenize = 'trigram');
@@ -120,16 +125,16 @@ export function filesStore({ dir }) {
   // ---- the index, derived from the files
 
   function removeRows(kind, key) {
-    db.prepare("DELETE FROM entries WHERE kind = ? AND id = ?").run(kind, key);
-    db.prepare("DELETE FROM labels WHERE kind = ? AND id = ?").run(kind, key);
-    db.prepare("DELETE FROM fts WHERE kind = ? AND id = ?").run(kind, key);
+    db.delete(entries).where(and(eq(entries.kind, kind), eq(entries.id, key))).run();
+    db.delete(labelTable).where(and(eq(labelTable.kind, kind), eq(labelTable.id, key))).run();
+    db.run(sql`DELETE FROM fts WHERE kind = ${kind} AND id = ${key}`);
   }
 
   function putRows(kind, key, { parent, title, version, hash, labels = [], text, archived = false, state = null, initiative = null }) {
     removeRows(kind, key);
-    db.prepare("INSERT INTO entries (kind, id, parent, title, version, hash, archived, state, initiative) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(kind, key, parent, title, version, hash, archived ? 1 : 0, state, initiative);
-    for (const label of labels) db.prepare("INSERT INTO labels (kind, id, label) VALUES (?, ?, ?)").run(kind, key, String(label));
-    db.prepare("INSERT INTO fts (kind, id, body) VALUES (?, ?, ?)").run(kind, key, text);
+    db.insert(entries).values({ kind, id: key, parent: parent ?? null, title: title ?? null, version: version ?? null, hash: hash ?? null, archived: archived ? 1 : 0, state: state ?? null, initiative: initiative ?? null }).run();
+    for (const label of labels) db.insert(labelTable).values({ kind, id: key, label: String(label) }).run();
+    db.run(sql`INSERT INTO fts (kind, id, body) VALUES (${kind}, ${key}, ${text})`);
   }
 
   function indexNode(nodeId) {
@@ -160,7 +165,7 @@ export function filesStore({ dir }) {
   /** Brings the index in line with the files: reindexes what changed and drops rows whose files are gone. */
   function reconcile() {
     const seen = { node: new Set(), document: new Set(), note: new Set() };
-    const row = (kind, key) => db.prepare("SELECT hash FROM entries WHERE kind = ? AND id = ?").get(kind, key);
+    const row = (kind, key) => db.select({ hash: entries.hash }).from(entries).where(and(eq(entries.kind, kind), eq(entries.id, key))).get();
     for (const f of mdFiles(nodesDir)) {
       const nodeId = f.slice(0, -3);
       seen.node.add(nodeId);
@@ -186,7 +191,7 @@ export function filesStore({ dir }) {
       }
     }
     for (const kind of Object.keys(seen)) {
-      for (const r of db.prepare("SELECT id FROM entries WHERE kind = ?").all(kind)) {
+      for (const r of db.select({ id: entries.id }).from(entries).where(eq(entries.kind, kind)).all()) {
         if (!seen[kind].has(r.id)) removeRows(kind, r.id);
       }
     }
@@ -197,30 +202,32 @@ export function filesStore({ dir }) {
 
   const words = (text) => String(text ?? "").trim().split(/\s+/).filter(Boolean);
 
+  // The FTS5 queries stay raw SQL (DEC-004). Three or more characters use the trigram MATCH; shorter ones use instr().
+  function ftsIds(kind, text) {
+    const rows = [...text].length >= 3
+      ? db.all(sql`SELECT id FROM fts WHERE kind = ${kind} AND fts MATCH ${`"${text.replace(/"/g, '""')}"`}`)
+      : db.all(sql`SELECT id FROM fts WHERE kind = ${kind} AND instr(lower(body), lower(${text})) > 0`);
+    return rows.map((r) => r.id);
+  }
+
   function idsMatching(kind, word) {
-    const rows = [...word].length >= 3
-      ? db.prepare("SELECT id FROM fts WHERE kind = ? AND fts MATCH ?").all(kind, `"${word.replace(/"/g, '""')}"`)
-      : db.prepare("SELECT id FROM fts WHERE kind = ? AND instr(lower(body), lower(?)) > 0").all(kind, word);
-    return new Set(rows.map((r) => r.id));
+    return new Set(ftsIds(kind, word));
   }
 
   /** Document search: the whole trimmed query, as one case-insensitive substring. */
   function phrase(kind, text) {
     const q = String(text ?? "").trim();
     if (q === "") return { ids: [], partial: false };
-    const rows = [...q].length >= 3
-      ? db.prepare("SELECT id FROM fts WHERE kind = ? AND fts MATCH ?").all(kind, `"${q.replace(/"/g, '""')}"`)
-      : db.prepare("SELECT id FROM fts WHERE kind = ? AND instr(lower(body), lower(?)) > 0").all(kind, q);
-    return { ids: rows.map((r) => r.id).sort(), partial: false };
+    return { ids: ftsIds(kind, q).sort(), partial: false };
   }
 
   function search(kind, text, { fallback = true, nodeId } = {}) {
     const ws = words(text);
     if (ws.length === 0) return { ids: [], partial: false };
     const sets = ws.map((w) => idsMatching(kind, w));
-    let and = sets[0];
-    for (const s of sets.slice(1)) and = new Set([...and].filter((x) => s.has(x)));
-    let ids = [...and];
+    let both = sets[0];
+    for (const s of sets.slice(1)) both = new Set([...both].filter((x) => s.has(x)));
+    let ids = [...both];
     let partial = false;
     if (ids.length === 0 && fallback) {
       partial = true;
@@ -232,25 +239,20 @@ export function filesStore({ dir }) {
 
   // Filters over the index: parent (exact) and labels (all must match), as list_issues does.
   function listRows(kind, { parent, labels = [], includeArchived = false } = {}) {
-    let sql = "SELECT id, parent, title, state, initiative FROM entries WHERE kind = ?";
-    const args = [kind];
-    if (kind === "node" && !includeArchived) sql += " AND archived = 0";
-    if (parent !== undefined) {
-      sql += " AND parent IS ?";
-      args.push(parent === null ? null : String(parent));
-    }
+    const conds = [eq(entries.kind, kind)];
+    if (kind === "node" && !includeArchived) conds.push(eq(entries.archived, 0));
+    if (parent !== undefined) conds.push(parent === null ? isNull(entries.parent) : eq(entries.parent, String(parent)));
     for (const label of labels) {
-      sql += " AND id IN (SELECT id FROM labels WHERE kind = ? AND label = ?)";
-      args.push(kind, String(label));
+      conds.push(inArray(entries.id, db.select({ id: labelTable.id }).from(labelTable).where(and(eq(labelTable.kind, kind), eq(labelTable.label, String(label))))));
     }
-    sql += " ORDER BY id";
-    return db.prepare(sql).all(...args).map((r) => ({
+    const rows = db.select({ id: entries.id, parent: entries.parent, title: entries.title, state: entries.state, initiative: entries.initiative }).from(entries).where(and(...conds)).orderBy(entries.id).all();
+    return rows.map((r) => ({
       id: r.id,
       parent: r.parent,
       title: r.title,
       state: r.state ?? null,
       initiative: r.initiative ?? null,
-      labels: db.prepare("SELECT label FROM labels WHERE kind = ? AND id = ? ORDER BY label").all(kind, r.id).map((x) => x.label),
+      labels: db.select({ label: labelTable.label }).from(labelTable).where(and(eq(labelTable.kind, kind), eq(labelTable.id, r.id))).orderBy(asc(labelTable.label)).all().map((x) => x.label),
     }));
   }
 
@@ -406,7 +408,7 @@ export function filesStore({ dir }) {
     },
 
     close() {
-      db.close();
+      client.close();
     },
   };
 }

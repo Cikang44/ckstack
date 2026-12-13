@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Oracle for FR-020 (APIPE): build-index.js regenerates only the marked block of the study index from the study
+# roots and their maps, refuses an index with no markers, keeps hand text outside the markers, and leaves a
+# checker-clean index that check-study.js accepts.
+set -u
+here="$(cd "$(dirname "$0")/.." && pwd)"
+store="$here/skills/store-contract/scripts/study-store.js"
+check="$here/skills/store-contract/scripts/check-study.js"
+build="$here/skills/store-contract/scripts/build-index.js"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# Two complete studies (charter with body, ledger, map naming the root) and a hand-written index that still holds a
+# row for APIPE-23, which is not a root. The index block sits between markers; hand text sits outside them.
+base='{"nodes":[
+ {"id":"1","identifier":"APIPE-50","title":"[STUDY] fixture one","parent":null,"labels":[],"body":"root"},
+ {"id":"2","identifier":"APIPE-51","title":"[CHARTER] fixture one","parent":"1","labels":[],"body":"Question: does the index hold?"},
+ {"id":"3","identifier":"APIPE-52","title":"[LEDGER] Facts","parent":"1","labels":[],"body":""},
+ {"id":"4","identifier":"APIPE-60","title":"[STUDY] fixture two","parent":null,"labels":[],"body":"root"},
+ {"id":"5","identifier":"APIPE-61","title":"[CHARTER] fixture two","parent":"4","labels":[],"body":"Question: is the map found by identifier?"},
+ {"id":"6","identifier":"APIPE-62","title":"[LEDGER] Facts","parent":"4","labels":[],"body":""}],
+ "documents":[
+ {"id":"10","title":"Study map — fixture one","parent":null,"text":"The map of APIPE-50."},
+ {"id":"12","title":"Study map — fixture two","parent":null,"text":"Register for APIPE-60."},
+ {"id":"11","title":"Study index — fixture","parent":null,"text":"Hand intro: kept.\n\n<!-- index:start -->\n| Study | Root | Ledger | Map | State |\n|---|---|---|---|---|\n| old | APIPE-23 | not found | not found | stale |\n<!-- index:end -->\n\nHand footer: kept.\n"}],
+ "notes":[]}'
+
+mutate() { node -e 'const s=JSON.parse(process.argv[1]); eval(process.argv[2]); process.stdout.write(JSON.stringify(s));' "$base" "$1"; }
+
+# seed <name> <study-json> -> prints the store directory
+seed() {
+  local dir="$tmp/store-$1"
+  printf '%s' "$2" > "$tmp/seed-$1.json"
+  node "$store" --seed "$dir" "$tmp/seed-$1.json" >/dev/null || { echo "seed failed: $1"; exit 1; }
+  echo "$dir"
+}
+
+# doc_text <dir> <doc id> -> the text of the document, read through the store
+doc_text() {
+  node --input-type=module -e "
+    import { openStore } from '$here/skills/store-contract/scripts/study-store.js';
+    const s = await openStore({ kind: 'files', dir: '$1' });
+    process.stdout.write((await s.readDocument('$2')).text);"
+}
+
+fail() { echo "FAIL $1"; [ -n "${2:-}" ] && cat "$2"; exit 1; }
+
+# 1. Print mode: the block names both roots by identifier, names their maps, and drops the stale APIPE-23 row.
+dir="$(seed print "$base")"
+node "$build" --store files --store-dir "$dir" --print >"$tmp/print" 2>"$tmp/print.err" || fail "print exits 0" "$tmp/print.err"
+grep -q '| APIPE-50 |' "$tmp/print" || fail "print has a row for APIPE-50" "$tmp/print"
+grep -q '| APIPE-60 |' "$tmp/print" || fail "print has a row for APIPE-60" "$tmp/print"
+grep -q 'doc 10' "$tmp/print" || fail "APIPE-50 row names its map doc 10" "$tmp/print"
+grep -q 'doc 12' "$tmp/print" || fail "APIPE-60 row names its map doc 12 (found by identifier)" "$tmp/print"
+grep -q 'APIPE-23' "$tmp/print" && fail "print drops the stale APIPE-23 row" "$tmp/print"
+echo "ok   print: one row per root, maps named, stale row dropped"
+
+# 2. Write mode, before: the checker reports the stale row, because the index is not yet regenerated.
+dir="$(seed write "$base")"
+node "$check" --store files --store-dir "$dir" >"$tmp/before" 2>&1
+[ "$?" -eq 1 ] || fail "before the write the checker reports the stale row (exit 1)" "$tmp/before"
+grep -q 'APIPE-23 names no study root' "$tmp/before" || fail "before the write: the stale APIPE-23 row is named" "$tmp/before"
+
+# 3. Write mode: regenerates the block, keeps hand text outside it, and the checker then passes.
+node "$build" --store files --store-dir "$dir" --write 11 >"$tmp/w" 2>&1 || fail "write exits 0" "$tmp/w"
+node "$check" --store files --store-dir "$dir" >"$tmp/after" 2>&1 || fail "after the write the checker passes (exit 0)" "$tmp/after"
+text="$(doc_text "$dir" 11)"
+printf '%s' "$text" | grep -q 'Hand intro: kept.' || fail "hand intro outside the markers is kept"
+printf '%s' "$text" | grep -q 'Hand footer: kept.' || fail "hand footer outside the markers is kept"
+printf '%s' "$text" | grep -q 'APIPE-23' && fail "the stale APIPE-23 row is gone from the index"
+echo "ok   write: block regenerated, hand text kept, checker passes after the write"
+
+# 4. A second write with nothing changed reports unchanged and writes nothing more.
+node "$build" --store files --store-dir "$dir" --write 11 >"$tmp/w2" 2>&1 || fail "second write exits 0" "$tmp/w2"
+grep -q 'unchanged' "$tmp/w2" || fail "a second write with no change reports unchanged" "$tmp/w2"
+echo "ok   write again: unchanged"
+
+# 5. An index with no markers is refused: exit 2, and the document is not touched.
+nomark="$(mutate 's.documents[2].text="Hand text only, no markers."')"
+dir="$(seed nomark "$nomark")"
+node "$build" --store files --store-dir "$dir" --write 11 >"$tmp/nm" 2>&1
+[ "$?" -eq 2 ] || fail "an index with no markers exits 2" "$tmp/nm"
+[ "$(doc_text "$dir" 11)" = "Hand text only, no markers." ] || fail "an index with no markers is not written"
+echo "ok   no markers: refused (exit 2), document untouched"
+
+# 6. A state file supplies the State column; a root with no entry says not recorded.
+echo '{"APIPE-50":"complete; D1 accepted"}' > "$tmp/states.json"
+dir="$(seed states "$base")"
+node "$build" --store files --store-dir "$dir" --print --states "$tmp/states.json" >"$tmp/st" 2>&1 || fail "print with a state file exits 0" "$tmp/st"
+grep -q 'complete; D1 accepted' "$tmp/st" || fail "the state file fills the State column for APIPE-50" "$tmp/st"
+grep -q 'not recorded' "$tmp/st" || fail "a root with no state entry says not recorded" "$tmp/st"
+echo "ok   states: from the file, or not recorded"
+
+echo "build-index: all cases pass"

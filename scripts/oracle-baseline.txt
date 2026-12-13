@@ -1,0 +1,5 @@
+# Passing oracle cases, recorded on the unchanged tree before S-004 (2026-12-13). FR-005: later counts may not fall below this.
+# Counted: the number of lines beginning "ok " in the combined output of every oracle that scripts/run-all-tests.sh runs
+# (scripts/test-*.sh, skills/*/scripts/test-*.sh, and the test_*.py files), with 2>&1. Oracles that print no ok lines count 0.
+# Recorded on that run: 36 oracles, 1 failing (scripts/test-store-details-moved.sh, prints no ok lines), 396 ok lines.
+396

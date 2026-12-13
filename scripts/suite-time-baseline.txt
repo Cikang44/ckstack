@@ -1,0 +1,4 @@
+# Elapsed seconds of the single command (bash scripts/run-all-tests.sh), recorded on the unchanged tree before S-004 (2026-12-13),
+# on this machine. FR-013 / DEC-007: the check in scripts/test-suite-time.sh allows 1.5 times this value.
+# Measured wall-clock over the same oracle set, with the same discovery, in one run. (DEC-007 quotes 54.65 s from an earlier run.)
+53.87

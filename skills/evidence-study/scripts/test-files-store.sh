@@ -42,12 +42,12 @@ build() { # build <dir> [patch-json]: a complete study, seeded into a new store 
   local d="$1" patch="${2:-}"
   [ -z "$patch" ] && patch='{}'
   python3 "$work/seedgen.py" "$work/seed.json" "$patch" || { echo "FAIL: seedgen"; exit 1; }
-  node "$store" --seed "$d" "$work/seed.json" >"$work/seed.out" 2>&1 || { echo "FAIL: could not seed $d"; cat "$work/seed.out"; exit 1; }
+  bun "$store" --seed "$d" "$work/seed.json" >"$work/seed.out" 2>&1 || { echo "FAIL: could not seed $d"; cat "$work/seed.out"; exit 1; }
 }
 
 expect() { # expect <label> <want-exit> <dir> [extra args...]
   local label="$1" want="$2" dir="$3"; shift 3
-  node "$validator" --store files --store-dir "$dir" --root 1 --map-doc 10 "$@" >"$work/out" 2>&1
+  bun "$validator" --store files --store-dir "$dir" --root 1 --map-doc 10 "$@" >"$work/out" 2>&1
   local got=$?
   if [ "$got" -ne "$want" ]; then
     echo "FAIL $label: exit $got, wanted $want"; cat "$work/out"; exit 1
@@ -57,7 +57,7 @@ expect() { # expect <label> <want-exit> <dir> [extra args...]
 
 # A store with no folder is refused: the validator must not create one by accident.
 none="$work/none"
-node "$validator" --store files --store-dir "$none" --root 1 >"$work/out" 2>&1
+bun "$validator" --store files --store-dir "$none" --root 1 >"$work/out" 2>&1
 got=$?
 [ "$got" -eq 2 ] && [ ! -e "$none" ] || { echo "FAIL: a missing store was not refused cleanly (exit $got)"; cat "$work/out"; exit 1; }
 echo "ok   a missing store is refused, not created (exit 2)"
@@ -107,14 +107,14 @@ PY
 qs="$work/quotes"; build "$qs" "$qpatch"
 qexpect() { # qexpect <label> <want-exit> <dir>
   local label="$1" want="$2" dir="$3"
-  node "$validator" --store files --store-dir "$dir" --root 1 --map-doc 10 --quotes >"$work/qout" 2>&1
+  bun "$validator" --store files --store-dir "$dir" --root 1 --map-doc 10 --quotes >"$work/qout" 2>&1
   local got=$?
   if [ "$got" -ne "$want" ]; then echo "FAIL $label: exit $got, wanted $want"; cat "$work/qout"; exit 1; fi
   echo "ok   $label (exit $got)"
 }
 # Expected: F1.4 (quote absent) and F1.6 (gone) are defects; F1.5 is accepted after triage; F1.7 is
 # unreachable and so only a note. Dropping the two defects must leave exit 0.
-node "$validator" --store files --store-dir "$qs" --root 1 --map-doc 10 --quotes >"$work/qout" 2>&1
+bun "$validator" --store files --store-dir "$qs" --root 1 --map-doc 10 --quotes >"$work/qout" 2>&1
 got=$?
 if [ "$got" -ne 1 ]; then echo "FAIL quote gate: exit $got, wanted 1"; cat "$work/qout"; exit 1; fi
 for want in "DEFECT: quote for F1.4" "DEFECT: quote for F1.6" "F1.5 quote accepted after triage" "F1.7 quote not checked" "quote check: 2 verified, 1 accepted"; do

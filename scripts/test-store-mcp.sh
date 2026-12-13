@@ -7,15 +7,15 @@ store="$here/skills/store-contract/scripts/study-store.js"
 server="$here/skills/store-contract/scripts/store-mcp.js"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({nodes:[{id:"1",title:"[STUDY] mcp fixture",parent:null,labels:[],body:""},{id:"3",title:"[LEDGER] Facts",parent:"1",labels:["ledger"],body:""}],notes:[{nodeId:"3",id:"3-1",body:"**F1.1** the store speaks MCP",replyTo:null}],documents:[]}))' "$tmp/seed.json"
-node "$store" --seed "$tmp/store" "$tmp/seed.json" >/dev/null || { echo "seed failed"; exit 1; }
+bun -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({nodes:[{id:"1",title:"[STUDY] mcp fixture",parent:null,labels:[],body:""},{id:"3",title:"[LEDGER] Facts",parent:"1",labels:["ledger"],body:""}],notes:[{nodeId:"3",id:"3-1",body:"**F1.1** the store speaks MCP",replyTo:null}],documents:[]}))' "$tmp/seed.json"
+bun "$store" --seed "$tmp/store" "$tmp/seed.json" >/dev/null || { echo "seed failed"; exit 1; }
 out="$(printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
   '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"store_search_notes","arguments":{"text":"speaks mcp","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
   '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"store_append_note","arguments":{"nodeId":"3","body":"**F1.2** appended over MCP","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
   '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"store_list_notes","arguments":{"nodeId":"3","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
-  | node "$server")"
+  | bun "$server")"
 printf '%s\n' "$out" > "$tmp/out.jsonl"
 python3 - "$tmp/out.jsonl" <<'PY' || { echo "FAIL: MCP responses did not meet the oracle"; cat "$tmp/out.jsonl"; exit 1; }
 import json, sys

@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Oracle for FR-003 (S-006): the store oracles invoke bun, not node, and every one of them passes on bun.
+# Part 1 fails if a listed oracle still calls node as a command. Part 2 runs each oracle with bun first on PATH
+# and a node stub that fails loudly, so a node call anywhere in an oracle's process tree also fails the check.
+set -u
+root="$(cd "$(dirname "$0")/.." && pwd)"
+oracles=(
+  scripts/test-build-index.sh
+  scripts/test-check-boundary.sh
+  scripts/test-check-conductor.sh
+  scripts/test-check-deliver.sh
+  scripts/test-check-review.sh
+  scripts/test-check-study.sh
+  scripts/test-default-folder.sh
+  scripts/test-explicit-store.sh
+  scripts/test-mcp-store-arg.sh
+  scripts/test-solution-split.sh
+  scripts/test-store-mcp.sh
+  scripts/test-study-gate.sh
+  scripts/test-vocabulary-check.sh
+  scripts/test-vocabulary-contract.sh
+  skills/evidence-study/scripts/test-files-store.sh
+)
+fail=0
+
+# Part 1: node as a command. Command position: line start, after $( ( | & ; { or a quote, or after env -u VAR.
+# A word followed by = (a Python or JS name such as node = lambda) is not a command.
+pat='(^|[|&;{(]|\$\(|"|-u [A-Z_]+)[[:space:]]*node[[:space:]]+[^=[:space:]]'
+for f in "${oracles[@]}"; do
+  [ -f "$root/$f" ] || { echo "FAIL missing oracle $f"; fail=1; continue; }
+  hits="$(grep -nE "$pat" "$root/$f" | grep -vE '^[0-9]+:[[:space:]]*#' || true)"
+  if [ -n "$hits" ]; then
+    echo "FAIL $f still invokes node:"
+    printf '%s\n' "$hits"
+    fail=1
+  fi
+done
+[ "$fail" -eq 0 ] || { echo "runtime: node is still invoked by a listed oracle"; exit 1; }
+echo "ok   no listed oracle invokes node"
+
+# Part 2: run every listed oracle on bun. The node stub sits after bun, so bun wins and node fails loudly.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/node-stub"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "node invoked: $*" >&2' 'exit 97' >"$tmp/node-stub/node"
+chmod +x "$tmp/node-stub/node"
+bun_bin="$(dirname "$(command -v bun)" 2>/dev/null || true)"
+[ -n "$bun_bin" ] && [ -x "$bun_bin/bun" ] || { echo "FAIL bun is not on PATH"; exit 1; }
+runtime_path="$bun_bin:$tmp/node-stub:$PATH"
+[ "$(PATH="$runtime_path" command -v bun)" = "$bun_bin/bun" ] || { echo "FAIL bun is not first on PATH"; exit 1; }
+[ "$(PATH="$runtime_path" command -v node)" = "$tmp/node-stub/node" ] || { echo "FAIL node stub is not in place"; exit 1; }
+
+passed=0
+for f in "${oracles[@]}"; do
+  out="$(cd "$root" && env PATH="$runtime_path" bash "$root/$f" 2>&1)"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    passed=$((passed + 1))
+    echo "ok   $f (bun $(bun --version))"
+  else
+    echo "FAIL $f (exit $rc)"
+    printf '%s\n' "$out" | tail -n 20
+    fail=1
+  fi
+done
+[ "$fail" -eq 0 ] || { echo "runtime: $((${#oracles[@]} - passed)) of ${#oracles[@]} oracles failed on bun"; exit 1; }
+echo "runtime: ${passed} of ${#oracles[@]} oracles pass on bun; no listed oracle invokes node"

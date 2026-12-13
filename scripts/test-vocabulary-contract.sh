@@ -6,7 +6,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 contract="$root/skills/store-contract/references/store-contract.md"
 vocab="$root/skills/store-contract/scripts/vocabulary.js"
 [ -f "$vocab" ] || { echo "missing skills/store-contract/scripts/vocabulary.js"; exit 1; }
-node --input-type=module -e "
+bun --input-type=module -e "
 import { loadVocabulary } from '$vocab';
 const v = loadVocabulary('$contract');
 const need = ['volatile','decision','spike','open-question','risk','backlog','deferred','fr'];

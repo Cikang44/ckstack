@@ -7,11 +7,11 @@ store="$root/skills/store-contract/scripts/study-store.js"
 server="$root/skills/store-contract/scripts/store-mcp.js"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-node "$store" --seed "$tmp/store" <(echo '{"nodes":[{"id":"1","title":"[LEDGER] Facts","parent":null,"labels":[],"body":""}],"notes":[{"nodeId":"1","id":"1-1","body":"**F1.1** per-call store","replyTo":null}],"documents":[]}') >/dev/null || { echo "seed failed"; exit 1; }
+bun "$store" --seed "$tmp/store" <(echo '{"nodes":[{"id":"1","title":"[LEDGER] Facts","parent":null,"labels":[],"body":""}],"notes":[{"nodeId":"1","id":"1-1","body":"**F1.1** per-call store","replyTo":null}],"documents":[]}') >/dev/null || { echo "seed failed"; exit 1; }
 out="$(printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"store_list_notes","arguments":{"nodeId":"1"}}}' \
   "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"store_list_notes\",\"arguments\":{\"nodeId\":\"1\",\"store\":{\"kind\":\"files\",\"dir\":\"$tmp/store\"}}}}" \
-  | env -u STUDY_STORE_KIND -u STUDY_STORE_DIR node "$server")"
+  | env -u STUDY_STORE_KIND -u STUDY_STORE_DIR bun "$server")"
 printf '%s\n' "$out" > "$tmp/out.jsonl"
 python3 - "$tmp/out.jsonl" <<'PY' || { echo "FAIL: per-call store responses"; cat "$tmp/out.jsonl"; exit 1; }
 import json, sys

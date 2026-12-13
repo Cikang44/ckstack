@@ -24,7 +24,7 @@ feature() { # feature <dir> <attempts-json-or-none> <packet-text-or-none>
   return 0
 }
 run() { # run <label> <want-exit> <dir>
-  node "$check" --skill ck-deliver --feature-dir "$3" >"$tmp/out" 2>&1
+  bun "$check" --skill ck-deliver --feature-dir "$3" >"$tmp/out" 2>&1
   local got=$?
   [ "$got" -eq "$2" ] || { echo "FAIL $1: exit $got, want $2"; cat "$tmp/out"; exit 1; }
   echo "ok   $1 (exit $got)"
@@ -44,12 +44,12 @@ git -C "$repo" init -q -b master && git -C "$repo" -c user.email=t@t -c user.nam
 git -C "$repo" checkout -q -b feat && git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m feature
 git -C "$repo" checkout -q master
 feature "$tmp/done" '{"attempts":1,"failures":["oracle red"]}' '# Merge packet\n\nOracle: scripts/test-check-deliver.sh\n\nGate: scope ok\n'
-node "$check" --skill ck-deliver --feature-dir "$tmp/done" --state done --branch feat --default master --repo "$repo" >"$tmp/out" 2>&1
+bun "$check" --skill ck-deliver --feature-dir "$tmp/done" --state done --branch feat --default master --repo "$repo" >"$tmp/out" 2>&1
 got=$?; [ "$got" -eq 1 ] || { echo "FAIL done with the branch not merged: exit $got, want 1"; cat "$tmp/out"; exit 1; }
 grep -q "not merged" "$tmp/out" || { echo "FAIL done with the branch not merged: no 'not merged' defect"; cat "$tmp/out"; exit 1; }
 echo "ok   done with the branch not merged is a defect (exit 1)"
 git -C "$repo" -c user.email=t@t -c user.name=t merge -q --no-ff feat -m "merge feat"
-node "$check" --skill ck-deliver --feature-dir "$tmp/done" --state done --branch feat --default master --repo "$repo" >"$tmp/out" 2>&1
+bun "$check" --skill ck-deliver --feature-dir "$tmp/done" --state done --branch feat --default master --repo "$repo" >"$tmp/out" 2>&1
 got=$?; [ "$got" -eq 0 ] || { echo "FAIL done with the branch merged: exit $got, want 0"; cat "$tmp/out"; exit 1; }
 echo "ok   done with the branch merged passes (exit 0)"
 
@@ -57,20 +57,20 @@ echo "ok   done with the branch merged passes (exit 0)"
 seedtrack() { # seedtrack <dir> <notes-json-array>
   printf '%s' "[{\"id\":\"1\",\"identifier\":\"APIPE-282\",\"title\":\"[FR-025] fixture\",\"parent\":null,\"labels\":[\"fr\"],\"body\":\"\"}]" > "$1.nodes.json"
   printf '{"nodes":%s,"documents":[],"notes":%s}' "$(cat "$1.nodes.json")" "$2" > "$1.seed.json"
-  node "$here/skills/store-contract/scripts/study-store.js" --seed "$1" "$1.seed.json" >/dev/null
+  bun "$here/skills/store-contract/scripts/study-store.js" --seed "$1" "$1.seed.json" >/dev/null
 }
 seedtrack "$tmp/track-none" '[]'
-node "$check" --skill ck-deliver --feature-dir "$tmp/ok" --item 1 --store files --store-dir "$tmp/track-none" >"$tmp/out" 2>&1
+bun "$check" --skill ck-deliver --feature-dir "$tmp/ok" --item 1 --store files --store-dir "$tmp/track-none" >"$tmp/out" 2>&1
 got=$?; [ "$got" -eq 1 ] || { echo "FAIL an item with no Oracle note: exit $got, want 1"; cat "$tmp/out"; exit 1; }
 grep -q "no Oracle note" "$tmp/out" || { echo "FAIL an item with no Oracle note: no defect named"; cat "$tmp/out"; exit 1; }
 echo "ok   an item with no Oracle note is a defect (exit 1)"
 seedtrack "$tmp/track-done" '[{"nodeId":"1","id":"n1","body":"Oracle: scripts/test-check-deliver.sh"},{"nodeId":"1","id":"n2","body":"Done: final merge observed"}]'
-node "$check" --skill ck-deliver --feature-dir "$tmp/ok" --item 1 --store files --store-dir "$tmp/track-done" >"$tmp/out" 2>&1
+bun "$check" --skill ck-deliver --feature-dir "$tmp/ok" --item 1 --store files --store-dir "$tmp/track-done" >"$tmp/out" 2>&1
 got=$?; [ "$got" -eq 1 ] || { echo "FAIL Done with no Merged note: exit $got, want 1"; cat "$tmp/out"; exit 1; }
 grep -q "Done is recorded with no Merged note" "$tmp/out" || { echo "FAIL Done with no Merged note: defect not named"; cat "$tmp/out"; exit 1; }
 echo "ok   Done with no Merged note is a defect (exit 1)"
 seedtrack "$tmp/track-ok" '[{"nodeId":"1","id":"n1","body":"Oracle: scripts/test-check-deliver.sh"},{"nodeId":"1","id":"n2","body":"Merged: 658d21f on master"},{"nodeId":"1","id":"n3","body":"Done: final merge observed"}]'
-node "$check" --skill ck-deliver --feature-dir "$tmp/ok" --item 1 --store files --store-dir "$tmp/track-ok" >"$tmp/out" 2>&1
+bun "$check" --skill ck-deliver --feature-dir "$tmp/ok" --item 1 --store files --store-dir "$tmp/track-ok" >"$tmp/out" 2>&1
 got=$?; [ "$got" -eq 0 ] || { echo "FAIL a complete tracker record: exit $got, want 0"; cat "$tmp/out"; exit 1; }
 echo "ok   a complete tracker record passes (exit 0)"
 

@@ -23,15 +23,15 @@ clean='{"nodes":[
 gate_run() {
   local label="$1" want="$2" body="$3" dir="$tmp/g-$RANDOM"
   printf '%s' "$body" > "$tmp/seed.json"
-  node "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: $label"; exit 1; }
-  node "$gate" --store files --store-dir "$dir" >"$tmp/out" 2>&1
+  bun "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: $label"; exit 1; }
+  bun "$gate" --store files --store-dir "$dir" >"$tmp/out" 2>&1
   local got=$?
   [ "$got" -eq "$want" ] || { echo "FAIL $label: gate exit $got, want $want"; cat "$tmp/out"; exit 1; }
   echo "ok   $label (gate exit $got)"
 }
 
 gate_run "a complete study opens the gate" 0 "$clean"
-gate_run "a study with no index row keeps the gate shut" 1 "$(node -e 'const s=JSON.parse(process.argv[1]); s.documents[1].text="| Study | Root |\n|---|---|\n"; process.stdout.write(JSON.stringify(s))' "$clean")"
+gate_run "a study with no index row keeps the gate shut" 1 "$(bun -e 'const s=JSON.parse(process.argv[1]); s.documents[1].text="| Study | Root |\n|---|---|\n"; process.stdout.write(JSON.stringify(s))' "$clean")"
 
 # The skill must make the gate part of Phase 1: named, run before the root is created, and a failure stops it.
 phase1="$(awk '/^## Phase 1 /{f=1;next} /^## /{f=0} f' "$skill")"

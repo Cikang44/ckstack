@@ -1,0 +1,63 @@
+{
+  "nodes": {
+    "nodes": [
+      {
+        "id": "1",
+        "identifier": null,
+        "title": "[STUDY] Pre-migration fixture",
+        "parent": null,
+        "labels": [],
+        "state": null,
+        "initiative": null
+      },
+      {
+        "id": "2",
+        "identifier": null,
+        "title": "[LEDGER] Facts",
+        "parent": "1",
+        "labels": [
+          "fact",
+          "ledger"
+        ],
+        "state": null,
+        "initiative": null
+      },
+      {
+        "id": "3",
+        "identifier": null,
+        "title": "[WORK] FR-013 item",
+        "parent": "1",
+        "labels": [
+          "work"
+        ],
+        "state": "started",
+        "initiative": "1"
+      },
+      {
+        "id": "4",
+        "identifier": null,
+        "title": "[DEFERRED] Old item",
+        "parent": null,
+        "labels": [],
+        "state": "canceled",
+        "initiative": null
+      }
+    ],
+    "complete": true
+  },
+  "documents": {
+    "documents": [
+      {
+        "id": "10",
+        "title": "Study map",
+        "parent": null
+      },
+      {
+        "id": "11",
+        "title": "Report — study",
+        "parent": "10"
+      }
+    ],
+    "complete": true
+  }
+}

@@ -107,6 +107,14 @@ def size_gate(repo, base: str, limit: int = BATCH_LIMIT):
         for line in _git(repo, "diff", "--numstat", base).stdout.splitlines():
             added, deleted, _ = line.split("\t", 2)
             total += (0 if added == "-" else int(added)) + (0 if deleted == "-" else int(deleted))
+        # `git diff` cannot see untracked files, and a new file is new code: count its lines too (FR-026).
+        for name in _git(repo, "ls-files", "--others", "--exclude-standard").stdout.split():
+            try:
+                with open(os.path.join(str(repo), name), "rb") as handle:
+                    data = handle.read()
+            except OSError:
+                continue
+            total += data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
         return total <= limit, f"{total} changed lines" + ("" if total <= limit else f", over the bound of {limit}")
     return gate
 

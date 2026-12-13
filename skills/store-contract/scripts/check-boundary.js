@@ -61,6 +61,59 @@ if (skill === "ck-deliver") {
     if (oracle < 0) defects.push("merge packet names no oracle");
     else if (gate >= 0 && gate < oracle) defects.push("merge packet puts the gates before the oracle");
   }
+  // The Done rule (FR-026): a state given to the record must be in the vocabulary, and done needs the feature
+  // branch merged into the default branch, observed in git.
+  const state = arg("state");
+  if (state !== undefined) {
+    if (!loadVocabulary(CONTRACT).allowsState(state)) defects.push(`state "${state}" is not in the store contract's vocabulary`);
+    if (state === "done") {
+      const branch = arg("branch");
+      const repo = arg("repo") ?? ".";
+      const into = arg("default") ?? "master";
+      if (!branch) {
+        defects.push("done needs --branch: the branch the feature merged from");
+      } else {
+        let merged = true;
+        try {
+          execFileSync("git", ["-C", repo, "merge-base", "--is-ancestor", branch, into], { stdio: "ignore" });
+        } catch {
+          merged = false;
+        }
+        if (!merged) defects.push(`branch ${branch} is not merged into ${into}: done needs the final merge observed`);
+      }
+    }
+  }
+  // The tracker record (FR-026): an item needs an Oracle note, and a Done note needs a Merged note (as for ck-ship).
+  const itemId = arg("item");
+  if (itemId !== undefined) {
+    const kindOf = arg("store");
+    if (kindOf !== "files" && kindOf !== "itsaplan") {
+      defects.push("--item needs a store: --store files --store-dir DIR, or --store itsaplan ...");
+    } else {
+      let tracker;
+      try {
+        const keyFile = arg("key-file");
+        tracker = await openStore(
+          kindOf === "files"
+            ? { kind: kindOf, dir: arg("store-dir") }
+            : { kind: kindOf, base: arg("base"), scope: arg("project"), key: keyFile ? fs.readFileSync(keyFile, "utf8").trim() : undefined },
+        );
+      } catch (error) {
+        console.error(error instanceof StoreError ? error.message : `cannot open the store: ${error.message}`);
+        process.exit(2);
+      }
+      const listed = await tracker.listNotes(String(itemId));
+      if (!listed.complete) {
+        console.error(`cannot certify ${itemId}: the notes read is incomplete`);
+        process.exit(2);
+      }
+      const bodies = listed.notes.map((n) => n.body);
+      const has = (re) => bodies.some((b) => re.test(b));
+      if (!has(/^Oracle:/m)) defects.push(`no Oracle note on ${itemId} (the oracle result)`);
+      if (has(/^Done:/m) && !has(/^Merged:/m)) defects.push(`Done is recorded with no Merged note on ${itemId}`);
+    }
+  }
+
   if (defects.length) {
     for (const d of defects) console.log(`DEFECT: ${d}`);
     process.exit(1);

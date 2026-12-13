@@ -69,9 +69,12 @@ export function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
     if (!labelMaps) {
       const project = await mcp("get_project", { projectKey: scope });
       const list = project.labels ?? [];
+      // A column's state type, in the contract's vocabulary (store-contract section 6). Column names differ per project.
+      const STATE = { backlog: "backlog", unstarted: "todo", started: "in-progress", completed: "done", canceled: "canceled" };
       labelMaps = {
         byName: new Map(list.map((l) => [l.name, String(l.id)])),
         byId: new Map(list.map((l) => [String(l.id), l.name])),
+        stateOf: new Map((project.columns ?? []).map((c) => [String(c.id), STATE[c.stateType] ?? null])),
       };
     }
     return labelMaps;
@@ -83,6 +86,7 @@ export function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
     title: row.title ?? "",
     parent: idOf(row.parentId),
     labels: (row.labelIds ?? []).map((id) => labels.byId.get(String(id))).filter(Boolean).sort(),
+    state: labels.stateOf.get(String(row.columnId)) ?? null,
   });
 
   /** One page of issues for list_issues: at most 500, so `complete` is false at the cap. */

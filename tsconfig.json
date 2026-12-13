@@ -9,5 +9,10 @@
     "verbatimModuleSyntax": true,
     "types": ["bun"]
   },
-  "include": ["skills/store-contract/files/schema.ts"]
+  "include": [
+    "skills/store-contract/files/schema.ts",
+    "skills/store-contract/scripts/common.ts",
+    "skills/store-contract/scripts/vocabulary.ts",
+    "skills/store-contract/scripts/study-rules.ts"
+  ]
 }

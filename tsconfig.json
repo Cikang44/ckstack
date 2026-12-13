@@ -7,12 +7,14 @@
     "noEmit": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
-    "types": ["bun"]
+    "types": [
+      "bun"
+    ]
   },
   "include": [
-    "skills/store-contract/files/schema.ts",
     "skills/store-contract/scripts/common.ts",
     "skills/store-contract/scripts/vocabulary.ts",
-    "skills/store-contract/scripts/study-rules.ts"
+    "skills/store-contract/scripts/study-rules.ts",
+    "skills/store-contract/files/adapter.ts"
   ]
 }

@@ -109,7 +109,7 @@ bun "$check" --store itsaplan --project UNREACHABLE --base http://127.0.0.1:5999
   >"$tmp/unreach.out" 2>"$tmp/unreach.err"
 got=$?
 [ "$got" -eq 2 ] || { echo "FAIL an unreachable itsaplan store: exit $got, want 2"; cat "$tmp/unreach.err"; exit 1; }
-grep -qF -- "fetch failed" "$tmp/unreach.err" || { echo "FAIL an unreachable itsaplan store: the refused request is not named"; cat "$tmp/unreach.err"; exit 1; }
+grep -qE -- "fetch failed|ECONNREFUSED" "$tmp/unreach.err" || { echo "FAIL an unreachable itsaplan store: the refused request is not named"; cat "$tmp/unreach.err"; exit 1; }
 uncertified_ok "an unreachable itsaplan store is not certified" "$tmp/unreach.err"
 
 # A files store whose node file is corrupt: the store cannot be read, so it is not certified, with the same output.

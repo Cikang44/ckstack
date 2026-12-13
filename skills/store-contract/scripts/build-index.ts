@@ -27,13 +27,13 @@ import { studyName, studyRules } from "./study-rules.js";
 
 // The node and document records the store lists, and the calls this generator makes (store contract, section 3).
 interface NodeRecord {
-  id: string | number;
+  id: string | number | null;
   identifier?: string | null;
   title: string;
   parent?: string | number | null;
 }
 interface DocRecord {
-  id: string | number;
+  id: string | number | null;
   title: string;
   parent?: string | number | null;
 }
@@ -60,11 +60,11 @@ function fail(message: string): never {
   process.exit(2);
 }
 
-const label = (n: { identifier?: string | null; id: string | number }): string | number => n.identifier ?? n.id;
+const label = (n: { identifier?: string | null; id: string | number | null }): string | number | null => n.identifier ?? n.id;
 // The store's id is opaque (contract invariant 4): it is never matched in prose. A root is named by its identifier,
 // or by its exact title, the same rule as check-study.ts.
 const cell = (text: unknown): string => String(text).replace(/\|/g, "\\|");
-const numberOf = (n: { identifier?: string | null; id: string | number }): number => {
+const numberOf = (n: { identifier?: string | null; id: string | number | null }): number => {
   const m = /(\d+)$/.exec(String(label(n) ?? ""));
   return m ? Number(m[1]) : Number.POSITIVE_INFINITY;
 };
@@ -106,7 +106,7 @@ async function main(): Promise<void> {
   const nodes = nodesRead.nodes;
   const docs = docsRead.documents;
 
-  const childrenOf = (id: string | number): NodeRecord[] => nodes.filter((n) => n.parent === id);
+  const childrenOf = (id: string | number | null): NodeRecord[] => nodes.filter((n) => n.parent === id);
 
   // The index's children are the study maps; a map is titled with its study's name (FR-022).
   const indexIds = new Set(docs.filter((doc) => /^Study index/.test(doc.title)).map((doc) => String(doc.id)));

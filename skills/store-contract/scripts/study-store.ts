@@ -33,15 +33,15 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { StoreError } from "./common.js";
-// The itsaplan adapter is still JavaScript (T-016 converts it), so TypeScript has no types for this import yet.
-// @ts-expect-error TS7016: drop this directive when itsaplan/adapter.ts exists (T-016)
 import { itsaplanStore } from "../itsaplan/adapter.js";
 import { filesStore, filesStoreInitialised, initFilesStore } from "../files/adapter.js";
 
 export { StoreError, filesStoreInitialised, initFilesStore };
 
-/** The files store's type. The itsaplan store is untyped until T-016, so `createStore` returns this type for both kinds. */
-export type Store = ReturnType<typeof filesStore>;
+export type FilesStore = ReturnType<typeof filesStore>;
+export type ItsaplanStore = ReturnType<typeof itsaplanStore>;
+export type Store = FilesStore | ItsaplanStore;
+type StoreFor<K> = K extends "files" ? FilesStore : ItsaplanStore;
 export type StoreOptions =
   | { kind: "itsaplan"; base?: string; scope?: string; key?: string; fetchImpl?: typeof fetch }
   | { kind: "files"; dir?: string; create?: boolean };
@@ -57,6 +57,7 @@ export function defaultStoreDir(cwd = process.cwd()): string {
   return path.join(root, ".ckstack");
 }
 
+export function createStore<K extends StoreOptions["kind"]>(options: Extract<StoreOptions, { kind: K }>): StoreFor<K>;
 export function createStore(options: StoreOptions): Store {
   if (options.kind === "itsaplan") return itsaplanStore(options);
   if (options.kind === "files") {
@@ -70,10 +71,8 @@ export function createStore(options: StoreOptions): Store {
 }
 
 /** The tools' entry point. A files store that does not exist yet is created here or elsewhere, on the user's word. */
-export async function openStore(
-  options: StoreOptions,
-  { ask = askLocation }: { ask?: (dir: string) => Promise<string> } = {},
-): Promise<Store> {
+export function openStore<K extends StoreOptions["kind"]>(options: Extract<StoreOptions, { kind: K }>, opts?: { ask?: (dir: string) => Promise<string> }): Promise<StoreFor<K>>;
+export async function openStore(options: StoreOptions, { ask = askLocation }: { ask?: (dir: string) => Promise<string> } = {}): Promise<Store> {
   if (options.kind !== "files") return createStore(options);
   let dir = path.resolve(options.dir ?? defaultStoreDir());
   if (!filesStoreInitialised(dir)) {

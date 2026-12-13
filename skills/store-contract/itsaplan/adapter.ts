@@ -1,0 +1,443 @@
+import { StoreError, asList, idOf, type ListBody } from "../scripts/common.js";
+import type { operations } from "./client.generated";
+
+// ---------------------------------------------------------------- itsaplan
+
+type Id = string | number;
+
+/** A 200 response body the generated client declares for one operation. */
+type Ok<Op extends keyof operations> = operations[Op]["responses"][200]["content"]["application/json"];
+
+// REST operations the generated client covers (openapi.config.json): typed from client.generated.ts.
+type IssueRow = Ok<"getIssuesByIssueId">;
+type FeedPage = Ok<"getIssuesByIssueIdFeed">;
+type FeedCursor = NonNullable<FeedPage["nextCursor"]>;
+type DocumentSummary = Ok<"getProjectsByProjectKeyDocuments">[number];
+type DocumentRow = Ok<"getProjectsByProjectKeyDocumentsByDocumentId">;
+
+/**
+ * A feed row as the adapter reads it. The generated item type does not declare `comment_html`, which the adapter
+ * falls back to when `body` is absent. It stays local here; the client is not changed (see the T-016 report).
+ */
+type FeedRow = FeedPage["items"][number] & { comment_html?: string | null };
+
+/**
+ * The documents list. The contract types the response as a bare array; the adapter also accepts an object with a
+ * `nextCursor`, so that branch is kept here (see the T-016 report).
+ */
+type DocumentList = DocumentSummary[] | { items?: DocumentSummary[]; results?: DocumentSummary[]; nextCursor?: unknown };
+
+// MCP tools the generated client does not cover: local types for the parts of each reply the adapter reads.
+type McpId = number | string;
+type McpIssue = {
+  id: McpId;
+  identifier?: string | null;
+  title?: string | null;
+  description?: string | null;
+  parentId?: McpId | null;
+  labelIds?: McpId[];
+  columnId?: McpId | null;
+  initiativeId?: McpId | null;
+};
+type McpList<T> = T[] | { issues?: T[]; items?: T[]; results?: T[]; documents?: T[] };
+type McpProject = {
+  labels?: { id: McpId; name: string }[];
+  columns?: { id: McpId; stateType?: string | null }[];
+};
+type McpDocumentRef = { id: McpId; title?: string | null };
+type McpActivityItem = { id: McpId; body?: string | null; replyToId?: McpId | null; replies?: McpActivityItem[] };
+type McpActivity = { items?: McpActivityItem[]; nextCursor?: string | null };
+type McpEnvelope = { result?: { content?: { text?: string }[]; isError?: boolean }; error?: unknown };
+
+/** The shape of a node the store contract returns (store-contract section 2). */
+type ItsaplanNode = {
+  id: string;
+  identifier: string | null;
+  title: string;
+  parent: string | null;
+  labels: string[];
+  state: string | null;
+  initiative: string | null;
+};
+
+type LabelMaps = {
+  byName: Map<string, string>;
+  byId: Map<string, string>;
+  stateOf: Map<string, string | null>;
+};
+
+/**
+ * The itsaplan adapter. It is the reference for the contract's semantics: the files adapter is checked
+ * against it. Searches use the server's own search, and the adapter checks each hit's text, so `partial` is decided
+ * by the same rule the files adapter uses.
+ */
+export function itsaplanStore({
+  base,
+  scope,
+  key,
+  fetchImpl = fetch,
+}: {
+  base?: string;
+  scope?: string;
+  key?: string;
+  fetchImpl?: typeof fetch;
+}) {
+  if (!scope) throw new StoreError("the itsaplan store needs a scope: the project key");
+  if (!key) throw new StoreError("the itsaplan store needs an API key");
+  // Narrowed once here: the closures below use the project key as a string.
+  const projectKey: string = scope;
+  // Accept the origin with or without the /api suffix; the routes below are added under /api.
+  const origin = String(base ?? "https://itsaplan.cikang.dev").replace(/\/+$/, "").replace(/\/api$/, "");
+
+  // REST, covered by the generated client: the response is typed by the caller's `T`.
+  const rest = async <T>(route: string, attempt = 0): Promise<T> => {
+    const response = await fetchImpl(`${origin}/api${route}`, { headers: { "x-api-key": key } });
+    if (!response.ok) {
+      const body = await response.text();
+      // Rate limited by key: wait as the server says, then retry.
+      const wait = /Try again in (\d+)\s*s/.exec(body);
+      if (response.status === 429 && wait && attempt < 8) {
+        await new Promise((resolve) => setTimeout(resolve, (Number(wait[1]) + 1) * 1000));
+        return rest<T>(route, attempt + 1);
+      }
+      throw new StoreError(`GET ${route} -> ${response.status} ${body}`);
+    }
+    return (await response.json()) as T;
+  };
+
+  // MCP tools, not covered by the generated client: the caller's `T` is a local type (see above).
+  let rpcId = 1;
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const mcp = async <T = unknown>(name: string, args: object, attempt = 0): Promise<T> => {
+    const response = await fetchImpl(`${origin}/api/mcp`, {
+      method: "POST",
+      headers: {
+        "x-api-key": key,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: rpcId++, method: "tools/call", params: { name, arguments: args } }),
+    });
+    const raw = await response.text();
+    const line = raw
+      .split("\n")
+      .map((l) => l.replace(/^data: /, ""))
+      .filter((l) => l.startsWith("{"))
+      .pop();
+    if (!line) throw new StoreError(`${name}: no JSON in response (${response.status})`);
+    const envelope = JSON.parse(line) as McpEnvelope;
+    const result = envelope.result;
+    const text = (result?.content ?? []).map((c) => c.text ?? "").join("\n");
+    const failure = envelope.error ? JSON.stringify(envelope.error) : result?.isError ? text : null;
+    if (failure) {
+      // The server rate-limits by key and says how long to wait. Wait, then retry; give up after a few tries.
+      const wait = /Try again in (\d+)\s*s/.exec(failure);
+      if (wait && attempt < 8) {
+        await pause((Number(wait[1]) + 1) * 1000);
+        return mcp<T>(name, args, attempt + 1);
+      }
+      throw new StoreError(`${name}: ${failure.slice(0, 300)}`);
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return { raw: text } as T;
+    }
+  };
+
+  // Labels are names in the contract and ids in itsaplan. The project's label list is read once per store.
+  let labelMaps: LabelMaps | null = null;
+  const labelsOf = async (): Promise<LabelMaps> => {
+    if (!labelMaps) {
+      const project = await mcp<McpProject>("get_project", { projectKey });
+      const list = project.labels ?? [];
+      // A column's state type, in the contract's vocabulary (store-contract section 6). Column names differ per project.
+      const STATE: Record<string, string> = {
+        backlog: "backlog",
+        unstarted: "todo",
+        started: "in-progress",
+        completed: "done",
+        canceled: "canceled",
+      };
+      labelMaps = {
+        byName: new Map(list.map((l): [string, string] => [l.name, String(l.id)])),
+        byId: new Map(list.map((l): [string, string] => [String(l.id), l.name])),
+        stateOf: new Map((project.columns ?? []).map((c): [string, string | null] => [String(c.id), STATE[c.stateType ?? ""] ?? null])),
+      };
+    }
+    return labelMaps;
+  };
+
+  const toNode = (row: McpIssue, labels: LabelMaps): ItsaplanNode => ({
+    id: String(row.id),
+    identifier: row.identifier ?? null,
+    title: row.title ?? "",
+    parent: idOf(row.parentId),
+    labels: (row.labelIds ?? [])
+      .map((id) => labels.byId.get(String(id)))
+      .filter((name): name is string => Boolean(name))
+      .sort(),
+    state: labels.stateOf.get(String(row.columnId)) ?? null,
+    initiative: row.initiativeId === null || row.initiativeId === undefined ? null : String(row.initiativeId),
+  });
+
+  /** One page of issues for list_issues: at most 500, so `complete` is false at the cap. */
+  const LIMIT = 500;
+  async function listIssueRows(filter: { labels?: string[]; includeArchived?: boolean; parent?: Id | null }) {
+    const labels = await labelsOf();
+    const labelIds: string[] = [];
+    for (const name of filter.labels ?? []) {
+      const id = labels.byName.get(name);
+      if (!id) return null; // a label the project does not have matches nothing
+      labelIds.push(id);
+    }
+    const args: { projectKey: string; limit: number; includeArchived?: "true"; parentId?: number; labelIds?: string } = {
+      projectKey,
+      limit: LIMIT,
+    };
+    if (filter.includeArchived) args.includeArchived = "true";
+    if (filter.parent !== undefined && filter.parent !== null) args.parentId = Number(filter.parent);
+    if (labelIds.length) args.labelIds = labelIds.join(",");
+    let rows = asList<McpIssue>(await mcp<ListBody<McpIssue>>("list_issues", args));
+    if (filter.parent !== undefined) rows = rows.filter((r) => idOf(r.parentId) === idOf(filter.parent));
+    return { rows, labels, complete: rows.length < LIMIT };
+  }
+
+  /** The feed's path for one page: `limit`, then `cursor` (the previous page's nextCursor, as JSON), when there is one. */
+  const feedPath = (nodeId: Id, cursor: FeedCursor | null): string => {
+    const query: NonNullable<operations["getIssuesByIssueIdFeed"]["parameters"]["query"]> = cursor
+      ? { limit: 500, cursor: JSON.stringify(cursor) }
+      : { limit: 500 };
+    const qs = Object.entries(query)
+      .map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`)
+      .join("&");
+    return `/issues/${nodeId}/feed?${qs}`;
+  };
+
+  /** Every note on a node, through the feed (the same reader as listNotes). Paged; `complete` is false if the cursor stops. */
+  async function feedNotes(nodeId: Id) {
+    const seen = new Set<string>();
+    const rows: FeedRow[] = [];
+    let cursor: FeedCursor | null = null;
+    let complete = false;
+    for (let page = 0; page < 40; page += 1) {
+      const body: FeedPage = await rest<FeedPage>(feedPath(nodeId, cursor));
+      const batch = asList<FeedRow>(body);
+      let fresh = 0;
+      for (const row of batch) {
+        const rowKey = String(row.id);
+        if (seen.has(rowKey)) continue;
+        seen.add(rowKey);
+        fresh += 1;
+        rows.push(row);
+      }
+      const next: FeedCursor | null = Array.isArray(body) ? null : (body.nextCursor ?? null);
+      if (!next) {
+        complete = true;
+        break;
+      }
+      if (batch.length === 0 || fresh === 0 || JSON.stringify(next) === JSON.stringify(cursor)) break;
+      cursor = next;
+    }
+    const notes = rows
+      .filter((row) => (row.kind ?? "comment") === "comment")
+      .map((row) => ({
+        id: String(row.id),
+        body: String(row.body ?? row.comment_html ?? ""),
+        replyTo: idOf(row.replyToId),
+        createdAt: row.createdAt ?? null,
+      }));
+    return { notes, complete };
+  }
+
+  /** Every comment on an issue, replies included, following the cursor. */
+  async function allComments(issueId: Id) {
+    const out: { id: string; body: string; replyTo: string | null }[] = [];
+    const seen = new Set<string>();
+    let cursor: string | null | undefined;
+    for (let page = 0; page < 200; page += 1) {
+      const before = out.length;
+      const r: McpActivity = await mcp<McpActivity>("list_issue_activity", {
+        issueId: Number(issueId),
+        filter: "comments",
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      const add = (row: McpActivityItem, replyTo: string | null) => {
+        const id = String(row.id);
+        if (seen.has(id)) return;
+        seen.add(id);
+        out.push({ id, body: row.body ?? "", replyTo });
+      };
+      for (const it of r.items ?? []) {
+        add(it, it.replyToId == null ? null : String(it.replyToId));
+        for (const rep of it.replies ?? []) add(rep, String(it.id));
+      }
+      if (!r.nextCursor) return { notes: out, complete: true };
+      // The server's cursor can stop advancing; the rest of the comments cannot be read, so the read is incomplete.
+      if (out.length === before) return { notes: out, complete: false };
+      cursor = r.nextCursor;
+    }
+    return { notes: out, complete: false };
+  }
+
+  /** An item's searchable text, as the files adapter builds it. */
+  async function textOf(kind: "node" | "document", id: Id): Promise<{ text: string; complete: boolean }> {
+    if (kind === "node") {
+      const issue = await mcp<McpIssue>("get_issue", { issueId: Number(id) });
+      const comments = await feedNotes(id);
+      const text = [issue.identifier ?? "", issue.title ?? "", issue.description ?? "", ...comments.notes.map((c) => c.body)].join("\n");
+      return { text, complete: comments.complete };
+    }
+    const doc = await rest<DocumentRow>(`/projects/${projectKey}/documents/${id}`);
+    return { text: `${doc.title ?? ""}\n${doc.content ?? ""}`, complete: true };
+  }
+
+  const wordsOf = (text: string | null | undefined): string[] => String(text ?? "").trim().split(/\s+/).filter(Boolean);
+  const hasAll = (text: string, ws: string[]): boolean => ws.every((w) => text.toLowerCase().includes(w.toLowerCase()));
+
+  const rowsOf = <T>(r: McpList<T>): T[] => (Array.isArray(r) ? r : (r.issues ?? r.items ?? r.results ?? r.documents ?? []));
+
+  /** Runs fn over items, at most n at a time. Keeps the order of the results. */
+  async function mapLimit<T, R>(items: T[], n: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+    const out = new Array<R>(items.length);
+    let i = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(n, items.length) }, async () => {
+        while (i < items.length) {
+          const k = i;
+          i += 1;
+          out[k] = await fn(items[k]);
+        }
+      }),
+    );
+    return out;
+  }
+
+  /**
+   * The contract's rule, applied to the candidates the server returns. The server's search is a superset:
+   * it also returns some items for text that is in their subtasks or labels (probed in the parity test), so the
+   * rule is applied to each item's own text here. If some items hold every word, those are the result with
+   * `partial: false`. If none does, the items that hold some word are returned with `partial: true`.
+   * `complete` is false when an item's text could not be read in full.
+   */
+  async function searchItems(kind: "node" | "document", text: string, candidates: string[]) {
+    const ws = wordsOf(text);
+    if (ws.length === 0) return { ids: [] as string[], partial: false, complete: true };
+    const reads = await mapLimit(candidates, 4, async (id) => ({ id, ...(await textOf(kind, id)) }));
+    const complete = reads.every((r) => r.complete);
+    const all = reads.filter((r) => hasAll(r.text, ws)).map((r) => r.id);
+    if (all.length > 0) return { ids: all.sort(), partial: false, complete };
+    const some = reads.filter((r) => ws.some((w) => r.text.toLowerCase().includes(w.toLowerCase()))).map((r) => r.id);
+    return { ids: some.sort(), partial: true, complete };
+  }
+
+  return {
+    kind: "itsaplan",
+    describe: () => `itsaplan project ${projectKey}`,
+
+    async listNodes(filter: { labels?: string[]; includeArchived?: boolean; parent?: Id | null } = {}) {
+      const r = await listIssueRows(filter);
+      if (r === null) return { nodes: [] as ItsaplanNode[], complete: true };
+      return { nodes: r.rows.map((row) => toNode(row, r.labels)), complete: r.complete };
+    },
+
+    async readNode(id: Id) {
+      const row = await rest<IssueRow>(`/issues/${id}`);
+      return { id: idOf(row.id), title: row.title ?? "", parent: idOf(row.parentId), body: String(row.description ?? "") };
+    },
+
+    /** Notes on a node: the feed, paged (see feedNotes). */
+    async listNotes(nodeId: Id) {
+      return feedNotes(nodeId);
+    },
+
+    async appendNote(nodeId: Id, body: string, { replyTo = null }: { replyTo?: Id | null } = {}) {
+      const args: { issueId: number; body: string; replyToId?: number } = { issueId: Number(nodeId), body };
+      if (replyTo !== null) args.replyToId = Number(replyTo);
+      const result = await mcp<{ id?: McpId | null } | null>("add_comment", args);
+      return { id: idOf(result?.id) };
+    },
+
+    async listDocuments(filter: { parent?: Id | null } = {}) {
+      const body = await rest<DocumentList>(`/projects/${projectKey}/documents`);
+      let documents = asList<DocumentSummary>(body).map((row) => ({
+        id: idOf(row.id),
+        title: row.title ?? "",
+        parent: idOf(row.parentId),
+      }));
+      if (filter.parent !== undefined) documents = documents.filter((d) => d.parent === idOf(filter.parent));
+      return { documents, complete: Array.isArray(body) || !body.nextCursor };
+    },
+
+    async readDocument(id: Id) {
+      const row = await rest<DocumentRow>(`/projects/${projectKey}/documents/${id}`);
+      return {
+        id: idOf(row.id),
+        title: row.title ?? "",
+        parent: idOf(row.parentId),
+        text: String(row.content ?? ""),
+        version: row.version,
+      };
+    },
+
+    /** Compare-and-set through the server's update_document; the server refuses a stale version. */
+    async writeDocument(id: Id, text: string, version: Id) {
+      const result = await mcp<{ version?: Id } | null>("update_document", {
+        projectKey,
+        documentId: Number(id),
+        version,
+        content: text,
+      });
+      return { version: result?.version };
+    },
+
+    // ---- searches: the server finds candidates; the adapter checks each candidate's text (the files adapter's rule)
+
+    async searchNodes(text: string) {
+      const ws = wordsOf(text);
+      if (ws.length === 0) return { ids: [] as string[], partial: false, complete: true };
+      const found = rowsOf(await mcp<McpList<McpIssue>>("search_issues", { projectKey, q: text, limit: LIMIT, view: "compact" }));
+      const r = await searchItems("node", text, found.map((x) => String(x.id)));
+      return { ids: r.ids, partial: r.partial, complete: found.length < LIMIT && r.complete };
+    },
+
+    async searchNotes(text: string, { nodeId }: { nodeId?: Id } = {}): Promise<{ notes: { nodeId: string; id: string }[]; partial: boolean; complete: boolean }> {
+      const ws = wordsOf(text);
+      if (ws.length === 0) return { notes: [] as { nodeId: string; id: string }[], partial: false, complete: true };
+      let candidates: string[];
+      let complete = true;
+      if (nodeId !== undefined) {
+        candidates = [String(nodeId)];
+      } else {
+        const found = rowsOf(await mcp<McpList<McpIssue>>("search_issues", { projectKey, q: text, limit: LIMIT, view: "compact" }));
+        candidates = found.map((x) => String(x.id));
+        complete = found.length < LIMIT;
+      }
+      const perNode = await mapLimit(candidates, 8, async (id) => {
+        const listed = await this.listNotes(id);
+        return { complete: listed.complete, notes: listed.notes.map((n) => ({ nodeId: id, id: n.id, body: n.body })) };
+      });
+      complete = complete && perNode.every((p) => p.complete);
+      const notes = perNode
+        .flatMap((p) => p.notes)
+        .filter((n) => hasAll(n.body, ws))
+        .map(({ nodeId: nid, id }) => ({ nodeId: nid, id }));
+      return { notes, partial: false, complete };
+    },
+
+    /** Document search is the server's phrase search: the whole query, trimmed, as one substring. No word split, no fallback. */
+    async searchDocuments(text: string) {
+      const phrase = String(text ?? "").trim();
+      if (phrase === "") return { ids: [] as string[], partial: false, complete: true };
+      // The server also matches documents through their linked issues; the phrase is checked against the document's own text.
+      const found = rowsOf(await mcp<McpList<McpDocumentRef>>("list_documents", { projectKey, q: phrase }));
+      const reads = await mapLimit(found, 4, async (d) => ({ id: String(d.id), ...(await textOf("document", d.id)) }));
+      const ids = reads
+        .filter((r) => r.text.toLowerCase().includes(phrase.toLowerCase()))
+        .map((r) => r.id)
+        .sort();
+      return { ids, partial: false, complete: found.length < LIMIT && reads.every((r) => r.complete) };
+    },
+  };
+}

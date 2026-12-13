@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Oracle for FR-002: a mismatch between a store operation's declared shape and a caller's use is reported by a
 # machine before any test runs. The check seeds a temporary project in which an operation declares a required
-# field and a caller omits it; the compiler must fail and name the field. A control caller that supplies every
+# field and a caller omits it; the compiler must fail and name the field. The real store operations are checked too (below). A control caller that supplies every
 # field must compile, so the failure comes from the omission and not from a broken fixture. Finally the repo's
 # own tsconfig project must type-check.
 set -u
@@ -68,6 +68,37 @@ fi
 # 3. The repo's own tsconfig project must type-check.
 if ! out=$(tsc "$root/tsconfig.json"); then
   echo "FAIL: the repo's tsconfig.json project does not type-check"
+  printf '%s\n' "$out"
+  exit 1
+fi
+
+# 4. The real store operation: a caller passes a wrong type to the files store's listNodes (labels must be strings).
+# The fixture imports the real facade by absolute path and resolves the repo's bun type roots, so the check is against
+# the operation as it is declared, not a copy of it.
+real_tsconfig() { # real_tsconfig <dir>
+  mkdir -p "$1"
+  printf '{ "compilerOptions": { "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true,\n  "noEmit": true, "skipLibCheck": true, "verbatimModuleSyntax": true, "allowImportingTsExtensions": true,\n  "typeRoots": ["%s/node_modules/@types"], "types": ["bun"] }, "include": ["*.ts"] }\n' "$root" > "$1/tsconfig.json"
+}
+facade="$root/skills/store-contract/scripts/study-store.ts"
+real_bad="$tmp/real-bad"
+real_tsconfig "$real_bad"
+printf 'import { createStore } from "%s";\nconst store = createStore({ kind: "files", dir: "/tmp/x" });\nstore.listNodes({ labels: 5 });\n' "$facade" > "$real_bad/caller.ts"
+if out=$(tsc "$real_bad/tsconfig.json"); then
+  echo "FAIL: a call to the real store's listNodes with labels: 5 compiled"
+  exit 1
+fi
+if ! printf '%s\n' "$out" | grep -q "caller.ts(3,.*'number' is not assignable to type 'Id\[\]'"; then
+  echo "FAIL: the real store's listNodes error is not reported at the labels argument (line 3) with its declared type"
+  printf '%s\n' "$out"
+  exit 1
+fi
+
+# 5. Control: the same real operation with a correct argument must compile.
+real_ok="$tmp/real-ok"
+real_tsconfig "$real_ok"
+printf 'import { createStore } from "%s";\nconst store = createStore({ kind: "files", dir: "/tmp/x" });\nstore.listNodes({ labels: ["a"] });\n' "$facade" > "$real_ok/caller.ts"
+if ! out=$(tsc "$real_ok/tsconfig.json"); then
+  echo "FAIL: the control call to the real store's listNodes did not compile"
   printf '%s\n' "$out"
   exit 1
 fi

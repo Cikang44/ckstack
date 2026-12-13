@@ -39,8 +39,8 @@ present $s/files/README.md
 present $s/SKILL.md
 present $s/references/store-contract.md
 present $s/references/store-rules.md
-present $s/scripts/study-store.js
-present $s/scripts/store-mcp.js
+present $s/scripts/study-store.ts
+present $s/scripts/store-mcp.ts
 if grep -q 'itsaplan/' "$root/$s/SKILL.md" && grep -q 'files/' "$root/$s/SKILL.md"; then
   ok "store-contract SKILL.md names both solution folders"
 else bad "store-contract SKILL.md does not name both solution folders"; fi
@@ -51,13 +51,13 @@ if grep -q 'nodes/<id>\.md' "$root/$s/references/store-contract.md"; then
   ok "the contract shows the current files layout"
 else bad "the contract does not show the current files layout"; fi
 for f in validate-run.js post-facts.js check-review.js; do
-  if grep -q 'store-contract/scripts/study-store.js' "$root/skills/evidence-study/scripts/$f" 2>/dev/null; then
+  if grep -q 'store-contract/scripts/study-store.ts' "$root/skills/evidence-study/scripts/$f" 2>/dev/null; then
     ok "evidence-study/scripts/$f imports the shared store"
   else bad "evidence-study/scripts/$f does not import the shared store"; fi
 done
 
 # 4. The moved store passes its self-test under bun.
-if bun "$root/$s/scripts/study-store.js" --self-test >/dev/null 2>&1; then ok "store self-test passes under bun"
+if bun "$root/$s/scripts/study-store.ts" --self-test >/dev/null 2>&1; then ok "store self-test passes under bun"
 else bad "the store fails its self-test under bun"; fi
 
 # 5. Every link into the store-contract skill resolves (the store-move link check, with the shared rules oracle).

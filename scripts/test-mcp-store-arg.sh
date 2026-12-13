@@ -3,8 +3,8 @@
 # a call with a files store reads and writes it, and the reply names the store.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-store="$root/skills/store-contract/scripts/study-store.js"
-server="$root/skills/store-contract/scripts/store-mcp.js"
+store="$root/skills/store-contract/scripts/study-store.ts"
+server="$root/skills/store-contract/scripts/store-mcp.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 bun "$store" --seed "$tmp/store" <(echo '{"nodes":[{"id":"1","title":"[LEDGER] Facts","parent":null,"labels":[],"body":""}],"notes":[{"nodeId":"1","id":"1-1","body":"**F1.1** per-call store","replyTo":null}],"documents":[]}') >/dev/null || { echo "seed failed"; exit 1; }

@@ -87,6 +87,7 @@ export function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {
     parent: idOf(row.parentId),
     labels: (row.labelIds ?? []).map((id) => labels.byId.get(String(id))).filter(Boolean).sort(),
     state: labels.stateOf.get(String(row.columnId)) ?? null,
+    initiative: row.initiativeId === null || row.initiativeId === undefined ? null : String(row.initiativeId),
   });
 
   /** One page of issues for list_issues: at most 500, so `complete` is false at the cap. */

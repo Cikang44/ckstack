@@ -3,7 +3,7 @@
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 c="$root/skills/store-contract/scripts"
-for f in "$c/common.js" "$root/skills/store-contract/itsaplan/adapter.js" "$root/skills/store-contract/files/adapter.js"; do
+for f in "$c/common.ts" "$root/skills/store-contract/itsaplan/adapter.js" "$root/skills/store-contract/files/adapter.js"; do
   [ -f "$f" ] || { echo "missing ${f#$root/}"; exit 1; }
 done
 lines=$(wc -l < "$c/study-store.js")

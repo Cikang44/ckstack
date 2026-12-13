@@ -147,6 +147,11 @@ async function selfTest() {
   const stated = (await store.listNodes()).nodes.find((n) => n.id === "77");
   check(stated && stated.state === "canceled", "listNodes carries a node's state");
   check((await store.listNodes()).nodes.find((n) => n.id === "2").state === null, "a node with no state reads as null");
+  // A node carries the initiative it belongs to (FR-025): an initiative is a grouping of delivery items, not a parent.
+  await store.createNode({ id: "78", title: "[FR-025] initiative fixture", parent: null, labels: [], initiative: "1", body: "" });
+  const grouped = (await store.listNodes()).nodes.find((n) => n.id === "78");
+  check(grouped && grouped.initiative === "1", "listNodes carries a node's initiative");
+  check((await store.listNodes()).nodes.find((n) => n.id === "2").initiative === null, "a node with no initiative reads as null");
 
   check((await store.listNotes("2")).notes.length === 0, "an empty ledger lists no notes");
   const one = await store.appendNote("2", "**F1** first fact");

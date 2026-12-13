@@ -59,10 +59,17 @@ const isRoot = (n) => (n.parent === null || n.parent === undefined) && /^\[STUDY
 const tokensOf = (n) => [n.identifier, n.id].filter((t) => t !== null && t !== undefined && t !== "").map(String);
 const label = (n) => n.identifier ?? n.id;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// A map names its root by identifier, by id, or by the root's exact title (maps in this project link by title).
-const mentions = (text, n) =>
-  tokensOf(n).some((t) => new RegExp(`(^|[^A-Za-z0-9-])${escapeRe(t)}(?![0-9])`).test(text)) ||
+// A map names its root by identifier or by the root's exact title (maps in this project link by title). The store's
+// id is opaque and is never matched in prose: a bare "1" in a map is not a mention of the root whose id is 1.
+const namesIn = (text, n) =>
+  (n.identifier ? new RegExp(`(^|[^A-Za-z0-9-])${escapeRe(String(n.identifier))}(?![0-9])`).test(text) : false) ||
   (n.title !== "" && text.includes(n.title));
+// A map is its root's when its title names the root. A map whose title names no root is attributed by its text.
+// The rule is the same as build-index.js (FR-020), so the index and the checker agree.
+const mapsFor = (root, maps) => {
+  const titleNamesARoot = (m) => roots.some((r) => namesIn(m.title ?? "", r));
+  return maps.filter((m) => namesIn(m.title ?? "", root) || (!titleNamesARoot(m) && namesIn(m.text ?? "", root)));
+};
 
 // The index's root column: the first table whose header has a "Root" cell.
 function indexRootCells(text) {
@@ -115,7 +122,7 @@ for (const root of roots) {
     }
   }
 
-  if (!mapDocs.some((d) => mentions(d.text ?? "", root))) defects.push(`no map for ${name}`);
+  if (!mapsFor(root, mapDocs).length) defects.push(`no map for ${name}`);
 
   if (indexDocs.length && !indexCells.some((cell) => tokensOf(root).includes(cell))) {
     defects.push(`no index row for ${name}`);

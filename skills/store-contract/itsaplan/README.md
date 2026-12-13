@@ -49,7 +49,7 @@ its evidence.
 | `scripts/post-facts.js` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and append each fact as a note through the store contract. Itsaplan: an MCP `add_comment`. Idempotent: reads every note on the ledger first and posts only what is absent. Stops if that read is incomplete. |
 | `scripts/validate-run.js` | The completeness check above, through the store contract. Dependency-free. |
 | `skills/store-contract/scripts/study-store.js` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `../../store-contract/references/store-contract.md`. `--self-test` runs the files adapter. `--init <dir>` and `--seed <dir> <seed.json>` create a files store. The files adapter keeps Markdown bodies with frontmatter, and a SQLite FTS5 index derived from them (`index.sqlite`). |
-| `scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
+| `skills/evidence-study/scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
 
 **Drive itsaplan through MCP, not REST.** The server exposes a generated toolset at
 `<base>/api/mcp` — 248 tools including `create_issue`, `list_issues`, `add_comment`,
@@ -92,4 +92,4 @@ substantively correct paraphrase) is recorded on the fact as `- **Quote check:**
 `validate-run.js --quotes` then accepts it. The quote logic lives in `scripts/quote-check.js`. The rationale for the third outcome is not written down yet.
 The adapter-specific behaviours that corrupt a ledger if assumed away (for itsaplan, the 100-row cap and
 the stuck feed cursor), and the helper scripts, are in this file.
-`scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.
+`skills/evidence-study/scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.

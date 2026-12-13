@@ -4,7 +4,7 @@ import { StoreError, asList, idOf } from "../scripts/common.js";
 
 /**
  * The itsaplan adapter. It is the reference for the contract's semantics: the files adapter is checked
- * against it (scripts/test-parity.js). Searches use the server's own search, and the adapter checks each
+ * against it. Searches use the server's own search, and the adapter checks each
  * hit's text, so `partial` is decided by the same rule the files adapter uses.
  */
 export function itsaplanStore({ base, scope, key, fetchImpl = fetch }) {

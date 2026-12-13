@@ -99,7 +99,7 @@ filter by them (section 2).
 
 1. Implement the seven operations as a new `kind` in `skills/store-contract/scripts/study-store.js`.
 2. Keep the invariants in section 3. The `complete` flag is the one most often lost.
-3. Run `node skills/store-contract/scripts/study-store.js --self-test` and `scripts/test-files-store.sh` against a fixture
+3. Run `node skills/store-contract/scripts/study-store.js --self-test` and `skills/evidence-study/scripts/test-files-store.sh` against a fixture
    of the new store. A store that passes the files fixture's three seeded defects is checking, not
    just reading.
 

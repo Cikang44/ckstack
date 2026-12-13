@@ -52,11 +52,12 @@ rules it can see.
 
 1. One root per study: a parentless [STUDY] item, with a [CHARTER] child whose body is non-empty or which has a note.
 2. The ledger is titled with its study key, as "[LEDGER] <study key> facts", so ledgers of different studies do not share a title.
-3. Each study has a linked map: a "Study map" document that names its root by identifier or by exact title, and is listed in the study index.
+3. Each study is a child of the study index, and has a map: a document that is also a child of the index, titled with the study's name (the root title without the [STUDY] tag). The map title carries no "Study map" prefix, because its place under the index says what it is. The index holds studies only; `check-study.js` reports anything else under it (FR-022).
 4. The study index is generated from the roots and checked, not written by hand. The checker reports a root with no index row, and an index row with no root.
 5. Every parentless item is a study root, or carries a backlog, deferred or fr label. Those labels are not yet in the store vocabulary (section 6 of the contract), so until they are, every parentless non-study item is reported.
 6. Every study's items carry its study:<slug> label, in addition to the title tags.
 7. Two fact models exist. Each study says in its charter which one it uses: ledger comments (the default), or evolve-fact work items (the skill-evolution exception above).
+8. Study documents hang off their map. A document titled "Report" or "Appendix" is a child of its study's map, and the map is a child of the study index (rule 3). `check-study.js` reports a Report or Appendix that is not under a map (FR-021).
 
 ## Never
 

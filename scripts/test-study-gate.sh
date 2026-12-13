@@ -15,7 +15,7 @@ clean='{"nodes":[
  {"id":"2","identifier":"APIPE-51","title":"[CHARTER] gate fixture","parent":"1","labels":[],"body":"Question: may the study start?"},
  {"id":"3","identifier":"APIPE-52","title":"[LEDGER] APIPE-50 facts","parent":"1","labels":[],"body":""}],
  "documents":[
- {"id":"10","title":"Study map — gate fixture","parent":null,"text":"The map of APIPE-50."},
+ {"id":"10","title":"gate fixture","parent":"11","text":"The map of APIPE-50."},
  {"id":"11","title":"Study index","parent":null,"text":"| Study | Root |\n|---|---|\n| gate fixture | APIPE-50 |\n"}],
  "notes":[]}'
 

@@ -105,7 +105,7 @@ uncertified_ok() { # <label> <stderr file>
 keyfile="$tmp/unreachable-key"
 printf 'UNREACHABLE-KEY\n' > "$keyfile"
 chmod 600 "$keyfile"
-NODE_NO_WARNINGS=1 node "$check" --store itsaplan --project UNREACHABLE --base http://127.0.0.1:59993 --key-file "$keyfile" \
+bun "$check" --store itsaplan --project UNREACHABLE --base http://127.0.0.1:59993 --key-file "$keyfile" \
   >"$tmp/unreach.out" 2>"$tmp/unreach.err"
 got=$?
 [ "$got" -eq 2 ] || { echo "FAIL an unreachable itsaplan store: exit $got, want 2"; cat "$tmp/unreach.err"; exit 1; }
@@ -115,15 +115,15 @@ uncertified_ok "an unreachable itsaplan store is not certified" "$tmp/unreach.er
 # A files store whose node file is corrupt: the store cannot be read, so it is not certified, with the same output.
 dir="$tmp/corrupt-files"
 printf '%s' "$base" > "$tmp/seed.json"
-node "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: corrupt files store"; exit 1; }
+bun "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: corrupt files store"; exit 1; }
 printf 'not a node file\n' > "$dir/nodes/1.md"
-NODE_NO_WARNINGS=1 node "$check" --store files --store-dir "$dir" >"$tmp/corrupt.out" 2>"$tmp/corrupt.err"
+bun "$check" --store files --store-dir "$dir" >"$tmp/corrupt.out" 2>"$tmp/corrupt.err"
 got=$?
 [ "$got" -eq 2 ] || { echo "FAIL a corrupt files store: exit $got, want 2"; cat "$tmp/corrupt.err"; exit 1; }
 uncertified_ok "a corrupt files store is not certified" "$tmp/corrupt.err"
 
 # A missing files store is not certified either, and prints no stack trace.
-NODE_NO_WARNINGS=1 node "$check" --store files --store-dir "$tmp/missing" >"$tmp/missing.out" 2>"$tmp/missing.err"
+bun "$check" --store files --store-dir "$tmp/missing" >"$tmp/missing.out" 2>"$tmp/missing.err"
 got=$?
 [ "$got" -eq 2 ] || { echo "FAIL a missing files store: exit $got, want 2"; cat "$tmp/missing.err"; exit 1; }
 uncertified_ok "a missing files store is not certified" "$tmp/missing.err"

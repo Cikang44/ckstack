@@ -117,7 +117,7 @@ filter by them (section 2).
 
 Items carry one state, and labels from one vocabulary. Both are checked by the factory workflow skills
 (`check-boundary.js`), so an item cannot record a state or a label that is not listed here. The lists below
-are the source; `scripts/vocabulary.js` reads the block.
+are the source; `scripts/vocabulary.ts` reads the block.
 
 **States.** The item states the workflow skills use. On itsaplan they are the project's columns:
 

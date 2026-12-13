@@ -1,0 +1,11 @@
+{
+  "contract": "It's a Plan API",
+  "basePath": "/api",
+  "areas": ["issue", "document"],
+  "operations": [
+    { "area": "issue", "method": "GET", "path": "/issues/{id}", "use": "readNode" },
+    { "area": "issue", "method": "GET", "path": "/issues/{id}/feed", "use": "listNotes" },
+    { "area": "document", "method": "GET", "path": "/projects/{projectKey}/documents", "use": "listDocuments" },
+    { "area": "document", "method": "GET", "path": "/projects/{projectKey}/documents/{documentId}", "use": "readDocument" }
+  ]
+}

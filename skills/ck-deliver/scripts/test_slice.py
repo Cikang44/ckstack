@@ -119,6 +119,12 @@ with tempfile.TemporaryDirectory() as root:
     ok, detail = sl.size_gate(repo, base, limit=1)()
     check("a change over the batch bound fails the size gate", ok is False and "over" in detail, detail)
     check("a change under the bound passes", sl.size_gate(repo, base, limit=400)()[0] is True)
+    # An untracked new file counts toward the size gate: a new file of any size must not pass by being untracked.
+    repo_u = make_repo(root, "size-untracked")
+    base_u = git(repo_u, "rev-parse", "HEAD").stdout.strip()
+    (repo_u / "big.txt").write_text("x\n" * 600)
+    ok, detail = sl.size_gate(repo_u, base_u, limit=400)()
+    check("an untracked file over the bound fails the size gate", ok is False and "over" in detail, detail)
 
     # --- the merge packet ------------------------------------------------------------------------------
     result = {"status": "passed", "reason": "", "attempts": [{"n": 1, "failure": None}]}

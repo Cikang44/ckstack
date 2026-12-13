@@ -28,7 +28,7 @@ import { isRoot, studyName, studyRules } from "./study-rules.js";
 
 // The node and document records the store lists, and the reads this checker makes (store contract, section 3).
 interface NodeRecord {
-  id: string | number;
+  id: string | number | null;
   identifier?: string | null;
   title: string;
   parent?: string | number | null;
@@ -36,7 +36,7 @@ interface NodeRecord {
   labels?: (string | null)[] | null;
 }
 interface DocRecord {
-  id: string | number;
+  id: string | number | null;
   title: string;
   parent?: string | number | null;
 }
@@ -47,9 +47,9 @@ interface CheckerStore {
   describe(): string;
   listNodes(query?: { parent?: string; labels?: string[] }): Promise<{ complete: boolean; nodes: NodeRecord[] }>;
   listDocuments(): Promise<{ complete: boolean; documents: DocRecord[] }>;
-  readNode(id: string | number): Promise<{ body?: string | null }>;
-  readDocument(id: string | number): Promise<{ id?: string | number; text?: string | null }>;
-  listNotes(id: string | number): Promise<{ complete: boolean; notes: NoteRecord[] }>;
+  readNode(id: string | number | null): Promise<{ body?: string | null }>;
+  readDocument(id: string | number | null): Promise<{ id?: string | number | null; text?: string | null }>;
+  listNotes(id: string | number | null): Promise<{ complete: boolean; notes: NoteRecord[] }>;
 }
 
 const args = process.argv.slice(2);
@@ -104,9 +104,9 @@ for (const name of READS) {
 }
 
 const BACKLOG_LABELS = ["backlog", "deferred", "fr"];
-const tokensOf = (n: { identifier?: string | null; id: string | number }): string[] =>
+const tokensOf = (n: { identifier?: string | null; id: string | number | null }): string[] =>
   [n.identifier, n.id].filter((t) => t !== null && t !== undefined && t !== "").map(String);
-const label = (n: { identifier?: string | null; id: string | number }): string | number => n.identifier ?? n.id;
+const label = (n: { identifier?: string | null; id: string | number | null }): string | number | null => n.identifier ?? n.id;
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // The index's root column: the first table whose header has a "Root" cell.
@@ -127,10 +127,10 @@ if (!docsRead.complete) uncertified("the document list is incomplete");
 const nodes = nodesRead.nodes;
 const docs = docsRead.documents;
 
-const childrenOf = (id: string | number): NodeRecord[] => nodes.filter((n) => n.parent === id);
+const childrenOf = (id: string | number | null): NodeRecord[] => nodes.filter((n) => n.parent === id);
 
 // The study index is read in full, because it holds the root table. Its children are the study maps.
-const indexDocs: { id?: string | number; text?: string | null }[] = [];
+const indexDocs: { id?: string | number | null; text?: string | null }[] = [];
 for (const d of docs) if (/^Study index/.test(d.title)) indexDocs.push(await store.readDocument(d.id));
 const indexIdSet = new Set(indexDocs.map((d) => String(d.id)));
 const underIndex = docs.filter((d) => indexIdSet.has(String(d.parent)));

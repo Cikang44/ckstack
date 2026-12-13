@@ -15,7 +15,7 @@
 
 /** A node or document as the store lists it: only the fields the study rules read. */
 export interface StudyItem {
-  id: string | number;
+  id: string | number | null;
   title: string;
   parent?: string | number | null;
 }

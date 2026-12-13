@@ -26,7 +26,7 @@ import { loadVocabulary } from "./vocabulary.js";
 
 // The node and note records the store lists, and the reads this check makes (store contract, section 3).
 interface NodeRecord {
-  id: string | number;
+  id: string | number | null;
   identifier?: string | null;
   title: string;
   parent?: string | number | null;

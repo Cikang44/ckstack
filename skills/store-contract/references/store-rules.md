@@ -50,9 +50,9 @@ These rules apply to new study items (APIPE-276, decisions D2 options B and D). 
 renamed: renaming without a check is churn. `scripts/check-study.js` (FR-017) reports the parts of these
 rules it can see.
 
-1. One root per study: a parentless [STUDY] item, with a [CHARTER] child whose body is non-empty or which has a note.
+1. One root per study: a [STUDY] item, with a [CHARTER] child whose body is non-empty or which has a note. A study is either top-level (parentless) or nested inside another study, never inside a node that is not a study (FR-023).
 2. The ledger is titled with its study key, as "[LEDGER] <study key> facts", so ledgers of different studies do not share a title.
-3. Each study is a child of the study index, and has a map: a document that is also a child of the index, titled with the study's name (the root title without the [STUDY] tag). The map title carries no "Study map" prefix, because its place under the index says what it is. The index holds studies only; `check-study.js` reports anything else under it (FR-022).
+3. Each study has a map, titled with the study's name (the root title without the [STUDY] tag). A top-level study's map is a child of the study index. A nested study's map is a child of its parent study's map (FR-023). The map title carries no "Study map" prefix, because its place under the index says what it is. The index holds the top-level studies only; `check-study.js` reports anything else under it (FR-022).
 4. The study index is generated from the roots and checked, not written by hand. The checker reports a root with no index row, and an index row with no root.
 5. Every parentless item is a study root, or carries a backlog, deferred or fr label. Those labels are not yet in the store vocabulary (section 6 of the contract), so until they are, every parentless non-study item is reported.
 6. Every study's items carry its study:<slug> label, in addition to the title tags.

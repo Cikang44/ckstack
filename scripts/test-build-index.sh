@@ -122,4 +122,11 @@ grep -q '| APIPE-60 | APIPE-62 | doc 10 |' "$tmp/titled" || fail "a map titled w
 grep -q '| APIPE-50 | APIPE-52 | not found |' "$tmp/titled" || fail "a map that cites APIPE-50 in its text is not listed for APIPE-50" "$tmp/titled"
 echo "ok   titled map: attributed by its name under the index, not by its text"
 
+# 11. A nested study is listed under its own name, with its map under the parent's map (FR-023).
+nest="$(mutate 's.nodes.push({id:"7",identifier:"APIPE-70",title:"[STUDY] fixture three",parent:"1",labels:[],body:"child"},{id:"8",identifier:"APIPE-72",title:"[LEDGER] Facts",parent:"7",labels:[],body:""}); s.documents.push({id:"13",title:"fixture three",parent:"10",text:"nested"})')"
+dir="$(seed nested "$nest")"
+node "$build" --store files --store-dir "$dir" --print >"$tmp/nested" 2>&1 || fail "print with a nested study exits 0" "$tmp/nested"
+grep -q '| fixture three | APIPE-70 | APIPE-72 | doc 13 |' "$tmp/nested" || fail "a nested study is listed with its ledger and its map under the parent's map" "$tmp/nested"
+echo "ok   nested: listed with its map under the parent study"
+
 echo "build-index: all cases pass"

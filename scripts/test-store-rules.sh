@@ -25,6 +25,7 @@ printf '%s\n' "$sec" | grep -q 'evolve-fact' || { echo "rule 7 does not name the
 # FR-021: documents form a tree, stated in the contract, and a study\'s reports and appendices hang off its map (rule 8).
 printf '%s\n' "$sec" | grep -q 'hang off their map' || { echo "rule 8 does not say study documents hang off their map"; exit 1; }
 printf '%s\n' "$sec" | grep -q 'child of the study index' || { echo "rule 3 does not say a study is a child of the study index"; exit 1; }
+printf '%s\n' "$sec" | grep -q 'inside another study' || { echo "rule 1 does not allow a study nested inside another"; exit 1; }
 printf '%s\n' "$sec" | grep -q 'no "Study map" prefix' || { echo "rule 3 does not forbid the Study map prefix"; exit 1; }
 contract="$root/skills/store-contract/references/store-contract.md"
 grep -q 'Document parents form a tree' "$contract" || { echo "the contract does not state that document parents form a tree"; exit 1; }

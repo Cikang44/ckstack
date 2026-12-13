@@ -16,4 +16,4 @@ that names a non-root).
 Blast radius: tier 2. It changes the shared tracker index (APIPE doc 7) and adds one store script. It touches no
 workflow skill.
 
-Tier confirmed by: jingglang (chose Tier 2 when asked in this session)
+Tier confirmed by: jingglang (answered Tier 2 in the ck-deliver question; the agent wrote this line from that answer, and the human to confirm it)

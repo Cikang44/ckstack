@@ -2,7 +2,7 @@
 
 A folder of Markdown files, with a SQLite index derived from them. Choose it for a project without a tracker, or to keep a study in the repository. It is local and single-writer.
 
-Code: `adapter.js` in this folder. Its operations are in [../references/store-contract.md](../references/store-contract.md), section 4.
+Code: `adapter.ts` in this folder, TypeScript on `bun:sqlite` and Drizzle; its table definitions are in `schema.ts`. Its operations are in [../references/store-contract.md](../references/store-contract.md), section 4.
 
 ## Layout
 
@@ -27,4 +27,4 @@ By default, `.ckstack/` at the git root, or in the working directory outside git
 
 - One writer per folder. A second writer is refused while the lock is held.
 - The index is rebuilt on open when files changed, so a large folder pays that cost once.
-- `node:sqlite` is experimental in the Node version this was built on. The adapter's header says so.
+- The index is opened with `bun:sqlite`, so the store runs under Bun.

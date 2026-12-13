@@ -2,10 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Database } from "bun:sqlite";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { StoreError, idOf } from "../scripts/common.js";
-import { entries, labels as labelTable } from "./schema.ts";
+import { entries, labels as labelTable } from "./schema";
 
 // ---------------------------------------------------------------- files
 
@@ -27,11 +27,43 @@ const MARKER = "study-store.json";
 const FORMAT = "study-store/2";
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 
-export function filesStoreInitialised(dir) {
+/** An id as callers give it: a string, or a number that is written as its string form. */
+type Id = string | number;
+/** The index kinds: a node, a document, or a note (keyed `<nodeId>/<noteId>`). */
+type Kind = "node" | "document" | "note";
+/** Frontmatter as parsed from a file: each value is the JSON the file holds. */
+type Frontmatter = Record<string, any>;
+/** The filters list_issues and list_documents take: parent (exact, null for roots), labels (all must match). */
+interface Filter {
+  parent?: Id | null;
+  labels?: Id[];
+  includeArchived?: boolean;
+}
+interface Note {
+  seq: number;
+  id: string;
+  body: string;
+  replyTo: string | null;
+  createdAt: string;
+}
+/** One index row, as putRows writes it. */
+interface IndexRow {
+  parent?: string | null;
+  title?: string | null;
+  version?: number | null;
+  hash?: string | null;
+  labels?: Id[];
+  text: string;
+  archived?: boolean;
+  state?: string | null;
+  initiative?: string | null;
+}
+
+export function filesStoreInitialised(dir: string | undefined): boolean {
   return dir !== undefined && fs.existsSync(path.join(path.resolve(dir), MARKER));
 }
 
-export function initFilesStore(dir) {
+export function initFilesStore(dir: string): string {
   const root = path.resolve(dir);
   for (const d of [root, path.join(root, "nodes"), path.join(root, "documents"), path.join(root, "notes")]) {
     fs.mkdirSync(d, { recursive: true });
@@ -43,10 +75,10 @@ export function initFilesStore(dir) {
   return root;
 }
 
-function parseFront(text) {
+function parseFront(text: string): { meta: Frontmatter; body: string } {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!m) throw new StoreError("file has no frontmatter");
-  const meta = {};
+  const meta: Frontmatter = {};
   for (const line of m[1].split("\n")) {
     const i = line.indexOf(": ");
     if (i > 0) meta[line.slice(0, i)] = JSON.parse(line.slice(i + 2));
@@ -56,15 +88,15 @@ function parseFront(text) {
   return { meta, body };
 }
 
-function renderFront(meta, body) {
+function renderFront(meta: Frontmatter, body: string): string {
   const head = Object.entries(meta).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n");
   return `---\n${head}\n---\n${body}\n`;
 }
 
-const hashOf = (text) => crypto.createHash("sha256").update(text).digest("hex");
-const mdFiles = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".md")).sort() : []);
+const hashOf = (text: string): string => crypto.createHash("sha256").update(text).digest("hex");
+const mdFiles = (dir: string): string[] => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".md")).sort() : []);
 
-export function filesStore({ dir }) {
+export function filesStore({ dir }: { dir: string }) {
   const root = path.resolve(dir);
   const nodesDir = path.join(root, "nodes");
   const docsDir = path.join(root, "documents");
@@ -77,7 +109,7 @@ export function filesStore({ dir }) {
   // three characters cannot use a trigram, so they are matched with instr() over the same indexed text.
   // The index is derived from the files, so an index of another schema version is dropped and rebuilt.
   const SCHEMA = 5;
-  if (client.prepare("PRAGMA user_version").get().user_version !== SCHEMA) {
+  if ((client.prepare("PRAGMA user_version").get() as { user_version: number }).user_version !== SCHEMA) {
     client.exec("DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS labels; DROP TABLE IF EXISTS entries;");
   }
   client.exec(`
@@ -87,25 +119,25 @@ export function filesStore({ dir }) {
     PRAGMA user_version = ${SCHEMA};
   `);
 
-  const safe = (id) => {
+  const safe = (id: Id): string => {
     const s = String(id);
     if (!SAFE_ID.test(s)) throw new StoreError(`id "${s}" cannot be a file name (letters, digits, dot, dash, underscore)`);
     return s;
   };
   const fileFor = {
-    node: (id) => path.join(nodesDir, `${safe(id)}.md`),
-    document: (id) => path.join(docsDir, `${safe(id)}.md`),
-    note: (nodeId, id) => path.join(notesDir, safe(nodeId), `${safe(id)}.md`),
+    node: (id: Id): string => path.join(nodesDir, `${safe(id)}.md`),
+    document: (id: Id): string => path.join(docsDir, `${safe(id)}.md`),
+    note: (nodeId: Id, id: Id): string => path.join(notesDir, safe(nodeId), `${safe(id)}.md`),
   };
 
   // ---- the files, read for one item or one node's notes
 
-  const nodeIdentifier = (id) => {
+  const nodeIdentifier = (id: Id): string | null => {
     const file = fileFor.node(id);
     return fs.existsSync(file) ? (parseFront(fs.readFileSync(file, "utf8")).meta.identifier ?? null) : null;
   };
 
-  function notesOf(nodeId) {
+  function notesOf(nodeId: Id): Note[] {
     const dir = path.join(notesDir, safe(nodeId));
     return mdFiles(dir)
       .map((f) => {
@@ -116,7 +148,7 @@ export function filesStore({ dir }) {
   }
 
   /** A node's searchable text, as itsaplan's search sees an issue: identifier, title, body and comments. */
-  function nodeText(nodeId, nodeFileText) {
+  function nodeText(nodeId: Id, nodeFileText: string): string {
     const { meta, body } = parseFront(nodeFileText);
     const comments = notesOf(nodeId).map((n) => n.body);
     return [meta.identifier ?? "", meta.title ?? "", body, ...comments].join("\n");
@@ -124,20 +156,20 @@ export function filesStore({ dir }) {
 
   // ---- the index, derived from the files
 
-  function removeRows(kind, key) {
+  function removeRows(kind: Kind, key: string): void {
     db.delete(entries).where(and(eq(entries.kind, kind), eq(entries.id, key))).run();
     db.delete(labelTable).where(and(eq(labelTable.kind, kind), eq(labelTable.id, key))).run();
     db.run(sql`DELETE FROM fts WHERE kind = ${kind} AND id = ${key}`);
   }
 
-  function putRows(kind, key, { parent, title, version, hash, labels = [], text, archived = false, state = null, initiative = null }) {
+  function putRows(kind: Kind, key: string, { parent, title, version, hash, labels = [], text, archived = false, state = null, initiative = null }: IndexRow): void {
     removeRows(kind, key);
     db.insert(entries).values({ kind, id: key, parent: parent ?? null, title: title ?? null, version: version ?? null, hash: hash ?? null, archived: archived ? 1 : 0, state: state ?? null, initiative: initiative ?? null }).run();
     for (const label of labels) db.insert(labelTable).values({ kind, id: key, label: String(label) }).run();
     db.run(sql`INSERT INTO fts (kind, id, body) VALUES (${kind}, ${key}, ${text})`);
   }
 
-  function indexNode(nodeId) {
+  function indexNode(nodeId: Id): void {
     const file = fileFor.node(nodeId);
     if (!fs.existsSync(file)) {
       removeRows("node", String(nodeId));
@@ -149,13 +181,13 @@ export function filesStore({ dir }) {
     putRows("node", String(nodeId), { parent: idOf(meta.parent), title: meta.title ?? "", version: null, hash: hashOf(full), labels: meta.labels ?? [], text: full, archived: meta.archived === true, state: meta.state ?? null, initiative: meta.initiative ?? null });
   }
 
-  function indexNote(nodeId, noteId, file) {
+  function indexNote(nodeId: Id, noteId: Id, file: string): void {
     const text = fs.readFileSync(file, "utf8");
     const { body } = parseFront(text);
     putRows("note", `${nodeId}/${noteId}`, { parent: String(nodeId), title: null, version: null, hash: hashOf(text), text: body });
   }
 
-  function indexDocument(id) {
+  function indexDocument(id: Id): void {
     const file = fileFor.document(id);
     const text = fs.readFileSync(file, "utf8");
     const { meta, body } = parseFront(text);
@@ -163,21 +195,23 @@ export function filesStore({ dir }) {
   }
 
   /** Brings the index in line with the files: reindexes what changed and drops rows whose files are gone. */
-  function reconcile() {
-    const seen = { node: new Set(), document: new Set(), note: new Set() };
-    const row = (kind, key) => db.select({ hash: entries.hash }).from(entries).where(and(eq(entries.kind, kind), eq(entries.id, key))).get();
+  function reconcile(): void {
+    const seen: Record<Kind, Set<string>> = { node: new Set(), document: new Set(), note: new Set() };
+    const row = (kind: Kind, key: string) => db.select({ hash: entries.hash }).from(entries).where(and(eq(entries.kind, kind), eq(entries.id, key))).get();
     for (const f of mdFiles(nodesDir)) {
       const nodeId = f.slice(0, -3);
       seen.node.add(nodeId);
       const text = fs.readFileSync(path.join(nodesDir, f), "utf8");
       const full = nodeText(nodeId, text);
-      if (!row("node", nodeId) || row("node", nodeId).hash !== hashOf(full)) indexNode(nodeId);
+      const current = row("node", nodeId);
+      if (!current || current.hash !== hashOf(full)) indexNode(nodeId);
     }
     for (const f of mdFiles(docsDir)) {
       const id = f.slice(0, -3);
       seen.document.add(id);
       const text = fs.readFileSync(path.join(docsDir, f), "utf8");
-      if (!row("document", id) || row("document", id).hash !== hashOf(text)) indexDocument(id);
+      const current = row("document", id);
+      if (!current || current.hash !== hashOf(text)) indexDocument(id);
     }
     if (fs.existsSync(notesDir)) {
       for (const d of fs.readdirSync(notesDir).sort()) {
@@ -186,13 +220,16 @@ export function filesStore({ dir }) {
           seen.note.add(key);
           const file = path.join(notesDir, d, f);
           const text = fs.readFileSync(file, "utf8");
-          if (!row("note", key) || row("note", key).hash !== hashOf(text)) indexNote(d, f.slice(0, -3), file);
+          const current = row("note", key);
+          if (!current || current.hash !== hashOf(text)) indexNote(d, f.slice(0, -3), file);
         }
       }
     }
-    for (const kind of Object.keys(seen)) {
+    for (const kind of Object.keys(seen) as Kind[]) {
+      // id is the primary key, which putRows always writes as a string; the schema types the column as nullable.
       for (const r of db.select({ id: entries.id }).from(entries).where(eq(entries.kind, kind)).all()) {
-        if (!seen[kind].has(r.id)) removeRows(kind, r.id);
+        const id = r.id as string;
+        if (!seen[kind].has(id)) removeRows(kind, id);
       }
     }
   }
@@ -200,28 +237,28 @@ export function filesStore({ dir }) {
   // ---- search: every word must match (substring, case-insensitive); with no full match, the items that
   // match some word are returned and flagged `partial`. Notes never fall back: they are matched whole.
 
-  const words = (text) => String(text ?? "").trim().split(/\s+/).filter(Boolean);
+  const words = (text: string): string[] => String(text ?? "").trim().split(/\s+/).filter(Boolean);
 
   // The FTS5 queries stay raw SQL (DEC-004). Three or more characters use the trigram MATCH; shorter ones use instr().
-  function ftsIds(kind, text) {
+  function ftsIds(kind: Kind, text: string): string[] {
     const rows = [...text].length >= 3
-      ? db.all(sql`SELECT id FROM fts WHERE kind = ${kind} AND fts MATCH ${`"${text.replace(/"/g, '""')}"`}`)
-      : db.all(sql`SELECT id FROM fts WHERE kind = ${kind} AND instr(lower(body), lower(${text})) > 0`);
+      ? db.all<{ id: string }>(sql`SELECT id FROM fts WHERE kind = ${kind} AND fts MATCH ${`"${text.replace(/"/g, '""')}"`}`)
+      : db.all<{ id: string }>(sql`SELECT id FROM fts WHERE kind = ${kind} AND instr(lower(body), lower(${text})) > 0`);
     return rows.map((r) => r.id);
   }
 
-  function idsMatching(kind, word) {
+  function idsMatching(kind: Kind, word: string): Set<string> {
     return new Set(ftsIds(kind, word));
   }
 
   /** Document search: the whole trimmed query, as one case-insensitive substring. */
-  function phrase(kind, text) {
+  function phrase(kind: Kind, text: string): { ids: string[]; partial: boolean } {
     const q = String(text ?? "").trim();
     if (q === "") return { ids: [], partial: false };
     return { ids: ftsIds(kind, q).sort(), partial: false };
   }
 
-  function search(kind, text, { fallback = true, nodeId } = {}) {
+  function search(kind: Kind, text: string, { fallback = true, nodeId }: { fallback?: boolean; nodeId?: Id } = {}): { ids: string[]; partial: boolean } {
     const ws = words(text);
     if (ws.length === 0) return { ids: [], partial: false };
     const sets = ws.map((w) => idsMatching(kind, w));
@@ -238,40 +275,43 @@ export function filesStore({ dir }) {
   }
 
   // Filters over the index: parent (exact) and labels (all must match), as list_issues does.
-  function listRows(kind, { parent, labels = [], includeArchived = false } = {}) {
-    const conds = [eq(entries.kind, kind)];
+  function listRows(kind: Kind, { parent, labels = [], includeArchived = false }: Filter = {}) {
+    const conds: SQL[] = [eq(entries.kind, kind)];
     if (kind === "node" && !includeArchived) conds.push(eq(entries.archived, 0));
     if (parent !== undefined) conds.push(parent === null ? isNull(entries.parent) : eq(entries.parent, String(parent)));
     for (const label of labels) {
       conds.push(inArray(entries.id, db.select({ id: labelTable.id }).from(labelTable).where(and(eq(labelTable.kind, kind), eq(labelTable.label, String(label))))));
     }
     const rows = db.select({ id: entries.id, parent: entries.parent, title: entries.title, state: entries.state, initiative: entries.initiative }).from(entries).where(and(...conds)).orderBy(entries.id).all();
-    return rows.map((r) => ({
-      id: r.id,
-      parent: r.parent,
-      title: r.title,
-      state: r.state ?? null,
-      initiative: r.initiative ?? null,
-      labels: db.select({ label: labelTable.label }).from(labelTable).where(and(eq(labelTable.kind, kind), eq(labelTable.id, r.id))).orderBy(asc(labelTable.label)).all().map((x) => x.label),
-    }));
+    return rows.map((r) => {
+      const id = r.id as string; // the primary key, always written as a string (see reconcile)
+      return {
+        id,
+        parent: r.parent,
+        title: r.title,
+        state: r.state ?? null,
+        initiative: r.initiative ?? null,
+        labels: db.select({ label: labelTable.label }).from(labelTable).where(and(eq(labelTable.kind, kind), eq(labelTable.id, id))).orderBy(asc(labelTable.label)).all().map((x) => x.label),
+      };
+    });
   }
 
   // ---- writes take the lock; two writers cannot both hold it, and a lock left by a dead process is taken over
 
-  const alive = (pid) => {
+  const alive = (pid: number): boolean => {
     try {
       process.kill(pid, 0);
       return true;
     } catch (error) {
-      return error.code === "EPERM";
+      return (error as { code?: string }).code === "EPERM";
     }
   };
-  function locked(fn) {
-    let fd;
+  function locked<T>(fn: () => T): T {
+    let fd: number;
     try {
       fd = fs.openSync(lockPath, "wx");
     } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+      if ((error as { code?: string }).code !== "EEXIST") throw error;
       const pid = Number(fs.readFileSync(lockPath, "utf8").trim());
       if (pid && alive(pid)) throw new StoreError(`another writer (pid ${pid}) holds ${root}`);
       fs.rmSync(lockPath, { force: true });
@@ -286,7 +326,7 @@ export function filesStore({ dir }) {
     }
   }
 
-  function writeFile(file, text, { exclusive = false } = {}) {
+  function writeFile(file: string, text: string, { exclusive = false }: { exclusive?: boolean } = {}): void {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (exclusive) {
       fs.writeFileSync(file, text, { encoding: "utf8", flag: "wx" });
@@ -302,24 +342,24 @@ export function filesStore({ dir }) {
   return {
     kind: "files",
     root,
-    describe: () => `files store ${root} (Markdown bodies, SQLite FTS5 index)`,
+    describe: (): string => `files store ${root} (Markdown bodies, SQLite FTS5 index)`,
 
-    async listNodes(filter = {}) {
+    async listNodes(filter: Filter = {}) {
       return { nodes: listRows("node", filter).map((r) => ({ id: r.id, identifier: nodeIdentifier(r.id), title: r.title ?? "", parent: idOf(r.parent), labels: r.labels, state: r.state, initiative: r.initiative })), complete: true };
     },
 
-    async readNode(id) {
+    async readNode(id: Id) {
       const file = fileFor.node(id);
       if (!fs.existsSync(file)) throw new StoreError(`node ${id} not found in ${root}`);
       const { meta, body } = parseFront(fs.readFileSync(file, "utf8"));
       return { id: String(meta.id), title: meta.title ?? "", parent: idOf(meta.parent), body };
     },
 
-    async listNotes(nodeId) {
+    async listNotes(nodeId: Id) {
       return { notes: notesOf(nodeId).map(({ seq, ...n }) => n), complete: true };
     },
 
-    async appendNote(nodeId, body, { replyTo = null } = {}) {
+    async appendNote(nodeId: Id, body: string, { replyTo = null }: { replyTo?: Id | null } = {}) {
       return locked(() => {
         const seq = (notesOf(nodeId).at(-1)?.seq ?? 0) + 1;
         const id = `${safe(nodeId)}-${seq}`;
@@ -331,18 +371,18 @@ export function filesStore({ dir }) {
       });
     },
 
-    async listDocuments(filter = {}) {
+    async listDocuments(filter: Filter = {}) {
       return { documents: listRows("document", filter).map((r) => ({ id: r.id, title: r.title ?? "", parent: idOf(r.parent) })), complete: true };
     },
 
-    async readDocument(id) {
+    async readDocument(id: Id) {
       const file = fileFor.document(id);
       if (!fs.existsSync(file)) throw new StoreError(`document ${id} not found in ${root}`);
       const { meta, body } = parseFront(fs.readFileSync(file, "utf8"));
       return { id: String(meta.id), title: meta.title ?? "", parent: idOf(meta.parent), text: body, version: Number(meta.version) };
     },
 
-    async writeDocument(id, text, version) {
+    async writeDocument(id: Id, text: string, version: Id) {
       return locked(() => {
         const file = fileFor.document(id);
         if (!fs.existsSync(file)) throw new StoreError(`document ${id} not found in ${root}`);
@@ -353,28 +393,28 @@ export function filesStore({ dir }) {
         const next = { ...meta, version: Number(meta.version) + 1 };
         writeFile(file, renderFront(next, String(text)));
         indexDocument(String(id));
-        return { version: next.version };
+        return { version: next.version as number };
       });
     },
 
     // ---- searches: the same rules as the itsaplan adapter (see skills/store-contract/references/store-contract.md, section 2)
 
-    async searchNodes(text) {
+    async searchNodes(text: string) {
       return { ...search("node", text), complete: true };
     },
 
-    async searchNotes(text, { nodeId } = {}) {
+    async searchNotes(text: string, { nodeId }: { nodeId?: Id } = {}) {
       const r = search("note", text, { fallback: false, nodeId });
       return { notes: r.ids.map((key) => { const [n, i] = key.split("/"); return { nodeId: n, id: i }; }), partial: false, complete: true };
     },
 
-    async searchDocuments(text) {
+    async searchDocuments(text: string) {
       return { ...phrase("document", text), complete: true };
     },
 
     // ---- outside the contract (section 5): the store's own tools create nodes, documents and notes
 
-    async createNode({ id, identifier = null, title = "", parent = null, labels = [], body = "", archived = false, state = null, initiative = null }) {
+    async createNode({ id, identifier = null, title = "", parent = null, labels = [], body = "", archived = false, state = null, initiative = null }: { id: Id; identifier?: string | null; title?: string; parent?: Id | null; labels?: Id[]; body?: string; archived?: boolean; state?: Id | null; initiative?: Id | null }) {
       return locked(() => {
         const file = fileFor.node(id);
         const meta = { id: String(id), identifier, title, parent: idOf(parent), labels: labels.map(String), archived: archived === true, ...(state ? { state: String(state) } : {}), ...(initiative ? { initiative: String(initiative) } : {}) };
@@ -384,7 +424,7 @@ export function filesStore({ dir }) {
       });
     },
 
-    async createDocument({ id, title = "", parent = null, text = "", version = 1 }) {
+    async createDocument({ id, title = "", parent = null, text = "", version = 1 }: { id: Id; title?: string; parent?: Id | null; text?: string; version?: Id }) {
       return locked(() => {
         const file = fileFor.document(id);
         writeFile(file, renderFront({ id: String(id), title, parent: idOf(parent), version: Number(version) }, String(text)), { exclusive: true });
@@ -394,7 +434,7 @@ export function filesStore({ dir }) {
     },
 
     /** Writes a note. With `index: false` the caller reindexes later (a bulk import reopens the store). */
-    async importNote(nodeId, id, body, replyTo = null, { index = true } = {}) {
+    async importNote(nodeId: Id, id: Id, body: string, replyTo: Id | null = null, { index = true }: { index?: boolean } = {}) {
       return locked(() => {
         const seq = Number(String(id).split("-").pop());
         const file = fileFor.note(nodeId, id);
@@ -407,7 +447,7 @@ export function filesStore({ dir }) {
       });
     },
 
-    close() {
+    close(): void {
       client.close();
     },
   };

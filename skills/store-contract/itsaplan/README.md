@@ -74,10 +74,10 @@ four traps that make a correct run look broken — is `references/runbook.md`.
 ## Publishing and validating (moved from SKILL.md)
 
 The tools read and write through the store contract (`skills/store-contract/scripts/study-store.ts`). Pick the store with
-`--store itsaplan` (the default) or `--store files --store-dir <dir>`. For itsaplan, the object mapping
+`--store itsaplan` or `--store files --store-dir <dir>`. For itsaplan, the object mapping
 is in `references/itsaplan-object-model.md` and commands are in `references/runbook.md`. Two facts
 decide the shape of an itsaplan run: issues come back flat with no parent filter, so a tree does not de-clutter; and label
-creation needs project role 20, checked in Phase 0 rather than after the first fact.
+creation is gated by the `labels.create` row in `get_project`, checked in Phase 0.
 
 Validate before the report is final. Two checks, both dependency-free:
 

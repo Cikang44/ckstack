@@ -204,20 +204,14 @@ Apply grade labels to the **`[LEDGER]` issue** and record the grades in each com
 comments carry no labels. On a platform that does (GitHub issue comments, Notion), put them on
 the comment instead.
 
-**Verified 2026-12-10.** `get_project` returns the caller's `permissions` and the project's
-`labels`/`labelGroups`, so both are checkable before the first write. Label creation needs
-project **Admin**; a Member token is refused. Measured on the reference instance:
+**Verified 2026-12-14.** `get_project` returns the caller's `permissions` and the project's
+`labels`/`labelGroups`, so both are checkable before the first write. Label creation is gated by the
+`labels.create` row in `permissions`, not by a role number. The 2026-12-10 role table (PASEOC 403 at
+role 15; ESR and AZOJ 201 at role 20) is historical: it was measured on other projects. On APIPE the
+caller's `permissions.labels.create` is true.
 
-| Project | caller's project role | `create_label` |
-|---|---|---|
-| PASEOC | 15 (Member) | **403** |
-| ESR | 20 (Admin) | 201 |
-| AZOJ | 20 (Admin) | 201 |
-
-So label provisioning is an **admin-or-project-lead** step, done once at project setup.
-An agent running with a Member token must **not** plan to create labels; it must either be
-given Admin for setup, or the labels must pre-exist. A run that discovers mid-flight that it
-cannot label has already lost the mapping — check this in Phase 0.
+Provisioning labels is a setup step, done once per project. A run that discovers mid-flight that it
+cannot label has already lost the mapping, so check the `labels.create` row in Phase 0.
 
 ---
 

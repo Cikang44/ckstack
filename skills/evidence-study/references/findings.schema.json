@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "evidence-study findings (proposal P2, study APIPE-356)",
+  "description": "One task's findings. The gaps list is mandatory: no gaps means the task did not look hard, or is hiding something. T3 rejects the pattern keyword, so the task and fact_id forms are checked by scripts/test-findings-schema.mjs.",
+  "type": "object",
+  "required": [
+    "task",
+    "findings",
+    "gaps",
+    "calls_used"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "task": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim",
+          "fact_id",
+          "provenance",
+          "support"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fact_id": {
+            "type": "string"
+          },
+          "provenance": {
+            "enum": [
+              "primary",
+              "secondary",
+              "inference",
+              "unknown"
+            ]
+          },
+          "support": {
+            "enum": [
+              "corroborated",
+              "direct",
+              "partial",
+              "contradicted",
+              "absent",
+              "unjudgeable"
+            ]
+          }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "calls_used": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

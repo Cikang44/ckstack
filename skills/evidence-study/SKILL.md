@@ -501,4 +501,4 @@ you could not verify, and close the run as above.
 
 Writes the `[CHARTER]`, the `[LEDGER]` notes, the `[Dk]` decisions, the map document and the report. Every write follows the shared rule, [store-rules](../store-contract/references/store-rules.md), and the contract in `../store-contract/references/store-contract.md`.
 
-Boundary check, run before the report is final: `node skills/evidence-study/scripts/validate-run.js` with the store flags.
+Boundary check, run before the report is final: `bun skills/evidence-study/scripts/validate-run.js` with the store flags.

@@ -22,5 +22,5 @@ Each store solution has its own folder, with its adapter and a README. The contr
 
 No solution is a default. The user chooses one per session, with the `store-select` skill.
 
-The implementation is `skills/store-contract/scripts/study-store.js`. The MCP server over it is
-`skills/store-contract/scripts/store-mcp.js`.
+The implementation is `skills/store-contract/scripts/study-store.ts`. The MCP server over it is
+`skills/store-contract/scripts/store-mcp.ts`.

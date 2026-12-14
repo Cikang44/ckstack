@@ -28,7 +28,7 @@ must keep files, say so in the charter **and** link them from `[REPORT]`. Defaul
 ### Validate before calling the run complete
 
 ```bash
-scripts/validate-run.js --project <projectKey> --root <issueId> \
+bun skills/evidence-study/scripts/validate-run.js --project <projectKey> --root <issueId> \
   --base <origin> --key-file <path> [--map-doc <docId> --report-doc <docId>]
 ```
 
@@ -46,8 +46,8 @@ its evidence.
 
 | Script | Purpose |
 |---|---|
-| `scripts/post-facts.js` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and append each fact as a note through the store contract. Itsaplan: an MCP `add_comment`. Idempotent: reads every note on the ledger first and posts only what is absent. Stops if that read is incomplete. |
-| `scripts/validate-run.js` | The completeness check above, through the store contract. Dependency-free. |
+| `skills/evidence-study/scripts/post-facts.js` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and append each fact as a note through the store contract. Itsaplan: an MCP `add_comment`. Idempotent: reads every note on the ledger first and posts only what is absent. Stops if that read is incomplete. |
+| `skills/evidence-study/scripts/validate-run.js` | The completeness check above, through the store contract. Runs under bun (`bun`, not `node`: its store imports are TypeScript). |
 | `skills/store-contract/scripts/study-store.ts` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `../../store-contract/references/store-contract.md`. `--self-test` runs the files adapter. `--init <dir>` and `--seed <dir> <seed.json>` create a files store. The files adapter keeps Markdown bodies with frontmatter, and a SQLite FTS5 index derived from them (`index.sqlite`). |
 | `skills/evidence-study/scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
 
@@ -83,13 +83,13 @@ Validate before the report is final. Two checks, both dependency-free:
 
 | Script | Checks | Exit 1 means |
 |---|---|---|
-| `scripts/validate-run.js` | structure: one root, scaffolding, every cited fact on the ledger; with `--map-doc`, the map's citations, the decision register (status, replacement, matching `[Dk]` nodes) and the report document's citations; a sentence that calls a study or issue "current" must name a live node, unless a reply marks that note superseded. Any store. `--quotes` adds the quote check per fact (a network call per source; opt-in) | findings live in files, not the store |
-| `scripts/validate-quotes.js` | evidence: each fact's quoted span is still at its cited URL | a quote the source no longer contains, or a dead URL |
+| `skills/evidence-study/scripts/validate-run.js` | structure: one root, scaffolding, every cited fact on the ledger; with `--map-doc`, the map's citations, the decision register (status, replacement, matching `[Dk]` nodes) and the report document's citations; a sentence that calls a study or issue "current" must name a live node, unless a reply marks that note superseded. Any store. `--quotes` adds the quote check per fact (a network call per source; opt-in) | findings live in files, not the store |
+| `skills/evidence-study/scripts/validate-quotes.js` | evidence: each fact's quoted span is still at its cited URL | a quote the source no longer contains, or a dead URL |
 
 `validate-quotes.js` reports `verified` / `failed` / `unverifiable` separately, and a source that
 cannot be quoted says `Quote: none — <why>`. A failed quote that has been triaged (a checker error, or a
 substantively correct paraphrase) is recorded on the fact as `- **Quote check:** accepted — <reason>`, and
-`validate-run.js --quotes` then accepts it. The quote logic lives in `scripts/quote-check.js`. The rationale for the third outcome is not written down yet.
+`validate-run.js --quotes` then accepts it. The quote logic lives in `skills/evidence-study/scripts/quote-check.js`. The rationale for the third outcome is not written down yet.
 The adapter-specific behaviours that corrupt a ledger if assumed away (for itsaplan, the 100-row cap and
 the stuck feed cursor), and the helper scripts, are in this file.
 `skills/evidence-study/scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.

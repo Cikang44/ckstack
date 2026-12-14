@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Pre-commit gate (APIPE-352). Runs the repo's own checks before any commit, so a broken skill cannot be committed by
+# accident. Enable once per clone:  git config core.hooksPath .githooks
+#
+# Needs `bun install` once (type gate and TypeScript tools). Full suite takes about 45 seconds.
+# Bypass only deliberately: git commit --no-verify. A bypass is visible in the history and should be explained.
+set -u
+# Git exports these to hooks. Nested git calls in the suite would inherit a temporary index and fail
+# ("index file open failed"), so clear them before anything runs.
+unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX
+root="$(git rev-parse --show-toplevel)" || exit 2
+cd "$root" || exit 2
+
+fail=0
+run() { # run <label> <command...>
+  local label="$1"; shift
+  if "$@" > /tmp/precommit.$$.log 2>&1; then
+    echo "pre-commit ok:   $label"
+  else
+    echo "pre-commit FAIL: $label"
+    tail -n 30 /tmp/precommit.$$.log
+    fail=1
+  fi
+}
+
+run "skill frontmatter (check-skills.py)"   python3 scripts/check-skills.py
+run "skill paths exist (check-skill-paths.py)" python3 scripts/check-skill-paths.py
+run "test suite (run-all-tests.sh)"          bash scripts/run-all-tests.sh
+rm -f /tmp/precommit.$$.log
+
+if [ "$fail" -ne 0 ]; then
+  echo "commit refused: a gate failed. Fix it, or commit with --no-verify and say why."
+  exit 1
+fi
+exit 0

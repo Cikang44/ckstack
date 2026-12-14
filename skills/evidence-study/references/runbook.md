@@ -182,7 +182,7 @@ done
 ## 5. Validate before declaring it done
 
 ```bash
-node scripts/validate-run.js \
+bun skills/evidence-study/scripts/validate-run.js \
   --project "$ITSAPLAN_PROJECT" --root "$ROOT" \
   --map-doc "$MAP_DOC" --report-doc "$REPORT_DOC" \
   --base "$ITSAPLAN_BASE" --key-file ~/.config/itsaplan/key

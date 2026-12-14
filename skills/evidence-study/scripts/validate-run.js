@@ -1,6 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Validates that a research run is internally complete in its study store.
+ *
+ * Run with bun, not node: the store modules are TypeScript whose imports name `.js` files, which only bun resolves.
  *
  * Store-neutral: every read goes through the contract in skills/store-contract/references/store-contract.md, implemented
  * by skills/store-contract/scripts/study-store.ts. Two stores are supported:

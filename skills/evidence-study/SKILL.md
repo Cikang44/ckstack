@@ -69,20 +69,9 @@ budget:  { calls: N, wall: 20m }                # hard ceiling, independent of b
 `effort: quick, breadth: wide` — a shape no single dial can express. `budget` is a runaway
 guard, not a posture: it stops the run, it does not make it careful.
 
-### Levels
-
-| effort | calls | workstreams | subagents | phases that run |
-|---|---|---|---|---|
-| `quick` | ~12 | 1–2 | 0 | triage → grade → synthesise. No ledger items for facts no decision cites. |
-| `standard` | ~20 | 3–4 | 3–5 | all five phases |
-| `deep` | ~35 | 4–6 | 5–8 | + adversarial pass (§Phase 5) + instrument re-verify |
-| `exhaustive` | unbounded | by decision | waves | + revisit the split, `falsifiers` per fact, two independent screeners |
-
-| breadth | workstreams | depth each | use when |
-|---|---|---|---|
-| `focused` | 2 | ×2 calls | one option is already chosen; verify it |
-| `balanced` | 4 | ×1 | the default |
-| `wide` | 6–8 | ×0.5 | surveying a landscape under time pressure |
+The calls, workstreams, subagents and phases for each effort level, and the breadth table, are in
+[`references/effort-levels.md`](references/effort-levels.md). When two rows fit, pick the higher one and
+say why in the charter.
 
 ### The bias cost of a level
 
@@ -174,6 +163,8 @@ is empty or split wrong, re-enter Phase 1 and record the change in the charter. 
 is not a one-shot pipeline; re-planning is allowed and its absence is a real gap.
 
 ## Phase 2 — Dispatch
+
+The runtime binding (how a subagent is started and read on T3, and what the skill cannot enforce there) is in [`references/t3-runtime.md`](references/t3-runtime.md).
 
 One subagent per **ready** task (unblocked). Never more than ready tasks. Up to 3–5 concurrent at
 `standard`+, in waves rather than all at once.
@@ -296,6 +287,8 @@ finding. It is frequently more decision-relevant than the thing you did find.
 - **Check the date.** A source over ~12 months old needs confirmation on a volatile subject.
 
 ## Findings format
+
+The findings are checked against [`references/findings.schema.json`](references/findings.schema.json); `scripts/test-findings-schema.mjs` runs its fixtures.
 
 Every task ends with exactly one **comment on its own task item** in this shape:
 
@@ -452,9 +445,9 @@ wrong level, not exempt.
 | Assumptions are re-tested before delivery | The $612-vs-$3 class of error |
 | Every upgrade names its discriminator | A single rater has low reliability regardless of rubric quality |
 
-## Publishing to a store, and validating it
+## Store
 
-Pick the store with `--store itsaplan` or `--store files --store-dir <dir>`; the contract is `../store-contract/references/store-contract.md`. Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`../store-contract/itsaplan/README.md`](../store-contract/itsaplan/README.md).
+Pick the store with `--store itsaplan` or `--store files --store-dir <dir>`; the contract is `../store-contract/references/store-contract.md`, and every write follows [store-rules](../store-contract/references/store-rules.md). Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`../store-contract/itsaplan/README.md`](../store-contract/itsaplan/README.md). Boundary check before the report is final: `bun skills/evidence-study/scripts/validate-run.js` with the store flags.
 
 ## Closing the run — so it can be picked up, not just read
 
@@ -497,8 +490,3 @@ Where the store has documents, the report is the document under the study map an
 only points to it. Where it has none, the report is the `[REPORT]` node's body.
 The report is the deliverable; the ledger is the evidence. Deliver both, say plainly which claims
 you could not verify, and close the run as above.
-## Store
-
-Writes the `[CHARTER]`, the `[LEDGER]` notes, the `[Dk]` decisions, the map document and the report. Every write follows the shared rule, [store-rules](../store-contract/references/store-rules.md), and the contract in `../store-contract/references/store-contract.md`.
-
-Boundary check, run before the report is final: `bun skills/evidence-study/scripts/validate-run.js` with the store flags.

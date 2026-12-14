@@ -29,12 +29,15 @@ own contract, so a study's scripts do not pin URL shapes.
 
 ```bash
 export ITSAPLAN_BASE="https://itsaplan.cikang.dev"
-export ITSAPLAN_PROJECT="WSLMIG"                    # a project KEY, not a uuid
-export ITSAPLAN_API_KEY="$(cat ~/.config/itsaplan/key)"
+export ITSAPLAN_PROJECT="<project-key>"                    # a project KEY, not a uuid
+export ITSAPLAN_API_KEY="$(cat "$ITSAPLAN_KEY_FILE")"   # ITSAPLAN_KEY_FILE: the key file the host provides; never print it
 ```
 
 The key is an `itp_…` token sent as `x-api-key`. One key spans projects; the project is
 selected by key in the path or tool argument.
+
+Placeholders: `<project-key>` is the project's key, and `<column-id>` is its Todo column id, read
+from `get_project`. Column ids differ per project, so never hard-code one.
 
 **MCP handshake.** JSON-RPC over POST; the response is SSE, so read the `data:` lines. No
 session header, no initialization state to carry between calls.
@@ -50,7 +53,7 @@ mcp() {  # mcp <tool> <json-args>
   | grep '^data: ' | tail -1 | cut -c7- | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["content"][0]["text"])'
 }
 
-mcp create_issue '{"projectKey":"WSLMIG","columnId":1,"title":"probe"}'   # smoke test
+mcp create_issue '{"projectKey":"<project-key>","columnId":<column-id>,"title":"probe"}'   # smoke test
 ```
 
 **A request with the wrong `Accept` header returns `406`.** Both media types are required.
@@ -65,7 +68,7 @@ server is slow. Pace writes; the scripts default to 500 ms.
 
 ```bash
 cat > /tmp/root.json <<'JSON'
-{"projectKey":"WSLMIG","columnId":1,"title":"[STUDY] <slug> — <question>"}
+{"projectKey":"<project-key>","columnId":<column-id>,"title":"[STUDY] <slug> — <question>"}
 JSON
 mcp create_issue "$(cat /tmp/root.json)"
 ```
@@ -74,7 +77,7 @@ mcp create_issue "$(cat /tmp/root.json)"
 project with its `columns` — a list of `{id, name}`:
 
 ```bash
-mcp get_project '{"projectKey":"WSLMIG"}' \
+mcp get_project '{"projectKey":"<project-key>"}' \
   | python3 -c 'import json,sys; print([(c["id"],c["name"]) for c in json.load(sys.stdin)["columns"]])'
 # [(28, 'Backlog'), (29, 'Todo'), (30, 'In Progress'), (31, 'Done'), …]
 ```
@@ -91,8 +94,8 @@ Children are created with `parentId`. There is no separate sub-issue call.
 mk() {  # mk <title> <parentId> [body]
   local body="${3:-}"
   python3 - "$1" "$2" "$body" <<'PY' > /tmp/mk.json
-import json,sys
-print(json.dumps({"projectKey":"WSLMIG","columnId":1,"title":sys.argv[1],
+import json,os,sys
+print(json.dumps({"projectKey":os.environ["ITSAPLAN_PROJECT"],"columnId":int(os.environ["COLUMN_ID"]),"title":sys.argv[1],
                   "parentId":int(sys.argv[2]),"description":sys.argv[3]}))
 PY
   mcp create_issue "$(cat /tmp/mk.json)" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'
@@ -185,7 +188,7 @@ done
 bun skills/evidence-study/scripts/validate-run.js \
   --project "$ITSAPLAN_PROJECT" --root "$ROOT" \
   --map-doc "$MAP_DOC" --report-doc "$REPORT_DOC" \
-  --base "$ITSAPLAN_BASE" --key-file ~/.config/itsaplan/key
+  --base "$ITSAPLAN_BASE" --key-file "$ITSAPLAN_KEY_FILE"
 ```
 
 `--report-doc` may be omitted when the report is the `Report` child of the map. Without

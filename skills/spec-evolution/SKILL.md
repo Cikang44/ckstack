@@ -128,6 +128,17 @@ inference found the coarse declared edges were safer. Declare the dependency; do
 8. **Update the PRD if the change is a scope change**, not a refinement. A requirement that adds
    capability the PRD's non-goals exclude is scope escape wearing a delta's clothes.
 
+## Mockup feedback, by hand (until the change count passes)
+
+A gap found in a mockup is a requirement change, not a wireframe fix. The rule is in F9.6 of the
+evidence-study ledger, from a comparable skill. Until the change count (APIPE-391) shows change
+events at tier 3, the return step is manual:
+
+1. Write the finding against its screen's requirement id, with the reviewer's quote and the
+   proposed requirement text.
+2. Run the Procedure above with that finding as the delta's reason.
+3. Do not fix the mockup's HTML instead. After re-locking, re-run `mockup-check`.
+
 ## What the standards require, and what this simplifies
 
 29148's change management wants more than a delta: a Request for Change, impact assessment, review

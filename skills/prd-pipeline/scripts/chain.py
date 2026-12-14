@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 ID_ITEM = re.compile(r"^\s*[-*]?\s*\*{0,2}([A-Z]{1,3}-\d{3,})\*{0,2}\s*(?:[—:-]\s*)?(.*)$")
-ATTR = re.compile(r"^\s*[-*]?\s*(satisfies|files|check|step|scenario|size|disposition|owner|options|affects|study|cost)\s*:\s*(.+)$", re.I)
+ATTR = re.compile(r"^\s*[-*]?\s*(satisfies|files|check|step|scenario|size|disposition|owner|options|affects|study|cost|screen)\s*:\s*(.+)$", re.I)
 # Tier-3 open decisions. Each needs a disposition: a human, a researcher call, or a study.
 DEC_DISPOSITIONS = {"human", "researcher", "study"}
 STUDY_ID = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")  # tracker key and number, e.g. PROJ-75
@@ -173,6 +173,26 @@ def read_lock(d: Path) -> dict:
         return json.loads(p.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return {}
+
+
+CHANGE_LOG = "changes.log"
+
+
+def log_change(d: Path, changed: list[str], removed: list[str]) -> None:
+    """Append one JSON line per accepted re-lock: the count of return-path events (APIPE-396).
+
+    Commit changes.log with spec.lock. It is the only place a change is counted, so the
+    change-count spike (APIPE-391) reads it rather than inferring from git history.
+    """
+    import datetime
+
+    line = {
+        "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "changed": changed,
+        "removed": removed,
+    }
+    with (d / CHANGE_LOG).open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(line, sort_keys=True) + "\n")
 
 
 def write_lock(d: Path, spec_items: list[dict]) -> None:
@@ -424,6 +444,7 @@ def main(argv: list[str]) -> int:
                 write_lock(directory, _lockable(spec))
                 print(f"locked {len(spec.get('requirements', []))} requirements in {directory / LOCK_NAME}")
                 if changed or removed:
+                    log_change(directory, changed, removed)
                     print(f"accepted change to: {', '.join(changed + removed)}")
         for e in err:
             print(f"FAIL {e}")

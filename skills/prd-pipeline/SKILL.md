@@ -15,10 +15,10 @@ changes constantly, tasks are disposable. Merging them means the most volatile c
 inside the most stable document (what), so every implementation change edits the requirement
 record and drags it toward staleness.
 
-This is not a preference. The largest empirical study of spec-driven development found the
-property that makes a spec useful to an agent — implementation detail — is the same property that
-makes it decay; and the four shipped toolchains examined all converged on requirements / design /
-tasks plus a separate always-on invariants file.
+This is not a preference. An arXiv study of spec-driven development (arXiv 2608.25202) reports that
+implementation detail may help an agent while also making a spec prone to decay; and the four shipped
+toolchains examined all converged on requirements / design / tasks plus a separate always-on
+invariants file.
 
 No toolchain emits a requirements traceability matrix, so traceability is **our job**, not the
 tool's: it is `chain.py trace`.

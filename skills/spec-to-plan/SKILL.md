@@ -39,6 +39,10 @@ be rewritten when you learn something, without editing the requirements record.
 5. **Size to a reviewable diff: under ~400 changed lines.** Human review discovers roughly 70–90%
    of defects at 200–400 LOC over 60–90 minutes, and accuracy drops sharply beyond that. A step
    that will produce a 2,000-line diff is not a step, it is a project.
+6. **Mockup review first, for UI features.** If spec.md has any `screen:` attribute, do not plan
+   until `mockup-check` passes on `specs/<feature>/` (prd-to-mockup skill), with every screen
+   reviewed. A feature with no `screen:` attributes is not affected. This is the pre-plan review
+   gate accepted in D5 (APIPE-398).
 
 ## Step granularity
 

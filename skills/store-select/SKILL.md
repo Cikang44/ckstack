@@ -10,7 +10,7 @@ The store is the user's choice, made once per session. No skill picks one, and n
 ## Steps
 
 1. **Ask once per session.** Ask the user which store to use, with the question tool, and offer two options:
-   - **itsaplan:** ask for the project key, the origin (for example https://itsaplan.cikang.dev) and the path to a key file.
+   - **itsaplan:** ask for the project key, the origin (for example https://<your-itsaplan-origin>) and the path to a key file.
    - **files:** ask for the folder. Suggest `.ckstack/` at the git root, and accept any folder the user names.
 2. **Refuse to proceed without an answer.** If the user does not answer, stop. Do not fall back to a store from an earlier session, from a config file, or from a guess.
 3. **Make the choice the store for every call in the session.** Pass the same store to every tool: `--store files --store-dir <folder>` or `--store itsaplan --project <key> --base <origin> --key-file <path>` on the command line, and the `store` argument on every call to the store MCP server.

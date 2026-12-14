@@ -3,7 +3,7 @@
  * A stdio MCP bridge to itsaplan's remote MCP endpoint (`<base>/api/mcp`, JSON-RPC over HTTP POST).
  * It lets a stdio-only host (T3 Code) reach the 248 itsaplan tools without a key in its config.
  *
- *   bun itsaplan-mcp-bridge.ts --key-file <path> [--base <origin>]
+ *   bun itsaplan-mcp-bridge.ts --base <origin> --key-file <path>
  *
  * The key is read once, from the file, at startup. It is sent only as the `x-api-key` header to the
  * origin, and is never printed, logged or echoed back to the host. Each line on stdin is one JSON-RPC
@@ -19,7 +19,7 @@ const arg = (name: string, fallback: string): string => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
 
-const base = (arg("base", "https://itsaplan.cikang.dev") || "").replace(/\/+$/, "");
+const base = arg("base", "").replace(/\/+$/, "");
 const keyFile = arg("key-file", "");
 
 function fail(message: string): never {
@@ -27,6 +27,7 @@ function fail(message: string): never {
   process.exit(2);
 }
 
+if (!base) fail("missing --base <origin>");
 if (!keyFile) fail("missing --key-file <path>");
 let key: string;
 try {

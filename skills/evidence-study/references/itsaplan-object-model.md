@@ -4,7 +4,7 @@
 does an agent create or update in It's a Plan (or Linear, Jira, GitHub Issues), and how.
 
 **Status.** Normative for `evidence-study` v2. Verified against the live itsaplan instance
-at `itsaplan.cikang.dev` (2026-12-10). Everything below was exercised through its MCP
+(origin in `ITSAPLAN_BASE`) (2026-12-10). Everything below was exercised through its MCP
 toolset or its REST API, not inferred from the UI.
 
 **Role.** This is the *itsaplan adapter* of the store contract. The concepts (node, note, fact,

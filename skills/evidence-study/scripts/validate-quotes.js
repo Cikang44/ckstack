@@ -33,7 +33,11 @@ if (kind !== "files" && kind !== "itsaplan") {
 }
 const ledgerId = arg('ledger');
 const project = arg('project', process.env.ITSAPLAN_PROJECT ?? '');
-const base = arg('base', process.env.ITSAPLAN_BASE ?? 'https://itsaplan.cikang.dev');
+const base = arg('base', process.env.ITSAPLAN_BASE ?? '');
+if (kind === 'itsaplan' && !base) {
+  console.error('the itsaplan store needs --base <origin> or ITSAPLAN_BASE');
+  process.exit(2);
+}
 const storeDir = arg('store-dir');
 const keyFile = arg('key-file', process.env.ITSAPLAN_KEY_FILE);
 const key = process.env.ITSAPLAN_API_KEY ?? (keyFile && kind === 'itsaplan' ? fs.readFileSync(keyFile, 'utf8').trim() : '');

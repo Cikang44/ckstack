@@ -47,7 +47,11 @@ const mapDocId = arg("map-doc");
 const reportDocId = arg("report-doc");
 const quotes = argv.includes("--quotes");
 const project = arg("project", process.env.ITSAPLAN_PROJECT ?? "");
-const base = arg("base", process.env.ITSAPLAN_BASE ?? "https://itsaplan.cikang.dev");
+const base = arg("base", process.env.ITSAPLAN_BASE ?? "");
+if (kind === "itsaplan" && !base) {
+  console.error("the itsaplan store needs --base <origin> or ITSAPLAN_BASE");
+  process.exit(2);
+}
 
 if (!rootId) {
   console.error("usage: validate-run.js --store <itsaplan|files> --root <id> [--ledger <id>] [--report <id>] [--map-doc <id>] [--report-doc <id>]");

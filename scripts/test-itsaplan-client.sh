@@ -4,13 +4,13 @@
 #   2. skills/store-contract/itsaplan/client.generated.ts exists
 #   3. it has a type for each configured operation and for no other operation
 #   4. regenerating from the contract gives a byte-identical file
-# The contract is outside the repo. Its path comes from ITSAPLAN_CONTRACT and
-# defaults to the pinned copy. The contract is read here and is never copied into the repo.
+# The contract is outside the repo. Its path is required in ITSAPLAN_CONTRACT (no default).
+# The contract is read here and is never copied into the repo.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 itsaplan="$root/skills/store-contract/itsaplan"
-contract="${ITSAPLAN_CONTRACT:-/home/cikang/ckstack-wt/pin/openapi-1.15.0.json}"
+contract="${ITSAPLAN_CONTRACT:-}"
 lock="$itsaplan/openapi.lock.json"
 config="$itsaplan/openapi.config.json"
 client="$itsaplan/client.generated.ts"
@@ -24,6 +24,7 @@ fail() {
   exit 1
 }
 
+[ -n "$contract" ] || fail "set ITSAPLAN_CONTRACT to the path of the pinned itsaplan contract (openapi-1.15.0.json)"
 [ -f "$contract" ] || fail "contract not found at $contract (set ITSAPLAN_CONTRACT)"
 [ -f "$lock" ] || fail "lock file missing: $lock"
 [ -f "$config" ] || fail "config missing: $config"

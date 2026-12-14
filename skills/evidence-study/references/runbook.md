@@ -1,7 +1,7 @@
 # Runbook — publishing an `evidence-study` run to It's a Plan
 
 Reproducible recipe. Every command is copy-pasteable. Verified 2026-12-10 against the live
-itsaplan instance at `itsaplan.cikang.dev`.
+itsaplan instance (its origin is set in `ITSAPLAN_BASE`).
 
 **What this produces.** One parent issue per run, with `[CHARTER]`, `[LEDGER] Facts`,
 `[D1…Dk]`, `[Tn.m]`, `[REPORT]` beneath it, and every fact as an append-only comment on
@@ -28,7 +28,7 @@ own contract, so a study's scripts do not pin URL shapes.
 ## 0. Prerequisites
 
 ```bash
-export ITSAPLAN_BASE="https://itsaplan.cikang.dev"
+export ITSAPLAN_BASE="https://<your-itsaplan-origin>"    # required: the origin of your itsaplan instance
 export ITSAPLAN_PROJECT="<project-key>"                    # a project KEY, not a uuid
 export ITSAPLAN_API_KEY="$(cat "$ITSAPLAN_KEY_FILE")"   # ITSAPLAN_KEY_FILE: the key file the host provides; never print it
 ```

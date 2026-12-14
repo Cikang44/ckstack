@@ -86,8 +86,9 @@ export function itsaplanStore({
   if (!key) throw new StoreError("the itsaplan store needs an API key");
   // Narrowed once here: the closures below use the project key as a string.
   const projectKey: string = scope;
+  if (!base) throw new StoreError("the itsaplan store needs a base: the origin, for example https://<your-itsaplan-host>");
   // Accept the origin with or without the /api suffix; the routes below are added under /api.
-  const origin = String(base ?? "https://itsaplan.cikang.dev").replace(/\/+$/, "").replace(/\/api$/, "");
+  const origin = base.replace(/\/+$/, "").replace(/\/api$/, "");
 
   // REST, covered by the generated client: the response is typed by the caller's `T`.
   const rest = async <T>(route: string, attempt = 0): Promise<T> => {

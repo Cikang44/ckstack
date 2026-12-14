@@ -16,7 +16,7 @@ whichever platforms fill them.
 
 Load the adapter reference for the platform you use. Do not load the others.
 
-**Verified:** 2026-12-11 against T3 Code CLI v0.1.15, the live itsaplan API, and paseo-plane
+**Verified:** 2026-12-11 against T3 Code CLI v0.1.15, the live itsaplan API, and paseo-plane (now ck-conductor)
 `dedc832`. A platform note older than the platform's current release is stale. Re-verify before
 relying on it.
 

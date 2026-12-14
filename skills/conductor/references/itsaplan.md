@@ -1,4 +1,4 @@
-Verified 2026-12-11 against the live itsaplan MCP (tools/list, 248 tools) and paseo-plane dedc832 for the existing adapter. Facts: /tmp/conductor-study/LEDGER.md F3.x, F5.x.
+Verified 2026-12-11 against the live itsaplan MCP (tools/list, 248 tools) and paseo-plane dedc832 (now ck-conductor) for the existing adapter. Facts: /tmp/conductor-study/LEDGER.md F3.x, F5.x.
 
 ## Operations
 
@@ -63,13 +63,13 @@ Cost: every write reads the feed. The lookup covers only the page it read. A mar
 - Documented: outgoing webhooks with signed payloads, retries and a delivery log (/home/cikang/workspace/itsaplan-live/README.md:117; F3.8). Documentation only. No server source was read.
 - The envelope carries no workspace identity, so the adapter must recover the workspace from the route or the headers (F3.7). Listed event types are `issue.created` and `issue.updated`, both with full payloads (F3.7).
 - Comment events are listed: `comment.created`, `comment.updated` and `comment.deleted` (Q1, F5.9). Delivery of comment events is untested.
-- The adapter's verifier is at paseo-plane src/main.ts:363-364 (F3.8).
+- The adapter's verifier is at ck-conductor src/main.ts:363-364 (F3.8).
 - A state change can trigger automatic assignment and agent schedules natively (/home/cikang/workspace/itsaplan-live/README.md:70, 94-95; F3.9). A conductor trigger on the same state change can fire alongside an itsaplan-side automation. Documentation only.
 - Unverified: whether the server signs deliveries as documented (F3.8; Q5).
 
 ## Known defects in the existing adapter
 
-- `listComments` (paseo-plane src/adapters/itsaplan-api.ts:215-223) reads the whole feed and returns `items.slice(0, limit)` with `nextCursor: null`. The read is not paged. A caller given a `limit` gets a cut page that reports end of feed (F3.10).
+- `listComments` (ck-conductor src/adapters/itsaplan-api.ts:215-223) reads the whole feed and returns `items.slice(0, limit)` with `nextCursor: null`. The read is not paged. A caller given a `limit` gets a cut page that reports end of feed (F3.10).
 - The marker lookup `findCommentsByExternalId` (itsaplan-api.ts:297-306) uses the same unpaged `readFeed` (itsaplan-api.ts:163-170). If the server truncates that GET, the lookup misses and the write posts a duplicate. Not tested on the feed route. The window is real for `list_issue_activity`: a one-page read at the default size missed the oldest marked comment (F5.14).
 - `findWorkItemsByExternalId` (itsaplan-api.ts:356-362) lists issues with `?limit=200` and filters on the key, with no check for a full page.
 - Writer key form: checked by S-003 (Q6, F5.16). The writer's body contains the key in the `<!--key-->` form that `hasMarker` checks, and a substring check matched. `hasMarker` itself was not called.
@@ -92,5 +92,5 @@ Q1 to Q4 and Q6 are answered; Q5 is moot, because the runtime polls and uses no 
 5. **Server signing (F3.8).** On a staging instance, create one webhook, capture a delivery, and check for a signature header. Recompute it over the raw body. Absent or mismatched means the documented signing is not confirmed.
    **Result:** not done. Status: **not answered.**
 6. **Writer emits the match key.** Post one marked comment on a scratch issue, read the body back, and check for `<!--paseo:run:<id>:role:<role>:<seq>-->`.
-   **Result (S-003, 2026-12-11; F5.16):** The writer's own functions are `withMarker` (`paseo-plane/src/adapters/itsaplan-api.ts:414`) and `roleMessageExternalId` (`src/role-messages.ts:231`). They produced the body `S-003 writer round-trip check (scratch)\n\n<!--paseo:run:115:role:researcher:1-->`. The adapter's write is `POST /issues/:id/comments` (`itsaplan-api.ts:262-275`). I sent that exact body via REST to `SCRATCH115-1` and got HTTP 201 (comment id 2174). Read back through `list_issue_activity`, the body matched byte for byte, and the key appeared once. Caveat: the marker check here was a plain substring match on the same literal that `hasMarker` uses, not a call into `hasMarker` itself. Also, the S-002 marker used one newline before the marker, while the writer uses two. Matching is a substring, so this does not change the lookup.
+   **Result (S-003, 2026-12-11; F5.16):** The writer's own functions are `withMarker` (`ck-conductor/src/adapters/itsaplan-api.ts:414`) and `roleMessageExternalId` (`src/role-messages.ts:231`). They produced the body `S-003 writer round-trip check (scratch)\n\n<!--paseo:run:115:role:researcher:1-->`. The adapter's write is `POST /issues/:id/comments` (`itsaplan-api.ts:262-275`). I sent that exact body via REST to `SCRATCH115-1` and got HTTP 201 (comment id 2174). Read back through `list_issue_activity`, the body matched byte for byte, and the key appeared once. Caveat: the marker check here was a plain substring match on the same literal that `hasMarker` uses, not a call into `hasMarker` itself. Also, the S-002 marker used one newline before the marker, while the writer uses two. Matching is a substring, so this does not change the lookup.
    Status: **answered**, with the caveats above.

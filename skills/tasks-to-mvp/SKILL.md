@@ -47,7 +47,7 @@ Only a deterministic program can block a merge. Partition deliberately:
 | Machine-decidable | Human-only |
 |---|---|
 | compile, typecheck, lint | intent fit |
-| unit + integration tests | product judgement |
+| unit + integration tests, and one run of each spec requirement against the started stack (a request to the running server or browser, not an in-process app.handle call) | product judgement |
 | **issue-derived regression tests** | security-posture acceptance |
 | schema / contract validation | merge authority |
 | SAST, dependency and licence checks | |

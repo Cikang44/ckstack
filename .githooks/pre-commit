@@ -8,6 +8,9 @@ set -u
 # Git exports these to hooks. Nested git calls in the suite would inherit a temporary index and fail
 # ("index file open failed"), so clear them before anything runs.
 unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX
+# The itsaplan client check needs the pinned contract (openapi-1.15.0.json, sha256 pinned in openapi.lock.json),
+# which lives outside the repo. Keep any value the caller set; otherwise use the owner's stable copy.
+export ITSAPLAN_CONTRACT="${ITSAPLAN_CONTRACT:-$HOME/.local/share/ckstack/itsaplan/openapi-1.15.0.json}"
 root="$(git rev-parse --show-toplevel)" || exit 2
 cd "$root" || exit 2
 

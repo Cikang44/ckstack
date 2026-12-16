@@ -1,0 +1,35 @@
+{
+  "feature": "open-question-options",
+  "requirement": "FR-104",
+  "tier": 2,
+  "integration": "integration/open-question-options",
+  "slices": [
+    {
+      "id": "S-1",
+      "requirements": [
+        "FR-104"
+      ],
+      "dependencies": [],
+      "declared_files": [
+        "skills/prd-authoring/SKILL.md",
+        "skills/ck-deliver/SKILL.md",
+        "skills/factory-router/SKILL.md",
+        "skills/evidence-study/SKILL.md",
+        "scripts/test-open-question-prose.sh"
+      ],
+      "oracle": "bash scripts/test-open-question-prose.sh",
+      "base_commit": "5cb35f3cf365dcb21e8e779d3b64b28d8655f946",
+      "hot_files": [],
+      "amendments": [
+        {
+          "path": "scripts/test-open-question-prose.sh",
+          "reason": "the oracle the worker wrote first (red exit 1 confirmed on base c6468f1)",
+          "source": "orchestrator"
+        }
+      ],
+      "gated_base": "c6468f1",
+      "base_commit_note": "5cb35f3 was recorded at planning; the worker started from integration head c6468f1",
+      "status": "merged 8aa06e0"
+    }
+  ]
+}

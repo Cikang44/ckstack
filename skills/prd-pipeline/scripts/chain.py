@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 ID_ITEM = re.compile(r"^\s*[-*]?\s*\*{0,2}([A-Z]{1,3}-\d{3,})\*{0,2}\s*(?:[—:-]\s*)?(.*)$")
-ATTR = re.compile(r"^\s*[-*]?\s*(satisfies|files|check|step|scenario|size|disposition|owner|options|affects|study|cost|screen)\s*:\s*(.+)$", re.I)
+ATTR = re.compile(r"^\s*[-*]?\s*(satisfies|files|check|step|scenario|size|disposition|owner|options|affects|study|cost|screen|decided|recommend|reason)\s*:\s*(.+)$", re.I)
 # Tier-3 open decisions. Each needs a disposition: a human, a researcher call, or a study.
 DEC_DISPOSITIONS = {"human", "researcher", "study"}
 STUDY_ID = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")  # tracker key and number, e.g. PROJ-75
@@ -254,6 +254,16 @@ def cmd_spec(d: Path) -> tuple[int, list[str], list[str], dict]:
         options = {o.strip() for o in (a.get("options") or [""])[0].split(";") if o.strip()}
         if len(options) < 2:
             err.append(f"{d['id']}: options: needs at least two distinct options, separated by ';'")
+        # An open decision is a proposal the owner answers, so it names one option and gives a reason.
+        # A decided one already has its answer in decided:, and is exempt (existing specs stay valid).
+        if not a.get("decided"):
+            rec = (a.get("recommend") or [""])[0].strip()
+            if not rec:
+                err.append(f"{d['id']}: open decision has no recommend: (name one option from options:)")
+            elif rec.lower() not in {o.lower() for o in options}:
+                err.append(f"{d['id']}: recommend: '{rec}' is not one of the options")
+            if not (a.get("reason") or [""])[0].strip():
+                err.append(f"{d['id']}: open decision has no reason: (why the recommended option)")
         affects = FR_REF.findall(" ".join(a.get("affects", [])))
         if not affects:
             err.append(f"{d['id']}: no affects: FR-NNN (a decision that touches no requirement is not needed)")

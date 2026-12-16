@@ -36,6 +36,8 @@ Not applicable: fixture.
   - disposition: human
   - owner: product owner
   - options: account table; client local storage
+  - recommend: account table
+  - reason: the preference is per account, so it belongs with the account record
   - affects: FR-001
 SPEC
 
@@ -101,6 +103,15 @@ expect "an upper-case disposition is accepted (exit 0)" 0 "$work/upper-case.md"
 variant "a malformed decision id is refused" 's/DEC-001/DEC-1/' malformed-id
 
 variant "a lowercase decision id is refused" 's/DEC-001/dec-001/' lowercase-id
+
+# An open decision must recommend one of its options, and give a reason.
+variant "an open decision with no recommend is refused" '/recommend: account table/d' missing-recommend
+variant "a recommend that is not an option is refused" 's/recommend: account table/recommend: cookie/' recommend-not-option
+variant "an open decision with no reason is refused" '/reason: the preference/d' missing-reason
+sed 's/recommend: account table/recommend: Account Table/' "$clean" > "$work/recommend-case.md"
+expect "a recommend matching an option in another case is accepted (exit 0)" 0 "$work/recommend-case.md"
+sed -e '/recommend: account table/d' -e '/reason: the preference/d' -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - decided: account table, accepted by the owner/' "$clean" > "$work/decided-no-recommend.md"
+expect "a decided decision needs no recommend or reason (exit 0)" 0 "$work/decided-no-recommend.md"
 
 echo
 if [ "$failures" -eq 0 ]; then echo "dispositions: all checks passed"; exit 0; fi

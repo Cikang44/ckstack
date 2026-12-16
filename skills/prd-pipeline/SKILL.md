@@ -68,7 +68,7 @@ block. Tiers 1 and 2 carry the same `FR-NNN` id in the issue or the paragraph.
 | Artefact | Ids | Required attributes |
 |---|---|---|
 | `spec.md` | `FR-NNN` | `check:`, a `Scenario:` |
-| `spec.md`, open decisions | `DEC-NNN` | `disposition:` (`human`, `researcher` or `study`), `owner:`, `options:` (two or more, `;`-separated), `affects: FR-…`; `study:` and `cost:` when the disposition is `study` |
+| `spec.md`, open decisions | `DEC-NNN` | `disposition:` (`human`, `researcher` or `study`), `owner:`, `options:` (two or more, `;`-separated), `recommend:` (one of the options) and `reason:` (why), `affects: FR-…`; `study:` and `cost:` when the disposition is `study`. A decided decision carries `decided:` instead and needs no `recommend:` or `reason:` |
 | `plan.md` | `S-NNN` | `satisfies: FR-…`, `files:`, `check:` |
 | `tasks.md` | `T-NNN` | `step: S-…`, `files:`, `check:` |
 

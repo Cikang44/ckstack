@@ -65,6 +65,8 @@ number becomes a requirement nobody agreed to.
    it touches), and `disposition:`. The disposition is `human`, `researcher`, or `study`. A `study`
    disposition also gives `study:` (the tracker key and number of an existing study) and `cost:`
    (a number and a unit, such as `20 calls`). An agent never starts a study; the owner decides.
+   An open decision also gives `recommend:`, naming one of its options, and `reason:`, why that
+   option. The factory proposes; the owner answers. A decided decision carries `decided:` instead.
 
 ## What belongs in the spec, and what does not
 

@@ -62,6 +62,8 @@ Not applicable: fixture.
   - disposition: human
   - owner: product owner
   - options: account table; client local storage
+  - recommend: account table
+  - reason: the preference is per account, so it belongs with the account record
   - affects: FR-001
 SPEC
 }

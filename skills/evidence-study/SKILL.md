@@ -90,7 +90,7 @@ Resolve the brief's placeholders **explicitly and visibly**. Do not silently inv
 
 Write an assumptions block with an ID per assumption (`A1`, `A2`, …), each stating its value and
 what breaks if it is wrong. Then proceed — unless an assumption would invalidate the whole
-study, in which case ask one question.
+study, in which case ask one question, with at least two options, a recommended option and the reason for it.
 
 > **The two assumptions that matter most are scale and budget.** Almost every architecture
 > recommendation and every cost figure is downstream of them. Get them wrong and the study is
@@ -391,7 +391,7 @@ Structure that survived contact with a real decision-maker:
 6. **Cost model** — assumption table first, then scenarios, then sensitivity. Every number traces
    to a fact or is labelled an assumption.
 7. **Build vs. adopt** — with license and maintenance health, dated.
-8. **Open questions and first spikes** — each with hypothesis, test, pass/fail metric, effort.
+8. **Open questions and first spikes** — each open question gives at least two options, a recommended option and the reason for it, and each spike has hypothesis, test, pass/fail metric, effort.
 9. **Scope and roadmap.**
 10. **Sources, limitations, confidence** — per-fact source list, and an honest statement of what
     you could not verify.

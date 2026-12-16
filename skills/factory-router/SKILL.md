@@ -24,7 +24,7 @@ The output is one JSON object: `action`, `skill`, `reason`, `question`, `options
 | action | meaning | what you do |
 |---|---|---|
 | `invoke` | the next step's skill is `skill` | load that skill and follow it. The router names the step's skill, never this one |
-| `ask` | a human decides | post `question` and `options` on the item, then stop. Do not proceed until a human answers |
+| `ask` | a human decides | post `question` and `options` on the item, with the recommended option and its reason, then apply the open-question rule below |
 | `stop` | the state cannot be trusted | report `reason`, repair the named artefact, then route again |
 
 ## Rules the router keeps, and you must keep too
@@ -42,6 +42,12 @@ These are the router's current behaviour. The precedence rule below is not yet c
   no spec, is a `stop`, not a guess.
 - **Precedence when a study ask and drift both apply:** the study ask comes first, because an ask
   invokes nothing and the drift remains after the answer. Current behaviour, unconfirmed by the owner.
+
+## Open questions: options and recommendation
+
+Every `ask` carries at least two options and one recommended option with a reason. The router's `options` field holds the options; the recommendation and its reason are posted with the question, because the router's output has no field for them.
+
+In an auto-deliver or orchestrated run, an `ask` that is not human-only proceeds on its recommendation, and the item records it as "proceeding on recommendation". Human-only asks stop in any mode and never proceed on a recommendation. The human-only asks are a tier confirmation, a study commission (every study ask), and any change to a skill or its gates.
 
 ## The conductor
 

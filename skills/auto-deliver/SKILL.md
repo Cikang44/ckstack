@@ -30,6 +30,13 @@ Only these stop the run for a human. The orchestrator never answers them.
 
 Everything else is the orchestrator's work and is recorded with its source (see *Record*).
 
+**Open questions proceed on their recommendation.** In an auto-deliver run, or a run another agent orchestrates,
+a question that is not one of the two items above proceeds on its recommendation. Each question carries at least
+two options and a recommended option with a reason, and the orchestrator takes the recommendation as the answer and
+records it with the flag `proceeding on recommendation`, source `orchestrator`. The owner can override it afterwards.
+The two human-only items never proceed on a recommendation: they stop the run with the reason. In an interactive
+run with a person present, a question waits for that person's answer.
+
 ## Procedure
 
 ### 1. Intake
@@ -181,13 +188,14 @@ item marked done, and only after that merge is observed. The orchestrator never 
 - Mark an item done on a local merge.
 - Print or log key files. A usage-limit reply is a stop, not a result.
 - Start a study, or ask a human to commission one.
+- Let a human-only item proceed on a recommendation, or take a recommendation as an answer without its flag.
 
 ## Record
 
 Every decision is a touch on the item: the step, the question or gate, the answer, and its source. The sources are
 `rule` (tier and id), `gate` (pass or fail), `orchestrator` (intake, planning, conflict resolution, amendments and size
 exceptions), and `human` (the two human-only items). A decision whose source is missing is a defect, and the run stops
-on it.
+on it. An answer taken from a recommendation carries the flag `proceeding on recommendation`.
 
 ## Not built yet
 
@@ -197,3 +205,5 @@ on it.
 - The tier rule and the `Tier confirmed by:` line are the orchestrator's by design. Whether the rule matches the
   factory's tier decisions is unchecked. It needs the tier study before it is trusted.
 - No cost ceiling is set.
+- `skills/prd-pipeline/scripts/route.py` returns options but no recommendation or reason field, so a router question
+  reaches the owner without one. The prose in `ck-deliver` and `factory-router` carries it until the field is added.

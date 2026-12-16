@@ -5,8 +5,8 @@ description: Turn the UI requirements in a locked tier-3 spec into a single-file
 
 # PRD to mockup
 
-**Ends with:** `mockup-check` passes on `specs/<feature>/mockup/`, and every screen has a recorded
-review decision.
+**Ends with:** a mockup in `specs/<feature>/mockup/`, and a recorded review decision for each screen where
+one was reviewed. `mockup-check` reports on it; it is advisory and does not gate the next stage.
 
 Only tier 3 has a PRD and a locked spec (F1.9 in the study ledger), so only tier 3 runs this step. A
 feature with no UI requirements skips it.

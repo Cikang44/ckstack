@@ -1,0 +1,22 @@
+{
+  "feature": "open-question-options",
+  "requirement": "FR-104",
+  "tier": 2,
+  "integration": "integration/open-question-options",
+  "slices": [
+    {
+      "id": "S-1",
+      "requirements": ["FR-104"],
+      "dependencies": [],
+      "declared_files": [
+        "skills/prd-authoring/SKILL.md",
+        "skills/ck-deliver/SKILL.md",
+        "skills/factory-router/SKILL.md",
+        "skills/evidence-study/SKILL.md"
+      ],
+      "oracle": "bash scripts/test-open-question-prose.sh",
+      "base_commit": "5cb35f3cf365dcb21e8e779d3b64b28d8655f946",
+      "hot_files": []
+    }
+  ]
+}

@@ -27,7 +27,7 @@ yourself writing requirement statements such as "the system persists…" with a 
 | **Mandatory** | Problem and who has it | The only thing that justifies work; testable by whether a reader can restate it |
 | **Mandatory** | Success measures with bands | Without a target, "done" is an opinion |
 | **Mandatory** | Scope and non-goals | The check `tasks-to-mvp` runs before shipping |
-| **Mandatory** | Open decisions, each with an owner and date | Unowned decisions become invented requirements |
+| **Mandatory** | Open decisions, each with an owner, a date, at least two options, and a recommended option with its reason | Unowned decisions become invented requirements; a decision with no options or recommendation cannot be answered quickly |
 | **Mandatory** | Tier, by blast radius, with the paths it touches | The tier decides which stages run (`prd-pipeline`, Tiers); a payment path cannot take the cheap lane |
 | Optional | Constraints and invariants | Only the ones that bind the build |
 | Optional | A customer narrative (one paragraph) | Useful when the problem is abstract |
@@ -101,7 +101,8 @@ Hand off only when all six hold:
 4. **Every deferred decision has an owner, a date, and a disposition:** `human`, `researcher` or
    `study`. A `study` disposition also carries a rough cost, in a number and a unit. An unowned
    decision becomes an invented requirement at the first ambiguity. `prd-to-spec` and `chain.py spec`
-   enforce the same format later, so an incomplete decision is caught here first.
+   enforce the same format later, so an incomplete decision is caught here first. Each open decision
+   lists at least two options, marks one as recommended, and gives the reason for that recommendation.
 5. **First slice chosen.** Not the whole plan — the first thing worth building.
 6. **Tier chosen by blast radius.** Tier 3 goes to `prd-to-spec`. Tiers 1 and 2 do not get a PRD
    at all: the framed issue goes to `ck-ship`.

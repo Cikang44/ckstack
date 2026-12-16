@@ -45,13 +45,19 @@ Scripts, from the repo root: `skills/ck-deliver/scripts/`. When installed they a
 
 | status | meaning | what you do |
 |---|---|---|
-| `ask` | the router needs a human answer | post the question and options, then stop |
+| `ask` | the router needs a human answer | post the question with its options and recommendation, then apply the open-question rule below |
 | `stop` | the state cannot be trusted | report the reason, repair the artefact, run again |
 | `needs-human` | the next skill is `spec-evolution` | a human approves the change before it runs |
 | `handoff` | the next skill is the slice loop | go to step 4 |
 | `pending-invoke` | the next skill is named in the last step | load that skill and follow it, then run again |
 | `no-progress` | an invoked skill left the router at the same step | stop and report; do not loop |
 | `max-steps` | the step cap was reached | stop and report |
+
+## Open questions: options and recommendation
+
+Every open question this skill raises carries at least two options and one recommended option with a reason. That includes an `ask` from the driver, an `unclear` intake question, and a tier confirmation.
+
+In an auto-deliver or orchestrated run, a question that is not human-only proceeds on its recommendation, and the item records it as "proceeding on recommendation". Human-only items stop in any mode and never proceed on a recommendation. The human-only items are tier confirmation, the final merge to the default branch, a study commission, and any change to a skill or its gates.
 
 ## Deliberate departures from `ck-ship`
 

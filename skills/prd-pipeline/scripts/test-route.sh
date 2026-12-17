@@ -328,5 +328,18 @@ done
 pass "every route is a valid action, and no study skill is invoked automatically"
 
 echo
+# --- decided decisions are not study requests; open ones still are -----------
+d="$work/decided-study"; mkdir -p "$d"
+valid_spec | sed -e 's/disposition: human/disposition: study/' \
+  -e 's/^  - affects: FR-001$/  - affects: FR-001\n  - study: PROJ-75\n  - cost: 20 calls\n  - decided: accepted; the study ran as PROJ-75/' \
+  -e 's/options: account table; client local storage/options: account table; a study table/' > "$d/spec.md"
+# The fixture has no lock, so the router asks for approval; the check is that the question is not the study one.
+got="$(timeout 20 python3 "$route" --tier 3 "$d" 2>/dev/null | python3 -c 'import json,sys
+r=json.load(sys.stdin); print(r.get("question") or r.get("reason") or "")')"
+case "$got" in *"commission an evidence study"*) fail "a decided decision with a study disposition asks to commission a study" ;; *) pass "a decided decision with a study disposition is not a study request" ;; esac
+d="$work/open-study-options"; mkdir -p "$d"
+valid_spec | sed -e 's/options: account table; client local storage/options: account table; a study table/' > "$d/spec.md"
+expect "an open decision whose options name a study still asks" "$d" 3 ask -
+
 if [ "$failures" -eq 0 ]; then echo "route: all checks passed"; exit 0; fi
 echo "route: $failures check(s) failed"; exit 1

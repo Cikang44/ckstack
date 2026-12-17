@@ -56,10 +56,41 @@ def study_line(text: str):
     reviewed and found not to be a request carries a `study-ack:` marker, which is recorded in the spec
     itself, so the clearance survives across runs and is auditable.
     """
-    for line in text.splitlines():
+    lines = text.splitlines()
+    exempt = decided_lines(lines)
+    for number, line in enumerate(lines):
+        if number in exempt:
+            continue
         if STUDY_NOUN.search(line) and not STUDY_ACK.search(line):
             return line.strip()
     return None
+
+
+DEC_HEAD = re.compile(r"^\s*[-*]?\s*\**DEC-\d+\**", re.IGNORECASE)
+DECIDED = re.compile(r"^\s*[-*]?\s*decided\s*:\s*\S", re.IGNORECASE)
+BLOCK_END = re.compile(r"^\s*(?:#|[-*]\s+\**(?:FR|NFR|DEC|S|T)-\d)", re.IGNORECASE)
+
+
+def decided_lines(lines: list) -> set:
+    """Line numbers of decision blocks that already carry a `decided:` answer.
+
+    A decided decision is not a request to commission anything: its answer is recorded, and any study it
+    named has already run, so its lines are not scanned. An open decision is never exempt, so a study
+    disposition that is still open keeps asking.
+    """
+    exempt, i = set(), 0
+    while i < len(lines):
+        if DEC_HEAD.match(lines[i]):
+            j = i + 1
+            while j < len(lines) and not BLOCK_END.match(lines[j]):
+                j += 1
+            block = set(range(i, j))
+            if any(DECIDED.match(lines[k]) for k in block):
+                exempt |= block
+            i = j
+        else:
+            i += 1
+    return exempt
 
 
 def ask_study(line: str) -> dict:

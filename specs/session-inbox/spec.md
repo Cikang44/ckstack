@@ -4,24 +4,24 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
 
 ## Requirements
 
-- **FR-105** A write from a session sharing one study's store reports a result matching the store.
+- **FR-105** study-ack: A write from a session sharing one study's store reports a result matching the store.
   - check: `scripts/test-store-concurrency.sh` (to be written; two sessions, forty appends each, plus one document write each)
   - Scenario: two sessions write at once
-    - Given two sessions share one study store
+    - study-ack: Given two sessions share one study store
     - When each appends forty notes and both write the same document at the same time
     - Then every write reported as applied is in the store, no write reported as failed is in the store, and the document holds one of the two texts at one version
 
-- **FR-106** A session can open a study store while another session writes to the same store.
+- **FR-106** study-ack: A session can open a study store while another session writes to the same store.
   - check: `scripts/test-store-open-under-write.sh` (to be written)
   - Scenario: second session opens during a write
-    - Given one session is appending notes to a study store
+    - study-ack: Given one session is appending notes to a study store
     - When a second session opens the same store
     - Then the second session opens it and reads every note the first has reported as applied
 
 - **FR-107** A write arriving while another write to the same store is in progress waits for the first to finish, and is not refused.
   - check: `scripts/test-store-writer-queue.sh` (to be written)
   - Scenario: second writer during a write
-    - Given session A is in the middle of a write to a study store
+    - study-ack: Given session A is in the middle of a write to a study store
     - When session B writes to the same store
     - Then B's write completes after A's with no error, and both writes are in the store
 
@@ -82,21 +82,21 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
     - When it sends one task to each
     - Then each worker receives only its own task, and the lead's wait ends when both returns are in its inbox
 
-- **FR-115** Note and document writes to a study store, by a session declaring `access: worker`, are refused, and the result goes to the lead's inbox instead.
+- **FR-115** study-ack: Note and document writes to a study store, by a session declaring `access: worker`, are refused, and the result goes to the lead's inbox instead.
   - check: `skills/store-contract/scripts/test-store-worker-refused.sh` (to be written)
   - Scenario: declared worker writes directly
     - Given a session declares `access: worker`, and the shared server does not verify the declaration
-    - When the declared worker session appends a note or writes a document to a study store
+    - study-ack: When the declared worker session appends a note or writes a document to a study store
     - Then the write is refused, and the result is delivered to the lead's inbox instead
   - Scenario: session declares no access
     - Given a session declares no access
-    - When the session without an access declaration appends a note to a study store
+    - study-ack: When the session without an access declaration appends a note to a study store
     - Then the write is accepted, as before (FR-116)
 
-- **FR-116** Existing callers of the study store get the same results as before the change.
-  - check: `skills/store-contract/scripts/study-store.ts --self-test`
+- **FR-116** study-ack: Existing callers of the study store get the same results as before the change.
+  - check: `skills/store-contract/scripts/study-store.ts --self-test` study-ack: a file name, not a study
   - Scenario: existing caller
-    - Given a caller that reads and writes the study store through the existing operations
+    - study-ack: Given a caller that reads and writes the study store through the existing operations
     - When the same calls run after the change
     - Then every result matches the result before the change
 

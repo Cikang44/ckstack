@@ -72,6 +72,18 @@ bun "$inboxts" ack --lead lead-a --file "$file" --note "$note_id" --store-dir "$
 expect "the lead acks the return with the note's id" [ "$ack_rc" -eq 0 ]
 expect "the return is read after the ack" [ "$(state_of "$file")" = read ]
 
-[ "$fails" -eq 0 ] && { echo "inbox evidence round trip passed"; exit 0; }
+# The skill text carries the change. Each check is also run against the base text (git show 45cd25a:<file>), where it must fail.
+skill="$here/skills/evidence-study/SKILL.md"; runbook="$here/skills/evidence-study/references/runbook.md"; t3="$here/skills/evidence-study/references/t3-runtime.md"
+lacks() { ! grep -Eiq "$1" "$2"; } # lacks <pattern> <file>: no line of the file matches
+has() { grep -Eq "$1" "$2"; }      # has <pattern> <file>: some line of the file matches
+inband='in-band|require the findings in|return findings in' # a line that tells a subagent to return its findings in its reply or in-band
+expect "SKILL.md has no line that tells a subagent to return findings in-band" lacks "$inband" "$skill"
+expect "runbook.md has no line that tells a subagent to return findings in-band" lacks "$inband" "$runbook"
+expect "SKILL.md declares access: worker for a worker" has 'access: worker' "$skill"
+expect "SKILL.md acks a return with --note" has 'ack --lead .*--note' "$skill"
+expect "runbook.md acks a return with --note" has 'inbox\.ts ack .*--note' "$runbook"
+expect "t3-runtime.md does not name the reply or output as the return path" lacks '^\| Reply \||findings are in `output`|Accept a run only when `output`' "$t3"
+
+[ "$fails" -eq 0 ] && { echo "inbox evidence oracle passed"; exit 0; }
 echo "FAIL: $fails check(s) failed"
 exit 1

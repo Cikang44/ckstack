@@ -105,19 +105,8 @@ export function filesStore({ dir }: { dir: string }) {
   // The bun:sqlite handle is the client; db is Drizzle over it. DDL, PRAGMA and the FTS5 queries stay raw SQL.
   const client = new Database(path.join(root, "index.sqlite"));
   const db = drizzle(client);
-  // Trigram tokens give case-insensitive substring matching (the itsaplan search rule). Words shorter than
-  // three characters cannot use a trigram, so they are matched with instr() over the same indexed text.
-  // The index is derived from the files, so an index of another schema version is dropped and rebuilt.
-  const SCHEMA = 5;
-  if ((client.prepare("PRAGMA user_version").get() as { user_version: number }).user_version !== SCHEMA) {
-    client.exec("DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS labels; DROP TABLE IF EXISTS entries;");
-  }
-  client.exec(`
-    CREATE TABLE IF NOT EXISTS entries (kind TEXT, id TEXT, parent TEXT, title TEXT, version INTEGER, hash TEXT, archived INTEGER DEFAULT 0, state TEXT, initiative TEXT, PRIMARY KEY (kind, id));
-    CREATE TABLE IF NOT EXISTS labels (kind TEXT, id TEXT, label TEXT, PRIMARY KEY (kind, id, label));
-    CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(kind UNINDEXED, id UNINDEXED, body, tokenize = 'trigram');
-    PRAGMA user_version = ${SCHEMA};
-  `);
+  // A statement that finds the index held by another session waits up to 30 seconds (SQLITE_BUSY is retried), rather than failing.
+  client.exec("PRAGMA busy_timeout = 30000");
 
   const safe = (id: Id): string => {
     const s = String(id);
@@ -306,23 +295,84 @@ export function filesStore({ dir }: { dir: string }) {
       return (error as { code?: string }).code === "EPERM";
     }
   };
-  function locked<T>(fn: () => T): T {
-    let fd: number;
+  // A writer that finds the lock held by a live process waits for it, without blocking the event loop, up to LOCK_WAIT_MS,
+  // then fails. The open-time rebuild cannot await, so it waits by blocking (takeLockSync) for the same bound.
+  const LOCK_WAIT_MS = 30_000;
+  const LOCK_POLL_MS = 10;
+  const sleepCell = new Int32Array(new SharedArrayBuffer(4));
+
+  /**
+   * One attempt at the lock. Returns null when it is taken; otherwise the pid of the live writer holding it, or 0
+   * when a stale lock was just cleared or released (try again).
+   */
+  function tryTakeLock(): number | null {
+    // The pid goes into a temporary file, which is hard-linked to the lock path. The lock appears already holding its
+    // pid, so a waiter never reads an empty lock.
+    const tmp = path.join(root, `.lock.${process.pid}.${crypto.randomUUID()}.tmp`);
+    fs.writeFileSync(tmp, String(process.pid), { flag: "wx" });
     try {
-      fd = fs.openSync(lockPath, "wx");
+      fs.linkSync(tmp, lockPath);
+      return null;
     } catch (error) {
       if ((error as { code?: string }).code !== "EEXIST") throw error;
-      const pid = Number(fs.readFileSync(lockPath, "utf8").trim());
-      if (pid && alive(pid)) throw new StoreError(`another writer (pid ${pid}) holds ${root}`);
-      fs.rmSync(lockPath, { force: true });
-      fd = fs.openSync(lockPath, "wx");
+    } finally {
+      fs.rmSync(tmp, { force: true });
     }
-    fs.writeSync(fd, String(process.pid));
-    fs.closeSync(fd);
+    let text: string;
+    try {
+      text = fs.readFileSync(lockPath, "utf8");
+    } catch (error) {
+      if ((error as { code?: string }).code === "ENOENT") return 0;
+      throw error;
+    }
+    const pid = Number(text.trim());
+    if (pid && alive(pid)) return pid;
+    // The writer is gone: remove its lock, unless another writer has already replaced it.
+    try {
+      if (fs.readFileSync(lockPath, "utf8") === text) fs.rmSync(lockPath, { force: true });
+    } catch {
+      // already gone
+    }
+    return 0;
+  }
+
+  const lockTimeout = (pid: number): StoreError => new StoreError(`timed out after ${LOCK_WAIT_MS / 1000} s waiting for the writer (pid ${pid}) to finish in ${root}`);
+
+  /** Takes the lock, waiting without blocking the event loop. */
+  async function takeLock(): Promise<void> {
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    for (let holder = tryTakeLock(); holder !== null; holder = tryTakeLock()) {
+      if (holder && Date.now() >= deadline) throw lockTimeout(holder);
+      await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
+    }
+  }
+
+  /** Takes the lock, waiting by blocking the thread. Only the open-time rebuild uses it, because createStore is synchronous. */
+  function takeLockSync(): void {
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    for (let holder = tryTakeLock(); holder !== null; holder = tryTakeLock()) {
+      if (holder && Date.now() >= deadline) throw lockTimeout(holder);
+      Atomics.wait(sleepCell, 0, 0, LOCK_POLL_MS);
+    }
+  }
+
+  const releaseLock = (): void => {
+    fs.rmSync(lockPath, { force: true });
+  };
+
+  /**
+   * Runs fn while holding the lock. A free lock is taken, and fn runs, before this call returns, so an uncontended write
+   * lands in the order it was called: a read sent after it sees it. Only a lock held by a live writer makes the call wait.
+   * fn is synchronous, so the lock is never held across an await.
+   */
+  async function locked<T>(fn: () => T): Promise<T> {
+    let holder = tryTakeLock();
+    while (holder === 0) holder = tryTakeLock(); // a stale lock was just cleared: take the lock again without yielding
+    if (holder !== null) await takeLock();
     try {
       return fn();
     } finally {
-      fs.rmSync(lockPath, { force: true });
+      releaseLock();
     }
   }
 
@@ -337,7 +387,26 @@ export function filesStore({ dir }: { dir: string }) {
     fs.renameSync(tmp, file);
   }
 
-  reconcile();
+  // An index of another schema version is derived from the files, so it is dropped and rebuilt. The schema and the rebuild
+  // run under the folder lock, so they do not race a write in another session.
+  // Trigram tokens give case-insensitive substring matching (the itsaplan search rule). Words shorter than three
+  // characters cannot use a trigram, so they are matched with instr() over the same indexed text.
+  const SCHEMA = 5;
+  takeLockSync();
+  try {
+    if ((client.prepare("PRAGMA user_version").get() as { user_version: number }).user_version !== SCHEMA) {
+      client.exec("DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS labels; DROP TABLE IF EXISTS entries;");
+    }
+    client.exec(`
+      CREATE TABLE IF NOT EXISTS entries (kind TEXT, id TEXT, parent TEXT, title TEXT, version INTEGER, hash TEXT, archived INTEGER DEFAULT 0, state TEXT, initiative TEXT, PRIMARY KEY (kind, id));
+      CREATE TABLE IF NOT EXISTS labels (kind TEXT, id TEXT, label TEXT, PRIMARY KEY (kind, id, label));
+      CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(kind UNINDEXED, id UNINDEXED, body, tokenize = 'trigram');
+      PRAGMA user_version = ${SCHEMA};
+    `);
+    reconcile();
+  } finally {
+    releaseLock();
+  }
 
   return {
     kind: "files",

@@ -11,7 +11,9 @@
  * was written after that route. A return is the file `<taskId>--<taskState>--<first 12 hex of SHA-256 of the text>.md`
  * in `<home>/inbox/<leadId>/`. It is written to a temporary file and hard-linked into place, so it is whole or absent,
  * and a second file with the same name is a repeat, not a second record. A held return's file opens with `hold: <reason>`
- * and a blank line; the hash is of the text alone. A queued task's return is refused until it is promoted.
+ * and a blank line; the hash is of the text alone. A queued task's return is refused until it is promoted. A different text
+ * for the same task and state is a reply (FR-113): its file opens with frontmatter, `---`, `replyTo: <the first return's file>`,
+ * `---` and a blank line, then the body as above. The first return's file is never changed.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -41,7 +43,9 @@ export function leadTaskLimit(): number {
 interface Route { worker: string; lead: string; specialty: string; state: "running" | "queued"; at: number }
 const ROUTE = /^routed: worker=([A-Za-z0-9_-]{1,64}) lead=([A-Za-z0-9_-]{1,64}) specialty=([a-z-]+)(?: state=(running|queued))?$/m;
 /** A return file's name. The task id is what precedes the state and hash, so an id that holds "--" still matches. */
-const RETURN_FILE = /^(.+)--(?:done|failed|held)--[0-9a-f]{12}\.md$/;
+const RETURN_FILE = /^(.+)--(done|failed|held)--[0-9a-f]{12}\.md$/;
+/** A reply's frontmatter, which names the first return's file. */
+const REPLY_HEAD = /^---\nreplyTo: ([^\n]+)\n---\n\n/;
 
 interface Task { id: string; canceled: boolean; routes: Route[] }
 
@@ -87,6 +91,32 @@ function returnTimes(leadId: string): Map<string, number> {
     if (m) times.set(m[1], Math.max(fs.statSync(path.join(dir, file)).mtimeMs, times.get(m[1]) ?? 0));
   }
   return times;
+}
+
+/** The first return a reply corrects, from the reply's frontmatter; null for a first return. A target must be a return's file name. */
+function replyTargetOf(file: string): string | null {
+  const target = REPLY_HEAD.exec(fs.readFileSync(file, "utf8"))?.[1];
+  return target !== undefined && RETURN_FILE.test(target) ? target : null;
+}
+
+/** The first return of a task and state: its file that is not a reply. Undefined when none is written yet. */
+function firstReturnOf(dir: string, taskId: string, taskState: string): string | undefined {
+  return fs.readdirSync(dir).sort().find((file) => {
+    const m = RETURN_FILE.exec(file);
+    return m !== null && m[1] === taskId && m[2] === taskState && replyTargetOf(path.join(dir, file)) === null;
+  });
+}
+
+export interface ReturnEntry { file: string; taskId: string; taskState: string; replyTo: string | null }
+
+/** The returns in a lead's inbox folder, by file name. replyTo is the first return a reply corrects, null for a first return. The lead's listing (inbox_list, S-008) shows these. */
+export function listReturns(leadId: string): ReturnEntry[] {
+  const dir = path.join(daemonHome(), "inbox", leadId);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).sort().flatMap((file) => {
+    const m = RETURN_FILE.exec(file);
+    return m ? [{ file, taskId: m[1], taskState: m[2], replyTo: replyTargetOf(path.join(dir, file)) }] : [];
+  });
 }
 
 const latest = (t: Task) => t.routes.at(-1);
@@ -145,11 +175,15 @@ export async function recordReturn(store: Store, a: ReturnArgs) {
   const name = `${a.taskId}--${a.taskState}--${hash}.md`;
   const dir = path.join(daemonHome(), "inbox", lead);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // Nothing from here to the link awaits, so no other return can land between the look for the first return and the link.
+  const first = firstReturnOf(dir, a.taskId, a.taskState);
+  const replyTo = first === undefined || first === name ? null : first;
+  const body = a.reason === undefined ? a.text : `hold: ${a.reason}\n\n${a.text}`;
   const tmp = path.join(dir, `.${crypto.randomBytes(8).toString("hex")}.tmp`);
-  fs.writeFileSync(tmp, a.reason === undefined ? a.text : `hold: ${a.reason}\n\n${a.text}`, { mode: 0o600, flag: "wx" });
+  fs.writeFileSync(tmp, replyTo === null ? body : `---\nreplyTo: ${replyTo}\n---\n\n${body}`, { mode: 0o600, flag: "wx" });
   try {
     fs.linkSync(tmp, path.join(dir, name)); // fails if the name exists, so a record is never replaced
-    return { leadId: lead, file: name, repeat: false };
+    return { leadId: lead, file: name, repeat: false, replyTo };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     return { leadId: lead, file: name, repeat: true };

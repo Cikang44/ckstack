@@ -2,9 +2,10 @@
  * The study store's MCP tools, defined once. Each tool has its name, description, access, Valibot input schema and
  * handler. store-mcp.ts serves this table over stdio, and the daemon serves the same table.
  *
- * `access` says what a tool does to the store: "read" tools only read it, and "lead" tools write it. Nothing enforces
- * it yet; the daemon refuses calls by access in S-004 and S-010. The input schema is the source of the JSON Schema
- * that tools/list returns. Calls are not validated against it here, so an existing call runs as it did before.
+ * `access` says what a tool does to the store: "read" tools only read it, and "lead" tools write it. The daemon refuses a
+ * call that declares access "worker" (the caller's `access` argument, `callerAccess`) a "lead" tool, before anything runs
+ * (S-010). The input schema is the source of the JSON Schema that tools/list returns. Calls are not validated against it
+ * here, so an existing call runs as it did before.
  */
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
@@ -15,6 +16,8 @@ import { HOLD_REASONS, TASK_STATES, ackReturn, archiveInbox, listPage, promoteTa
 export type Args = Record<string, any>;
 
 export type Access = "read" | "lead";
+/** The access a call declares (DEC-006): recorded, not verified. */
+export type CallerAccess = "lead" | "worker";
 
 export interface StoreTool {
   readonly name: string;
@@ -27,6 +30,8 @@ export interface StoreTool {
 const str = v.string();
 const nullishStr = v.nullish(v.string());
 const labels = v.optional(v.array(v.string()));
+/** The access a call declares, checked before anything runs. Omitted, it is "lead", so an existing call is unchanged (FR-116). */
+export const callerAccess = v.optional(v.picklist(["lead", "worker"]), "lead");
 const storeArg = v.pipe(
   v.object({
     kind: v.picklist(["files", "itsaplan"]),
@@ -36,8 +41,8 @@ const storeArg = v.pipe(
   }),
   v.description("The store this call uses: {kind:'files', dir} or {kind:'itsaplan', project, base}. The daemon holds each project's key; a key file named by a caller is not read."),
 );
-/** Every tool takes its store first. A call without one is refused by the server, not here. */
-const withStore = (entries: v.ObjectEntries) => v.object({ store: storeArg, ...entries });
+/** Every tool takes its store first, and may take the caller's access. A call without a store is refused by the server, not here. */
+const withStore = (entries: v.ObjectEntries) => v.object({ store: storeArg, access: callerAccess, ...entries });
 /** A lead, worker or task name: 1 to 64 letters, digits, - or _. A name reaches a file path only after this check. */
 const declaredName = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{1,64}$/, "a name is 1 to 64 letters, digits, - or _"));
 /** A specialty is the worker's job: lowercase letters and hyphens. */
@@ -187,6 +192,17 @@ export const STORE_TOOLS: readonly StoreTool[] = [
     run: (_s, a) => restoreInbox(a.leadId),
   },
 ];
+
+/**
+ * The itsaplan tools the daemon forwards, by access (S-010). The repo names these two writes, so both are lead-only. A call
+ * that declares access "worker" may name a forwarded tool only if this table marks it "read", and none is marked so: a
+ * worker is refused every forwarded tool, including a write this table does not name.
+ */
+export const ITSAPLAN_ACCESS: ReadonlyMap<string, Access> = new Map<string, Access>([["add_comment", "lead"], ["update_document", "lead"]]);
+
+/** The refusal of a worker's call to a lead tool or to a forwarded tool. It names inbox_return, where a worker's result goes. */
+export const workerRefusal = (tool: string): string =>
+  `refused: ${tool} is lead-only, and a call that declares access worker cannot run it; return the result through inbox_return`;
 
 /** The JSON Schema of a tool's input. The draft marker is left out, as tools/list never carried one. */
 function inputJsonSchema(input: v.GenericSchema): Record<string, unknown> {

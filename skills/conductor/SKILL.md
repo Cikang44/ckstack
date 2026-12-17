@@ -64,6 +64,58 @@ configured?" works, and "Make retries work" is a `run`.
 The legacy `paseo-plane` names are `plane_ask`, `plane_research`, `plane_run`, `plane_steer` and
 `plane_cancel`. They are the same five commands.
 
+## Routing a task to a worker
+
+A lead routes each task to a named worker. The daemon keeps the lead's slots and the routing note on
+the task. The conductor decides which worker runs, starts it, and waits for its return. The conductor
+does not count slots itself.
+
+**The daemon** (its tools, called through the study-store MCP shim):
+
+- `inbox_route` (taskId, leadId, workerId, specialty) appends the routing note and returns `started`
+  or `queued`, against the lead's `leadTaskLimit`. It refuses a missing or Canceled task, and a task
+  the lead does not own.
+- `inbox_promote` (leadId) starts the lead's oldest queued task when a slot is free. It returns that
+  task's taskId, or null when no slot is free or nothing is queued.
+- `inbox_wait` (leadId, taskIds, timeoutMs) waits, at most 45 s, until each watched task has a done or
+  failed return. It returns the returned tasks, the pending tasks with their hold reasons, and `next`
+  while any task is pending.
+
+A task holds its slot while it runs. A return or a held return frees it.
+
+**The conductor:**
+
+1. **Route.** For each task, call `inbox_route` with its taskId, the leadId, the workerId and a
+   specialty that has a profile in `profiles/`. Keep the task's workerId, specialty and brief inputs
+   until it starts, because `inbox_promote` returns only a taskId.
+2. **Start on `started`.** Start the worker now, with its brief (see `references/t3-code.md`, "Routed
+   workers"). On `queued`, do not start it. It waits for a promotion.
+3. **Promote when a slot frees.** After each `inbox_wait` result, call `inbox_promote` until it
+   returns null. A return or a held return can free a slot, and the wait result does not say which
+   one did. Start the worker of each taskId it returns, with the inputs kept at step 1.
+4. **Wait.** Call `inbox_wait` with the leadId, the taskIds of the tasks it has started and not yet
+   seen returned, and a `timeoutMs` of at most 45000. Add each task to that list when it starts. Call
+   `inbox_wait` again when the result carries `next`. A pending task with a hold reason is reported
+   with that reason, and it stays pending.
+5. **Correct.** To correct a running task, append a note to its task node whose body begins
+   `for: <workerId>`. A correction is not a route, a start or a cancel.
+
+A worker starts only on `started` or on a promote result. A route the daemon refuses starts no worker.
+
+**The worker's brief** states, in this order:
+
+- `access: worker`, its `specialty`, its `workerId`, its `taskId` and its `leadId`.
+- The profile to load, `skills/conductor/profiles/<specialty>.md`. A profile says what the specialty
+  does. It does not widen what the worker may call.
+- Read the notes on its taskId between steps. A note beginning `for: <workerId>` is a correction, and
+  the worker applies it before the next step.
+- Return with `inbox_return` when done, failed or held. A held return takes one reason: `usage-limit`,
+  `sign-in`, `server-busy` or `agent-restarting`.
+- The task itself: its item, its spec and plan step, and its declared files.
+
+Until the daemon refuses a worker's writes other than `inbox_return`, `access: worker` is prose.
+It is a request to the worker, not a guarantee, and the conductor must not rely on it for safety.
+
 ## Runtime port
 
 A run is a runtime-owned unit of agent work. The adapter must provide each operation in the

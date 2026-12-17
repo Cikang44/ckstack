@@ -3,6 +3,9 @@
  * starting the task or queuing it under the lead's leadTaskLimit. `promoteTask` starts the oldest queued task of a lead when a
  * slot is free. `recordReturn` writes a worker's return into the lead's inbox folder under the daemon home. All run in the
  * daemon, after the Valibot checks of their arguments in store-tools.ts, so every name reaches a path only once it has been checked.
+ * Listing and waiting (S-008): `tasksOf` lists a worker's tasks, `listPage` pages a lead's returns, and `waitForReturns` re-reads
+ * the lead's inbox every 500 ms until each watched task has a return. The command line (`inbox.ts tasks|list|wait`) calls those
+ * tools through the daemon, with the daemon's token and the declared names.
  *
  * A task is a store node, and its id is the taskId; a [Tn.m] tag is for people. A route is the note
  * `routed: worker=<workerId> lead=<leadId> specialty=<name> state=<running|queued>`. The latest route decides the state; a
@@ -191,3 +194,142 @@ export async function recordReturn(store: Store, a: ReturnArgs) {
     fs.rmSync(tmp, { force: true });
   }
 }
+
+/** The tasks routed to a worker: every task node whose latest routing note names it, with its lead, specialty and route state. A store not read whole is refused. */
+export async function tasksOf(store: Store, workerId: string) {
+  return (await allTasks(store)).flatMap((t) => {
+    const route = latest(t);
+    return route?.worker === workerId ? [{ taskId: t.id, leadId: route.lead, specialty: route.specialty, state: route.state }] : [];
+  });
+}
+
+/** The most returns one page of a lead's inbox lists. */
+export const LIST_PAGE = 100;
+
+/** One page of a lead's returns, LIST_PAGE to a page, after the cursor (a return's file name). nextCursor is the page's last file, or null when no return follows it. */
+export function listPage(leadId: string, cursor?: string) {
+  const rest = listReturns(leadId).filter((e) => cursor === undefined || e.file > cursor);
+  const returns = rest.slice(0, LIST_PAGE);
+  return { returns, nextCursor: rest.length > LIST_PAGE ? returns[LIST_PAGE - 1].file : null };
+}
+
+export const WAIT_TICK_MS = 500;
+export const WAIT_DEFAULT_MS = 30_000;
+export const WAIT_MAX_MS = 45_000;
+export interface WaitArgs { leadId: string; taskIds?: string[]; timeoutMs?: number }
+/** A held return's reason: its first line, after any reply frontmatter. */
+const HOLD_LINE = /^(?:---\n[\s\S]*?\n---\n\n)?hold: ([a-z-]+)\n/;
+const holdOf = (file: string): string | null => HOLD_LINE.exec(fs.readFileSync(file, "utf8"))?.[1] ?? null;
+
+interface Standing { taskId: string; returned?: { file: string; taskState: string }; hold: string | null }
+
+/** Where each watched task stands in the lead's inbox. A task has a return once a done or failed return was written at or after its latest route (as isRunning counts). A held return is not a return: the hold is the reason of the latest held return. */
+function standing(leadId: string, watched: readonly { id: string; routeAt: number }[]): Standing[] {
+  const dir = path.join(daemonHome(), "inbox", leadId);
+  const files = !fs.existsSync(dir) ? [] : fs.readdirSync(dir).sort().flatMap((file) => {
+    const m = RETURN_FILE.exec(file);
+    return m ? [{ file, taskId: m[1], taskState: m[2], at: fs.statSync(path.join(dir, file)).mtimeMs }] : [];
+  });
+  return watched.map(({ id, routeAt }) => {
+    const mine = files.filter((f) => f.taskId === id && f.at >= routeAt);
+    const ret = mine.find((f) => f.taskState !== "held");
+    if (ret) return { taskId: id, returned: { file: ret.file, taskState: ret.taskState }, hold: null };
+    const held = mine.filter((f) => f.taskState === "held").sort((x, y) => x.at - y.at).at(-1);
+    return { taskId: id, hold: held ? holdOf(path.join(dir, held.file)) : null };
+  });
+}
+
+/** Waits until every watched task has a return in the lead's inbox, or the timeout passes. The watched tasks are the taskIds (each must be routed to the lead), or else every task routed to the lead. The store is read once, for the routes; the inbox is re-read every WAIT_TICK_MS. The result lists the returned tasks, the pending ones with their hold reasons, and next while some are pending. It keeps no state between calls and takes no write queue. */
+export async function waitForReturns(store: Store, a: WaitArgs) {
+  const tasks = await allTasks(store);
+  const watch = (t: Task) => ({ id: t.id, routeAt: latest(t)?.at ?? 0 });
+  const watched = a.taskIds === undefined
+    ? tasks.filter((t) => ownedBy(t, a.leadId)).map(watch)
+    : [...new Set(a.taskIds)].map((id) => {
+        const t = tasks.find((x) => x.id === id);
+        if (t === undefined) throw new Error(`no task ${id} in the store`);
+        if (!ownedBy(t, a.leadId)) throw new Error(`task ${id} is not routed to lead ${a.leadId}, so no return for it comes to this lead`);
+        return watch(t);
+      });
+  const deadline = Date.now() + Math.min(a.timeoutMs ?? WAIT_DEFAULT_MS, WAIT_MAX_MS);
+  for (;;) {
+    const rows = standing(a.leadId, watched);
+    const pending = rows.filter((r) => r.returned === undefined);
+    if (pending.length === 0 || Date.now() >= deadline) {
+      return {
+        done: pending.length === 0,
+        returned: rows.flatMap((r) => (r.returned ? [{ taskId: r.taskId, ...r.returned }] : [])),
+        pending: pending.map((r) => ({ taskId: r.taskId, hold: r.hold })),
+        next: pending.length === 0 ? null : "call inbox_wait again",
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(WAIT_TICK_MS, deadline - Date.now())));
+  }
+}
+
+// ---------------------------------------------------------------- command line
+
+const DEFAULT_PORT = 47964; // the daemon's default port (store-daemon.ts)
+const USAGE = "usage: inbox.ts tasks --worker <id> | list --lead <id> [--cursor <file>] | wait --lead <id> [--tasks <id,id>] [--timeout-ms <n>]; each takes --store-dir <folder> or --project <name>";
+
+/** Calls one of the daemon's tools, with the port and token the MCP shim reads from the daemon's home, and returns the tool's text. */
+async function callDaemon(name: string, args: Record<string, unknown>): Promise<string> {
+  const home = daemonHome();
+  const config = path.join(home, "config.json");
+  const port: number = fs.existsSync(config) ? JSON.parse(fs.readFileSync(config, "utf8")).port ?? DEFAULT_PORT : DEFAULT_PORT;
+  const token = fs.readFileSync(path.join(home, "token"), "utf8").trim();
+  let response: Response;
+  try {
+    response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (error) {
+    throw new Error(`the store daemon is not reachable on 127.0.0.1:${port} (home ${home}): ${(error as Error).message}`);
+  }
+  const reply = (await response.json()) as { error?: { message: string }; result?: { isError?: boolean; content: { text: string }[] } };
+  if (reply.error) throw new Error(reply.error.message);
+  if (!reply.result) throw new Error("the store daemon sent no result");
+  if (reply.result.isError) throw new Error(reply.result.content[0].text);
+  return reply.result.content[0].text;
+}
+
+/** The flags after the command, as name and value pairs: `--name value`. */
+function flagsOf(rest: string[]): Map<string, string> {
+  const flags = new Map<string, string>();
+  for (let i = 0; i < rest.length; i += 2) {
+    if (!rest[i]?.startsWith("--")) throw new Error(`${rest[i]} is not a flag. ${USAGE}`);
+    flags.set(rest[i].slice(2), rest[i + 1] ?? "");
+  }
+  return flags;
+}
+
+function need(flags: Map<string, string>, name: string): string {
+  const value = flags.get(name);
+  if (value === undefined) throw new Error(`--${name} is required. ${USAGE}`);
+  return value;
+}
+
+/** Each command calls one tool of the daemon, with the declared names it is given. */
+const COMMANDS: Record<string, (f: Map<string, string>) => { tool: string; args: Record<string, unknown> }> = {
+  tasks: (f) => ({ tool: "inbox_tasks", args: { workerId: need(f, "worker") } }),
+  list: (f) => ({ tool: "inbox_list", args: { leadId: need(f, "lead"), cursor: f.get("cursor") } }),
+  wait: (f) => ({
+    tool: "inbox_wait",
+    args: { leadId: need(f, "lead"), taskIds: f.get("tasks")?.split(","), timeoutMs: f.has("timeout-ms") ? Number(f.get("timeout-ms")) : undefined },
+  }),
+};
+
+async function main(argv: string[]): Promise<void> {
+  const command = COMMANDS[argv[0] ?? ""];
+  if (!command) throw new Error(USAGE);
+  const flags = flagsOf(argv.slice(1));
+  const store = flags.has("project") ? { kind: "itsaplan", project: flags.get("project") } : { kind: "files", dir: path.resolve(need(flags, "store-dir")) };
+  const { tool, args } = command(flags);
+  console.log(await callDaemon(tool, { store, ...args }));
+}
+
+const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+if (isMain) main(process.argv.slice(2)).catch((error: Error) => { console.error(error.message); process.exit(1); });

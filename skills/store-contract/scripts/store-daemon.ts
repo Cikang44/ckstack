@@ -250,7 +250,8 @@ async function handle(req: Request, server: { port: number | undefined; requestI
 
 function listen(address: string, port: number, token: string) {
   try {
-    return Bun.serve({ hostname: address, port, fetch: (req, server) => handle(req, server, token) });
+    // inbox_wait holds its reply for up to 45 s, so the idle timeout is the longest Bun allows (its default is 10 s).
+    return Bun.serve({ hostname: address, port, idleTimeout: 255, fetch: (req, server) => handle(req, server, token) });
   } catch (error) {
     if ((error as { code?: string }).code !== "EADDRINUSE") throw error;
     console.error(`store daemon: port ${port} is in use, so the daemon is exiting. It never picks another port.`);

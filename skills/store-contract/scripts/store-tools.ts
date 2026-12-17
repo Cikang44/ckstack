@@ -9,7 +9,7 @@
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import type { Store } from "./study-store.js";
-import { HOLD_REASONS, TASK_STATES, promoteTask, recordReturn, routeTask, type ReturnArgs, type RouteArgs } from "./inbox.js";
+import { HOLD_REASONS, TASK_STATES, listPage, promoteTask, recordReturn, routeTask, tasksOf, waitForReturns, type ReturnArgs, type RouteArgs, type WaitArgs } from "./inbox.js";
 
 /** A tool's arguments: untrusted JSON, checked by each handler's use of it. */
 export type Args = Record<string, any>;
@@ -134,6 +134,27 @@ export const STORE_TOOLS: readonly StoreTool[] = [
     access: "read",
     input: withStore({ workerId: declaredName, taskId: declaredName, taskState: v.picklist(TASK_STATES), text: str, reason: v.optional(v.picklist(HOLD_REASONS)) }),
     run: (s, a) => recordReturn(s, a as ReturnArgs),
+  },
+  {
+    name: "inbox_tasks",
+    description: "A worker lists the tasks routed to it: each task node whose latest routing note names the caller's workerId, with its taskId, leadId, specialty and state (running or queued). A store that is not read whole is an error, not an empty list.",
+    access: "read",
+    input: withStore({ workerId: declaredName }),
+    run: (s, a) => tasksOf(s, a.workerId),
+  },
+  {
+    name: "inbox_list",
+    description: "Lead only. The caller's own leadId inbox: its returns, 100 to a page, each with taskId, taskState, file and replyTo (the first return a reply corrects, or null). Pass nextCursor back as cursor for the next page.",
+    access: "lead",
+    input: withStore({ leadId: declaredName, cursor: v.optional(v.string()) }),
+    run: (_s, a) => listPage(a.leadId, a.cursor),
+  },
+  {
+    name: "inbox_wait",
+    description: "The lead waits for returns: taskIds (default every task routed to leadId) and timeoutMs (default 30000, capped at 45000) bound the wait. It re-reads the lead's inbox every 500 ms until each task has a done or failed return. A held return does not count: the task stays pending, with its latest hold reason. On timeout it returns the pending tasks and next: 'call inbox_wait again'. It keeps no state and does not take the write queue.",
+    access: "read",
+    input: withStore({ leadId: declaredName, taskIds: v.optional(v.array(declaredName)), timeoutMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 30000) }),
+    run: (s, a) => waitForReturns(s, a as WaitArgs),
   },
 ];
 

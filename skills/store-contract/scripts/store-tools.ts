@@ -32,9 +32,8 @@ const storeArg = v.pipe(
     dir: v.optional(v.string()),
     project: v.optional(v.string()),
     base: v.optional(v.string()),
-    keyFile: v.optional(v.string()),
   }),
-  v.description("The store this call uses: {kind:'files', dir} or {kind:'itsaplan', project, base, keyFile}."),
+  v.description("The store this call uses: {kind:'files', dir} or {kind:'itsaplan', project, base}. The daemon holds each project's key; a key file named by a caller is not read."),
 );
 /** Every tool takes its store first. A call without one is refused by the server, not here. */
 const withStore = (entries: v.ObjectEntries) => v.object({ store: storeArg, ...entries });

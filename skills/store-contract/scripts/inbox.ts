@@ -9,6 +9,8 @@
  * Reading and acknowledging (S-009; FR-112): `readReturn` returns a return's text and changes nothing. `ackReturn` marks a return
  * read, once the store note that recorded it is on the return's task node. A return is unread until then. The read state is
  * `.read.json` in the lead's folder, rewritten whole under the folder lock, so it survives a restart; the daemon keeps none in memory.
+ * Archive and restore (S-008; FR-112): `archiveInbox` moves the lead's inbox folder to `<home>/inbox-archive/<leadId>/`, and refuses
+ * while any return in it is unread; `restoreInbox` moves it back. Both run under the folder's lock, and nothing is deleted.
  *
  * A task is a store node, and its id is the taskId; a [Tn.m] tag is for people. A route is the note
  * `routed: worker=<workerId> lead=<leadId> specialty=<name> state=<running|queued>`. The latest route decides the state; a
@@ -189,21 +191,23 @@ export async function recordReturn(store: Store, a: ReturnArgs) {
   const name = `${a.taskId}--${a.taskState}--${hash}.md`;
   const dir = path.join(daemonHome(), "inbox", lead);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  // Nothing from here to the link awaits, so no other return can land between the look for the first return and the link.
-  const first = firstReturnOf(dir, a.taskId, a.taskState);
-  const replyTo = first === undefined || first === name ? null : first;
-  const body = a.reason === undefined ? a.text : `hold: ${a.reason}\n\n${a.text}`;
-  const tmp = path.join(dir, `.${crypto.randomBytes(8).toString("hex")}.tmp`);
-  fs.writeFileSync(tmp, replyTo === null ? body : `---\nreplyTo: ${replyTo}\n---\n\n${body}`, { mode: 0o600, flag: "wx" });
-  try {
-    fs.linkSync(tmp, path.join(dir, name)); // fails if the name exists, so a record is never replaced
-    return { leadId: lead, file: name, repeat: false, replyTo };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    return { leadId: lead, file: name, repeat: true };
-  } finally {
-    fs.rmSync(tmp, { force: true });
-  }
+  // The folder lock keeps the return out of an archive move. Nothing under the lock awaits, so no other return can land between the look for the first return and the link.
+  return withFolderLock(dir, () => {
+    const first = firstReturnOf(dir, a.taskId, a.taskState);
+    const replyTo = first === undefined || first === name ? null : first;
+    const body = a.reason === undefined ? a.text : `hold: ${a.reason}\n\n${a.text}`;
+    const tmp = path.join(dir, `.${crypto.randomBytes(8).toString("hex")}.tmp`);
+    fs.writeFileSync(tmp, replyTo === null ? body : `---\nreplyTo: ${replyTo}\n---\n\n${body}`, { mode: 0o600, flag: "wx" });
+    try {
+      fs.linkSync(tmp, path.join(dir, name)); // fails if the name exists, so a record is never replaced
+      return { leadId: lead, file: name, repeat: false, replyTo };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      return { leadId: lead, file: name, repeat: true };
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  });
 }
 
 /** The tasks routed to a worker: every task node whose latest routing note names it, with its lead, specialty and route state. A store not read whole is refused. */
@@ -363,10 +367,46 @@ export async function ackReturn(store: Store, a: AckArgs) {
   return { file: a.file, state: "read" as const };
 }
 
+// ---------------------------------------------------------------- archive and restore (S-008; FR-112)
+
+const inboxFolder = (leadId: string) => path.join(daemonHome(), "inbox", leadId);
+const archiveFolder = (leadId: string) => path.join(daemonHome(), "inbox-archive", leadId);
+
+/** Moves a folder under its own lock, the lock the inbox writes take. `check` runs under the lock and throws to refuse; so does a `to`
+ * that already exists. The lock file is removed just before the move, so no lock travels into the archive. The check and the move are
+ * one synchronous step, so no return can land between them. Nothing is deleted. */
+async function moveFolder(from: string, to: string, check: () => void): Promise<void> {
+  fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+  await withFolderLock(from, () => {
+    if (fs.existsSync(to)) throw new Error(`${to} already exists, so ${from} is not moved`);
+    check();
+    fs.rmSync(path.join(from, ".lock"), { force: true });
+    fs.renameSync(from, to);
+  });
+}
+
+/** Archives a lead's inbox folder to inbox-archive/<leadId>/, with its returns and read state. Refused while any return in it is unread,
+ * when the archive folder already exists, or when the lead has no inbox folder. */
+export async function archiveInbox(leadId: string) {
+  if (!fs.existsSync(inboxFolder(leadId))) throw new Error(`lead ${leadId} has no inbox folder, so there is nothing to archive`);
+  await moveFolder(inboxFolder(leadId), archiveFolder(leadId), () => {
+    const unread = listReturns(leadId).filter((e) => e.state === "unread");
+    if (unread.length > 0) throw new Error(`lead ${leadId} has ${unread.length} unread return(s), so its inbox is not archived; the first is ${unread[0].file}`);
+  });
+  return { leadId, archived: true };
+}
+
+/** Restores an archived inbox folder to inbox/<leadId>/. Refused when the lead has no archive, or when the inbox folder already exists. */
+export async function restoreInbox(leadId: string) {
+  if (!fs.existsSync(archiveFolder(leadId))) throw new Error(`lead ${leadId} has no archive, so there is nothing to restore`);
+  await moveFolder(archiveFolder(leadId), inboxFolder(leadId), () => {});
+  return { leadId, restored: true };
+}
+
 // ---------------------------------------------------------------- command line
 
 const DEFAULT_PORT = 47964; // the daemon's default port (store-daemon.ts)
-const USAGE = "usage: inbox.ts tasks --worker <id> | list --lead <id> [--cursor <file>] | wait --lead <id> [--tasks <id,id>] [--timeout-ms <n>] | read --lead <id> --file <name> --to <path> | ack --lead <id> --file <name> --note <id>; each takes --store-dir <folder> or --project <name>";
+const USAGE = "usage: inbox.ts tasks --worker <id> | list --lead <id> [--cursor <file>] | wait --lead <id> [--tasks <id,id>] [--timeout-ms <n>] | read --lead <id> --file <name> --to <path> | ack --lead <id> --file <name> --note <id> | archive --lead <id> | restore --lead <id>; each takes --store-dir <folder> or --project <name>";
 
 /** Calls one of the daemon's tools, with the port and token the MCP shim reads from the daemon's home, and returns the tool's text. */
 async function callDaemon(name: string, args: Record<string, unknown>): Promise<string> {
@@ -418,6 +458,8 @@ const COMMANDS: Record<string, (f: Map<string, string>) => { tool: string; args:
   }),
   read: (f) => ({ tool: "inbox_read", args: { leadId: need(f, "lead"), file: need(f, "file") }, to: need(f, "to") }),
   ack: (f) => ({ tool: "inbox_ack", args: { leadId: need(f, "lead"), file: need(f, "file"), noteId: need(f, "note") } }),
+  archive: (f) => ({ tool: "inbox_archive", args: { leadId: need(f, "lead") } }),
+  restore: (f) => ({ tool: "inbox_restore", args: { leadId: need(f, "lead") } }),
 };
 
 async function main(argv: string[]): Promise<void> {

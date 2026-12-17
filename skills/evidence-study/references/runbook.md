@@ -119,6 +119,20 @@ convention the validator depends on — write it with the brackets.
 
 ## 3. Post the facts
 
+### Save each return first
+
+A worker's return is in the lead's inbox, not in its reply. Save each return into its WS file before
+posting. `--project` is the project key in `ITSAPLAN_PROJECT`:
+
+```bash
+# bounded: at most 45000 ms; a pending result means call it again
+bun skills/store-contract/scripts/inbox.ts wait --lead "$LEAD" --tasks "$TASK_IDS" --timeout-ms 30000 --project "$ITSAPLAN_PROJECT"
+# $FILE is a returned entry's file from that result; this saves its text and acknowledges nothing
+bun skills/store-contract/scripts/inbox.ts read --lead "$LEAD" --file "$FILE" --to <repo>/WS1.md --project "$ITSAPLAN_PROJECT"
+```
+
+Then post the facts with the script below.
+
 ```bash
 scripts/post-facts.js \
   --ledger <repo>/LEDGER.md \
@@ -150,6 +164,21 @@ ledgers in `references/evidence-study-review/` carry the **single `Grade:` axis*
 ledger run onto a second line before the first field, and most `Detail:` values wrap too.
 Reading only the heading's first line truncates half the claims mid-sentence — the parser
 consults the following lines until it meets a `Name:` field or the next heading.
+
+### Record and acknowledge each return
+
+After the facts are posted, record each return on its task node, then acknowledge it. The daemon refuses
+the ack unless the note is on that node, so the return stays unread until this step:
+
+```bash
+# 1. Record the return on its task node with the study store tool store_append_note:
+#    {"nodeId":"<taskId>","body":"return <file> saved to WS1.md","store":{"kind":"itsaplan","project":"<project-key>"}}
+#    Its result's id is NOTE_ID.
+# 2. Acknowledge it, with that note's id:
+bun skills/store-contract/scripts/inbox.ts ack --lead "$LEAD" --file "$FILE" --note "$NOTE_ID" --project "$ITSAPLAN_PROJECT"
+```
+
+`inbox.ts list --lead "$LEAD"` shows each return as `unread` or `read`.
 
 ---
 

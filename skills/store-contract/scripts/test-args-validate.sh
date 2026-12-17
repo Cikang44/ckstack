@@ -9,6 +9,7 @@ tmp="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
+refuses() { ! "$@"; }
 json_is() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if eval(sys.argv[2]) else 1)' "$1" "$2" 2>/dev/null; }
 notes_are() { json_is "$1" "len(json.loads(d['result']['content'][0]['text'])['notes']) == $2"; }
 start() { # start <home> <log>: starts the daemon on its configured port, and waits until it listens or exits
@@ -36,7 +37,22 @@ base="http://127.0.0.1:$(sed -n 's/.*listening on [0-9.]*:\([0-9]*\).*/\1/p' "$t
 auth=(-H "Authorization: Bearer $(cat "$home/token")" -H "Content-Type: application/json")
 
 post "$base" "$tmp/tools.json" '{"jsonrpc":"2.0","id":30,"method":"tools/list"}' "${auth[@]}"
-expect "tools/list serves the ten store tools, each with an input schema" json_is "$tmp/tools.json" "len(d['result']['tools']) == 22 and all('inputSchema' in t for t in d['result']['tools'])"
+# The access table's tool names, from store-tools.ts: the table the daemon serves its tools from (FR-116).
+table="$(bun -e "import { STORE_TOOLS } from '$here/skills/store-contract/scripts/store-tools.ts'; console.log(JSON.stringify(STORE_TOOLS.map((t) => t.name)))")"
+# served_ok <tools.json>: the served names are exactly the access table's names (sorted, so a duplicate is refused too), and each has an input schema.
+# The self-test below runs the same check on a swapped list.
+served_ok() { json_is "$1" "sorted(t['name'] for t in d['result']['tools']) == sorted($table) and all('inputSchema' in t for t in d['result']['tools'])"; }
+expect "tools/list serves exactly the access table's tools, each with an input schema" served_ok "$tmp/tools.json"
+# Self-test: one required name swapped for another keeps the count at 22, so the check must refuse the list.
+swapped="$tmp/tools-swapped.json"
+python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+for t in d["result"]["tools"]:
+    if t["name"] == "inbox_archive": t["name"] = "inbox_purge"
+json.dump(d, open(sys.argv[2], "w"))
+' "$tmp/tools.json" "$swapped"
+expect "the tools/list check refuses a list with inbox_archive swapped for inbox_purge" refuses served_ok "$swapped"
 post "$base" "$tmp/ping.json" '{"jsonrpc":"2.0","id":31,"method":"ping"}' "${auth[@]}"
 expect "ping is answered with an empty result" json_is "$tmp/ping.json" "d.get('result') == {}"
 

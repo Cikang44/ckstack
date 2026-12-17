@@ -82,15 +82,15 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
     - When it sends one task to each
     - Then each worker receives only its own task, and the lead's wait ends when both returns are in its inbox
 
-- **FR-115** Note and document writes to a study store, by a session declaring the worker role, are refused, and the result goes to the lead's inbox instead.
+- **FR-115** Note and document writes to a study store, by a session declaring `access: worker`, are refused, and the result goes to the lead's inbox instead.
   - check: `skills/store-contract/scripts/test-store-worker-refused.sh` (to be written)
   - Scenario: declared worker writes directly
-    - Given a session declares the worker role, and the shared server does not verify the declaration
+    - Given a session declares `access: worker`, and the shared server does not verify the declaration
     - When the declared worker session appends a note or writes a document to a study store
     - Then the write is refused, and the result is delivered to the lead's inbox instead
-  - Scenario: session declares no role
-    - Given a session declares no role
-    - When the session without a role appends a note to a study store
+  - Scenario: session declares no access
+    - Given a session declares no access
+    - When the session without an access declaration appends a note to a study store
     - Then the write is accepted, as before (FR-116)
 
 - **FR-116** Existing callers of the study store get the same results as before the change.
@@ -118,7 +118,7 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
 ## Non-functional requirements
 
 - **Reliability:** FR-105, FR-106, FR-110 and FR-112 cover concurrent writes, reads during writes, failed writes and restarts.
-- **Security:** FR-108 covers which code reads the key, and FR-109 who may connect. FR-115 depends on the role a session declares (DEC-006).
+- **Security:** FR-108 covers which code reads the key, and FR-109 who may connect. FR-115 depends on the access a session declares (DEC-006).
 - **Maintainability:** FR-116 keeps existing callers unchanged.
 - **Performance efficiency:** not applicable yet. Measure 2 in the PRD has no band until a baseline run exists.
 
@@ -162,11 +162,11 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
   - decided: the same user, with only the shared server's code reading the key. Accepted by the owner on 2026-12-17 in chat ("Key Custody: Running as same user"); see changes/2026-12-17-declared-identity-key-custody.md. The cost: a same-user process can still read the key file, so FR-108 no longer rules that out.
 
 - **DEC-006** How does the shared server learn which session is calling?
-  - options: a per-session token delivered through the environment (not available: T3 starts a run with no per-run environment); a role and name declared on each call, recorded and not verified; a separate token per role issued by the launcher (not available for the same reason)
+  - options: a per-session token delivered through the environment (not available: T3 starts a run with no per-run environment); an access and a name declared on each call, recorded and not verified; a separate token per access issued by the launcher (not available for the same reason)
   - owner: owner (jingglang)
   - affects: FR-111, FR-114, FR-115
   - disposition: human
-  - decided: a role and name declared on each call, recorded and not verified. Accepted by the owner on 2026-12-17 in chat ("T3 per-run: No extra mechanism"); see changes/2026-12-17-declared-identity-key-custody.md. The cost: a session that declares the lead role can write, so FR-115 holds only against a session that declares its role.
+  - decided: an access and a name declared on each call, recorded and not verified. Accepted by the owner on 2026-12-17 in chat ("T3 per-run: No extra mechanism"); see changes/2026-12-17-declared-identity-key-custody.md. The cost: a session that declares `access: lead` can write, so FR-115 holds only against a session that declares its access.
 
 - **DEC-007** Which identity is recorded as the author of a tracker write?
   - options: the owner's key for every write; the declared name in the note body; an itsaplan agent per declared name, for leads and workers

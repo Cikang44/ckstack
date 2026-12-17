@@ -9,6 +9,7 @@
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import type { Store } from "./study-store.js";
+import { HOLD_REASONS, TASK_STATES, recordReturn, routeTask, type ReturnArgs, type RouteArgs } from "./inbox.js";
 
 /** A tool's arguments: untrusted JSON, checked by each handler's use of it. */
 export type Args = Record<string, any>;
@@ -37,6 +38,10 @@ const storeArg = v.pipe(
 );
 /** Every tool takes its store first. A call without one is refused by the server, not here. */
 const withStore = (entries: v.ObjectEntries) => v.object({ store: storeArg, ...entries });
+/** A lead, worker or task name: 1 to 64 letters, digits, - or _. A name reaches a file path only after this check. */
+const declaredName = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{1,64}$/, "a name is 1 to 64 letters, digits, - or _"));
+/** A specialty is the worker's job: lowercase letters and hyphens. */
+const specialtyName = v.pipe(v.string(), v.regex(/^[a-z-]+$/, "a specialty is lowercase letters and hyphens"));
 
 export const STORE_TOOLS: readonly StoreTool[] = [
   {
@@ -108,6 +113,20 @@ export const STORE_TOOLS: readonly StoreTool[] = [
     access: "read",
     input: withStore({ text: str }),
     run: (s, a) => s.searchDocuments(a.text),
+  },
+  {
+    name: "inbox_route",
+    description: "Lead only. Route a task to a named worker under a specialty: appends the routing note to the task's node. The first route sets the owning lead. A route by another lead, or to a missing or Canceled task, is refused.",
+    access: "lead",
+    input: withStore({ taskId: declaredName, leadId: declaredName, workerId: declaredName, specialty: specialtyName }),
+    run: (s, a) => routeTask(s, a as RouteArgs),
+  },
+  {
+    name: "inbox_return",
+    description: "Record a worker's return for a task routed to the caller, in the owning lead's inbox. taskState is done, failed or held; a held return needs a reason (usage-limit, sign-in, server-busy or agent-restarting).",
+    access: "read",
+    input: withStore({ workerId: declaredName, taskId: declaredName, taskState: v.picklist(TASK_STATES), text: str, reason: v.optional(v.picklist(HOLD_REASONS)) }),
+    run: (s, a) => recordReturn(s, a as ReturnArgs),
   },
 ];
 

@@ -1,6 +1,6 @@
 # The itsaplan solution
 
-The project's tracker. Choose it when the project has an itsaplan project and its studies or work items should live there. It needs a project key, an origin and a key file (never printed).
+The project's tracker. Choose it when the project has an itsaplan project and its studies or work items should live there. It needs a project key and an origin; the store daemon holds the project's key, so a session passes none (never printed).
 
 Code: `adapter.js` in this folder. Its operations are in [../references/store-contract.md](../references/store-contract.md), section 4.
 
@@ -29,7 +29,7 @@ must keep files, say so in the charter **and** link them from `[REPORT]`. Defaul
 
 ```bash
 bun skills/evidence-study/scripts/validate-run.js --project <projectKey> --root <issueId> \
-  --base <origin> --key-file <path> [--map-doc <docId> --report-doc <docId>]
+  --base <origin> [--map-doc <docId> --report-doc <docId>]
 ```
 
 Exit `1` means the run is **not deliverable** — it prints `DEFECT:` lines. It checks: exactly

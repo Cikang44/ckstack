@@ -1,22 +1,18 @@
 #!/usr/bin/env node
 /**
- * Pins and fetches the itsaplan OpenAPI contract (DEC-003).
+ * Pins the itsaplan OpenAPI contract (DEC-003), and checks the pin.
  *
- * Fetch (network):
- *   bun scripts/fetch-itsaplan-openapi.js --base <origin> --key-file <path> --out <path>
- *   Reads the API key from --key-file and sends it as the x-api-key header to <origin>/api/docs/json.
- *   Writes the document to --out and prints only its sha256 and byte count. The key is never printed.
- *   Refuses a document whose openapi version or info.version differs from openapi.lock.json.
- *   Does not change the lock: the orchestrator records the hash.
+ * Fetch: refused (FR-108; DEC-001, DEC-005). The store daemon serves MCP, not the REST document at /api/docs/json, and no
+ *   session holds the tracker key. Fetching the document is an owner step: the owner fetches it with the owner's key, then
+ *   records its sha256 and fetchedAt in openapi.lock.json. This script reads no key and makes no request.
  *
  * Check the lock (no network):
  *   bun scripts/fetch-itsaplan-openapi.js --check-lock [--allow-pending]
  *   Verifies that openapi.lock.json is well formed and that openapi.config.json lists only issue and
  *   document operations. A PENDING sha256 or fetchedAt fails unless --allow-pending is given.
  *
- * Exit codes: 0 ok, 1 check or fetch failed, 2 usage error.
+ * Exit codes: 0 ok, 1 check failed or fetch refused, 2 usage error.
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,27 +26,17 @@ const CONTRACT_NAME = "It's a Plan API";
 const SOURCE_PATH = "/api/docs/json";
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const AREAS = new Set(["issue", "document"]);
+const REFUSAL = "refused: fetching the itsaplan contract is an owner step. The store daemon serves MCP, not the REST document at /api/docs/json, and no session holds the tracker key (FR-108). The owner fetches the document with the owner's key, then records its sha256 and fetchedAt in openapi.lock.json.";
 
 class UsageError extends Error {}
 
 function parseArgs(argv) {
-  const args = { mode: "fetch", allowPending: false };
-  for (let i = 0; i < argv.length; i += 1) {
-    const flag = argv[i];
-    const value = () => {
-      const v = argv[i + 1];
-      if (v === undefined || v.startsWith("--")) throw new UsageError(`${flag} needs a value`);
-      i += 1;
-      return v;
-    };
-    if (flag === "--check-lock") args.mode = "check";
-    else if (flag === "--allow-pending") args.allowPending = true;
-    else if (flag === "--base") args.base = value();
-    else if (flag === "--key-file") args.keyFile = value();
-    else if (flag === "--out") args.out = value();
+  const args = { allowPending: false };
+  for (const flag of argv) {
+    if (flag === "--check-lock") continue;
+    if (flag === "--allow-pending") args.allowPending = true;
     else throw new UsageError(`unknown argument: ${flag}`);
   }
-  if (args.allowPending && args.mode !== "check") throw new UsageError("--allow-pending applies to --check-lock only");
   return args;
 }
 
@@ -150,65 +136,21 @@ function runCheckLock(allowPending) {
   return 0;
 }
 
-async function runFetch(args) {
-  for (const [name, value] of [["--base", args.base], ["--key-file", args.keyFile], ["--out", args.out]]) {
-    if (!value) throw new UsageError(`fetch needs ${name}`);
-  }
-  const lock = readJson(LOCK_PATH);
-
-  // The key is read here and only sent in a header. Nothing below prints it, and errors carry only status codes.
-  const key = fs.readFileSync(args.keyFile, "utf8").trim();
-  if (!key) throw new Error("the key file is empty");
-
-  // Accept the origin with or without the /api suffix, as the adapter does.
-  const origin = String(args.base).replace(/\/+$/, "").replace(/\/api$/, "");
-  const response = await fetch(`${origin}${SOURCE_PATH}`, {
-    headers: { "x-api-key": key, Accept: "application/json" },
-    redirect: "error", // never send the key to a redirect target
-  });
-  if (!response.ok) throw new Error(`fetch failed: HTTP ${response.status}`);
-
-  const bytes = Buffer.from(await response.arrayBuffer());
-  let doc;
-  try {
-    doc = JSON.parse(bytes.toString("utf8"));
-  } catch {
-    throw new Error("the response is not JSON");
-  }
-  if (doc.openapi !== lock.openapi) throw new Error(`contract is OpenAPI ${doc.openapi}, the lock pins ${lock.openapi}`);
-  if (doc.info?.version !== lock.version) {
-    throw new Error(`contract is version ${doc.info?.version}, the lock pins ${lock.version}`);
-  }
-
-  fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true });
-  fs.writeFileSync(args.out, bytes);
-  const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
-  console.log(`sha256: ${sha256}`);
-  console.log(`bytes: ${bytes.length}`);
-  return 0;
-}
-
 async function main(argv) {
+  // Only the lock check runs here. Any other call is the fetch, refused before it reads a file or sends a request (FR-108).
+  if (!argv.includes("--check-lock")) {
+    console.error(REFUSAL);
+    return 1;
+  }
   let args;
   try {
     args = parseArgs(argv);
   } catch (err) {
     console.error(`usage: ${err.message}`);
-    console.error("usage: bun scripts/fetch-itsaplan-openapi.js --base <origin> --key-file <path> --out <path>");
-    console.error("       bun scripts/fetch-itsaplan-openapi.js --check-lock [--allow-pending]");
+    console.error("usage: bun scripts/fetch-itsaplan-openapi.js --check-lock [--allow-pending]");
     return 2;
   }
-  if (args.mode === "check") return runCheckLock(args.allowPending);
-  try {
-    return await runFetch(args);
-  } catch (err) {
-    if (err instanceof UsageError) {
-      console.error(`usage: ${err.message}`);
-      return 2;
-    }
-    console.error(`error: ${err.message}`);
-    return 1;
-  }
+  return runCheckLock(args.allowPending);
 }
 
 if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -24,7 +24,7 @@ const FORWARD_TIMEOUT_MS = 60_000; // longer than the daemon's 30 s write bound
 const PARSE_ERROR = -32700;
 const INVALID_PARAMS = -32602;
 const DAEMON_UNREACHABLE = -32000;
-const STORE_HINT = "choose a store for this call: store {kind:'files', dir} or {kind:'itsaplan', project, base, keyFile}";
+const STORE_HINT = "choose a store for this call: store {kind:'files', dir} or {kind:'itsaplan', project, base}";
 const home = process.env.CKSTACK_DAEMON_HOME ?? path.join(os.homedir(), ".ckstack", "store-daemon");
 const startCommand = `CKSTACK_DAEMON_HOME=${home} bun ${path.join(import.meta.dir, "store-daemon.ts")}`;
 

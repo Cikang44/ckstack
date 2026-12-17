@@ -9,7 +9,7 @@
  * kept here: it goes only to that project's origin, and never into a response or a log. A key file a caller names is not
  * read, and a caller's base must be the project's configured base. Home: CKSTACK_DAEMON_HOME (default
  * ~/.ckstack/store-daemon) holds `token` (mode 600) and `config.json` (`port`, default 47964; 0 picks a free port and writes
- * it back; `projects`: each project's `base` and `keyFile`). A port in use exits, naming it. `--test-bind <address>` (access
+ * it back; `projects`: each project's `base` and `keyFile`; `leadTaskLimit`, default 4, the most tasks a lead runs at once). A port in use exits, naming it. `--test-bind <address>` (access
  * test only) binds that address.
  */
 import crypto from "node:crypto";
@@ -18,7 +18,7 @@ import path from "node:path";
 import * as v from "valibot";
 import { createStore, filesStoreInitialised, openStore, StoreError, type Store } from "./study-store.js";
 import { STORE_TOOLS, storeToolList, type StoreTool } from "./store-tools.js";
-import { daemonHome } from "./inbox.js";
+import { daemonHome, leadTaskLimit } from "./inbox.js";
 import { forward, originOf, type Upstream } from "./itsaplan-mcp-bridge.js";
 export const PROTOCOL_VERSION = "2025-03-26";
 const DEFAULT_PORT = 47964;
@@ -265,6 +265,7 @@ function main(): void {
   if (at >= 0 && !testBind) throw new Error("--test-bind needs an address");
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const config = readConfig(home);
+  leadTaskLimit(); // a bad leadTaskLimit stops the daemon at start, as a bad port does
   projects = loadProjects(config.projects);
   const address = testBind ?? "127.0.0.1";
   const server = listen(address, config.port, loadToken(home));

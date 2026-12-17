@@ -36,7 +36,7 @@ base="http://127.0.0.1:$(sed -n 's/.*listening on [0-9.]*:\([0-9]*\).*/\1/p' "$t
 auth=(-H "Authorization: Bearer $(cat "$home/token")" -H "Content-Type: application/json")
 
 post "$base" "$tmp/tools.json" '{"jsonrpc":"2.0","id":30,"method":"tools/list"}' "${auth[@]}"
-expect "tools/list serves the ten store tools, each with an input schema" json_is "$tmp/tools.json" "len(d['result']['tools']) == 20 and all('inputSchema' in t for t in d['result']['tools'])"
+expect "tools/list serves the ten store tools, each with an input schema" json_is "$tmp/tools.json" "len(d['result']['tools']) == 22 and all('inputSchema' in t for t in d['result']['tools'])"
 post "$base" "$tmp/ping.json" '{"jsonrpc":"2.0","id":31,"method":"ping"}' "${auth[@]}"
 expect "ping is answered with an empty result" json_is "$tmp/ping.json" "d.get('result') == {}"
 

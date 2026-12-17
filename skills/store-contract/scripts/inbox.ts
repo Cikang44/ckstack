@@ -12,6 +12,11 @@
  * Archive and restore (S-008; FR-112): `archiveInbox` moves the lead's inbox folder to `<home>/inbox-archive/<leadId>/`, and refuses
  * while any return in it is unread; `restoreInbox` moves it back. Both run under the folder's lock, and nothing is deleted.
  *
+ * Controls (S-013; FR-117): `cancelTask` appends `cancelled by=<leadId>` to a task's node, `setDue` appends `due=<ISO date>`, and a
+ * reassign is a second route by the owner (routeTask). Only the owning lead cancels, sets a due date, or routes the task. A cancelled
+ * task is listed to no worker and by the default wait, its slot is free, and a return for it and a route to it are refused. The
+ * wait marks a pending entry overdue once its task's due date has passed.
+ *
  * A task is a store node, and its id is the taskId; a [Tn.m] tag is for people. A route is the note
  * `routed: worker=<workerId> lead=<leadId> specialty=<name> state=<running|queued>`. The latest route decides the state; a
  * route with no state, from before the queue, is running. The first route sets the owning lead; the current worker is the
@@ -50,12 +55,17 @@ export function leadTaskLimit(): number {
 
 interface Route { worker: string; lead: string; specialty: string; state: "running" | "queued"; at: number }
 const ROUTE = /^routed: worker=([A-Za-z0-9_-]{1,64}) lead=([A-Za-z0-9_-]{1,64}) specialty=([a-z-]+)(?: state=(running|queued))?$/m;
+/** A cancel note names the lead that cancelled; a due note carries the date. The latest of each decides. */
+const CANCEL = /^cancelled by=([A-Za-z0-9_-]{1,64})$/m;
+const DUE = /^due=(\S+)$/m;
+/** A due date: an ISO date, or a date and time. The tool checks a date against it before any note is written. */
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:T[0-9:.]+(?:Z|[+-][0-9:]+)?)?$/;
 /** A return file's name. The task id is what precedes the state and hash, so an id that holds "--" still matches. */
 const RETURN_FILE = /^(.+)--(done|failed|held)--[0-9a-f]{12}\.md$/;
 /** A reply's frontmatter, which names the first return's file. */
 const REPLY_HEAD = /^---\nreplyTo: ([^\n]+)\n---\n\n/;
 
-interface Task { id: string; canceled: boolean; routes: Route[] }
+interface Task { id: string; canceled: boolean; routes: Route[]; due: string | null }
 
 /** The routes in a node's notes, in order. A note's time is its createdAt; an unknown time counts as the earliest. */
 function routesOf(notes: readonly { body: string; createdAt: string | null }[]): Route[] {
@@ -65,15 +75,21 @@ function routesOf(notes: readonly { body: string; createdAt: string | null }[]):
   });
 }
 
-/** The task's state and its routes, in order. A store that is not read whole is refused: a route it missed could change the owner. */
-async function taskAndRoutes(store: Store, taskId: string): Promise<{ state: string | null; routes: Route[] }> {
+/** A task from its node's state and its notes: its routes; whether it is cancelled (its state is canceled, or its latest cancel note says so); its latest due date. */
+function taskOf(id: string, state: string | null | undefined, notes: readonly { body: string; createdAt: string | null }[]): Task {
+  const latestOf = (re: RegExp) => notes.flatMap((n) => { const m = re.exec(n.body); return m ? [m[1]] : []; }).at(-1);
+  return { id, canceled: state === "canceled" || latestOf(CANCEL) !== undefined, routes: routesOf(notes), due: latestOf(DUE) ?? null };
+}
+
+/** The task with its routes. A store that is not read whole is refused: a route it missed could change the owner. */
+async function taskAndRoutes(store: Store, taskId: string): Promise<Task> {
   const nodes = await store.listNodes();
   if (!nodes.complete) throw new Error("the store's nodes were not all read, so the task cannot be checked");
   const node = nodes.nodes.find((n) => n.id === taskId);
   if (!node) throw new Error(`no task ${taskId} in the store`);
   const notes = await store.listNotes(taskId);
   if (!notes.complete) throw new Error(`the notes of ${taskId} were not all read, so its routes cannot be checked`);
-  return { state: node.state ?? null, routes: routesOf(notes.notes) };
+  return taskOf(taskId, node.state, notes.notes);
 }
 
 /** Every node with its routes, in store order. A store not read whole is refused: a task it missed could be running. */
@@ -84,7 +100,7 @@ async function allTasks(store: Store): Promise<Task[]> {
   for (const node of nodes.nodes) {
     const notes = await store.listNotes(node.id);
     if (!notes.complete) throw new Error(`the notes of ${node.id} were not all read, so its routes cannot be counted`);
-    tasks.push({ id: node.id, canceled: node.state === "canceled", routes: routesOf(notes.notes) });
+    tasks.push(taskOf(node.id, node.state, notes.notes));
   }
   return tasks;
 }
@@ -147,13 +163,15 @@ function isRunning(t: Task, returned: Map<string, number>): boolean {
 }
 
 export interface RouteArgs { taskId: string; leadId: string; workerId: string; specialty: string }
+export interface CancelArgs { taskId: string; leadId: string }
+export interface DueArgs { taskId: string; leadId: string; due: string }
 export interface ReturnArgs { workerId: string; taskId: string; taskState: (typeof TASK_STATES)[number]; text: string; reason?: (typeof HOLD_REASONS)[number] }
 
-/** Routes a task to a worker under a lead. Refused: a missing or Canceled task, and a lead other than the task's owner. A route made while the lead already runs leadTaskLimit tasks is queued. */
+/** Routes a task to a worker under a lead. Refused: a missing or cancelled task, and a lead other than the task's owner. A second route by the owner reassigns the task to its new worker. A route made while the lead already runs leadTaskLimit tasks is queued. */
 export async function routeTask(store: Store, a: RouteArgs) {
-  const { state, routes } = await taskAndRoutes(store, a.taskId);
-  if (state === "canceled") throw new Error(`task ${a.taskId} is Canceled, so it cannot be routed`);
-  const owner = routes[0]?.lead;
+  const task = await taskAndRoutes(store, a.taskId);
+  if (task.canceled) throw new Error(`task ${a.taskId} is cancelled, so it cannot be routed`);
+  const owner = task.routes[0]?.lead;
   if (owner !== undefined && owner !== a.leadId) throw new Error(`task ${a.taskId} belongs to lead ${owner}, so lead ${a.leadId} cannot route it`);
   const returned = returnTimes(a.leadId);
   const busy = (await allTasks(store)).filter((t) => t.id !== a.taskId && ownedBy(t, a.leadId) && isRunning(t, returned)).length;
@@ -178,11 +196,35 @@ export async function promoteTask(store: Store, leadId: string): Promise<string 
   return next.id;
 }
 
-/** Records a return for a task whose current worker is the caller. A held return needs a reason; a done or failed one takes none. A queued task's return is refused. */
+/** Cancels a task its owning lead routed: appends `cancelled by=<leadId>` to its node. A cancelled task holds no slot and is listed to no worker. A task already cancelled gets no second note. Refused: a missing task, a task with no route, and a lead other than the owner. */
+export async function cancelTask(store: Store, a: CancelArgs) {
+  const task = await taskAndRoutes(store, a.taskId);
+  requireOwner(task, a.leadId, "cancel");
+  if (!task.canceled) await store.appendNote(a.taskId, `cancelled by=${a.leadId}`);
+  return { taskId: a.taskId, canceled: true };
+}
+
+/** Sets a task's due date for its owning lead: appends `due=<date>` to its node. The latest due note decides. Refused as cancelTask is. */
+export async function setDue(store: Store, a: DueArgs) {
+  if (Number.isNaN(Date.parse(a.due))) throw new Error(`due ${a.due} is not a real date, so task ${a.taskId} is not changed`);
+  requireOwner(await taskAndRoutes(store, a.taskId), a.leadId, "set the due date of");
+  await store.appendNote(a.taskId, `due=${a.due}`);
+  return { taskId: a.taskId, due: a.due };
+}
+
+/** Only the owning lead may act on a task. A task with no route has no owner, so no lead may act on it. */
+function requireOwner(task: Task, leadId: string, verb: string): void {
+  const owner = task.routes[0]?.lead;
+  if (owner === undefined) throw new Error(`task ${task.id} has no route, so no lead owns it, and lead ${leadId} cannot ${verb} it`);
+  if (owner !== leadId) throw new Error(`task ${task.id} belongs to lead ${owner}, so lead ${leadId} cannot ${verb} it`);
+}
+
+/** Records a return for a task whose current worker is the caller. A held return needs a reason; a done or failed one takes none. A queued task's return is refused, and a cancelled task's. */
 export async function recordReturn(store: Store, a: ReturnArgs) {
   if (a.taskState === "held" && a.reason === undefined) throw new Error("a held return needs a reason");
   if (a.taskState !== "held" && a.reason !== undefined) throw new Error("only a held return takes a reason");
-  const { routes } = await taskAndRoutes(store, a.taskId);
+  const { canceled, routes } = await taskAndRoutes(store, a.taskId);
+  if (canceled) throw new Error(`task ${a.taskId} is cancelled, so its return is refused`);
   const current = routes.at(-1);
   if (current === undefined || current.worker !== a.workerId) throw new Error(`task ${a.taskId} is not routed to worker ${a.workerId}, so its return is refused`);
   if (current.state === "queued") throw new Error(`task ${a.taskId} is queued, so its return is refused until it is promoted`);
@@ -210,11 +252,11 @@ export async function recordReturn(store: Store, a: ReturnArgs) {
   });
 }
 
-/** The tasks routed to a worker: every task node whose latest routing note names it, with its lead, specialty and route state. A store not read whole is refused. */
+/** The tasks routed to a worker: every task node whose latest routing note names it, with its lead, specialty and route state. A cancelled task is listed to no worker. A store not read whole is refused. */
 export async function tasksOf(store: Store, workerId: string) {
   return (await allTasks(store)).flatMap((t) => {
     const route = latest(t);
-    return route?.worker === workerId ? [{ taskId: t.id, leadId: route.lead, specialty: route.specialty, state: route.state }] : [];
+    return route?.worker === workerId && !t.canceled ? [{ taskId: t.id, leadId: route.lead, specialty: route.specialty, state: route.state }] : [];
   });
 }
 
@@ -236,34 +278,42 @@ export interface WaitArgs { leadId: string; taskIds?: string[]; timeoutMs?: numb
 const HOLD_LINE = /^(?:---\n[\s\S]*?\n---\n\n)?hold: ([a-z-]+)\n/;
 const holdOf = (file: string): string | null => HOLD_LINE.exec(fs.readFileSync(file, "utf8"))?.[1] ?? null;
 
-interface Standing { taskId: string; returned?: { file: string; taskState: string }; hold: string | null }
+interface Standing { taskId: string; due: string | null; returned?: { file: string; taskState: string }; hold: string | null }
 
 /** Where each watched task stands in the lead's inbox. A task has a return once a done or failed return was written at or after its latest route (as isRunning counts). A held return is not a return: the hold is the reason of the latest held return. */
-function standing(leadId: string, watched: readonly { id: string; routeAt: number }[]): Standing[] {
+function standing(leadId: string, watched: readonly { id: string; routeAt: number; due: string | null }[]): Standing[] {
   const dir = path.join(daemonHome(), "inbox", leadId);
   const files = !fs.existsSync(dir) ? [] : fs.readdirSync(dir).sort().flatMap((file) => {
     const m = RETURN_FILE.exec(file);
     return m ? [{ file, taskId: m[1], taskState: m[2], at: fs.statSync(path.join(dir, file)).mtimeMs }] : [];
   });
-  return watched.map(({ id, routeAt }) => {
+  return watched.map(({ id, routeAt, due }) => {
     const mine = files.filter((f) => f.taskId === id && f.at >= routeAt);
     const ret = mine.find((f) => f.taskState !== "held");
-    if (ret) return { taskId: id, returned: { file: ret.file, taskState: ret.taskState }, hold: null };
+    if (ret) return { taskId: id, due, returned: { file: ret.file, taskState: ret.taskState }, hold: null };
     const held = mine.filter((f) => f.taskState === "held").sort((x, y) => x.at - y.at).at(-1);
-    return { taskId: id, hold: held ? holdOf(path.join(dir, held.file)) : null };
+    return { taskId: id, due, hold: held ? holdOf(path.join(dir, held.file)) : null };
   });
 }
 
-/** Waits until every watched task has a return in the lead's inbox, or the timeout passes. The watched tasks are the taskIds (each must be routed to the lead), or else every task routed to the lead. The store is read once, for the routes; the inbox is re-read every WAIT_TICK_MS. The result lists the returned tasks, the pending ones with their hold reasons, and next while some are pending. It keeps no state between calls and takes no write queue. */
+/** Whether a due date has passed. A date alone is due at the end of its day (UTC); a date and time, at that instant. No due date is never overdue. */
+export function overdueAt(due: string | null, now = Date.now()): boolean {
+  if (due === null) return false;
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(due) ? Date.parse(due) + 86_400_000 : Date.parse(due);
+  return now >= at;
+}
+
+/** Waits until every watched task has a return in the lead's inbox, or the timeout passes. The watched tasks are the taskIds (each must be routed to the lead and not cancelled), or else every task routed to the lead that is not cancelled. The store is read once, for the routes; the inbox is re-read every WAIT_TICK_MS. The result lists the returned tasks, the pending ones with their hold reasons and whether each is overdue, and next while some are pending. It keeps no state between calls and takes no write queue. */
 export async function waitForReturns(store: Store, a: WaitArgs) {
   const tasks = await allTasks(store);
-  const watch = (t: Task) => ({ id: t.id, routeAt: latest(t)?.at ?? 0 });
+  const watch = (t: Task) => ({ id: t.id, routeAt: latest(t)?.at ?? 0, due: t.due });
   const watched = a.taskIds === undefined
-    ? tasks.filter((t) => ownedBy(t, a.leadId)).map(watch)
+    ? tasks.filter((t) => ownedBy(t, a.leadId) && !t.canceled).map(watch)
     : [...new Set(a.taskIds)].map((id) => {
         const t = tasks.find((x) => x.id === id);
         if (t === undefined) throw new Error(`no task ${id} in the store`);
         if (!ownedBy(t, a.leadId)) throw new Error(`task ${id} is not routed to lead ${a.leadId}, so no return for it comes to this lead`);
+        if (t.canceled) throw new Error(`task ${id} is cancelled, so no return for it comes`);
         return watch(t);
       });
   const deadline = Date.now() + Math.min(a.timeoutMs ?? WAIT_DEFAULT_MS, WAIT_MAX_MS);
@@ -274,7 +324,7 @@ export async function waitForReturns(store: Store, a: WaitArgs) {
       return {
         done: pending.length === 0,
         returned: rows.flatMap((r) => (r.returned ? [{ taskId: r.taskId, ...r.returned }] : [])),
-        pending: pending.map((r) => ({ taskId: r.taskId, hold: r.hold })),
+        pending: pending.map((r) => ({ taskId: r.taskId, hold: r.hold, overdue: overdueAt(r.due) })),
         next: pending.length === 0 ? null : "call inbox_wait again",
       };
     }

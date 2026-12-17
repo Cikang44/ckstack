@@ -4,7 +4,9 @@
  * each configured itsaplan project's tools over MCP at /itsaplan/<project>/mcp. A refused request runs nothing. Checked in
  * order: peer is loopback; Host is 127.0.0.1 or localhost with the port; no Origin header; bearer token equals the token
  * file; the path is /mcp or a configured project's; POST; MCP-Protocol-Version, if sent, is 2025-03-26. Every message and
- * tool argument is checked with Valibot before it runs (-32602); a tool with no access entry is refused. Writes (access
+ * tool argument is checked with Valibot before it runs (-32602); a tool with no access entry is refused. A call that declares
+ * access "worker" is refused a lead tool, and a forwarded itsaplan tool that ITSAPLAN_ACCESS does not mark read, before
+ * anything runs (S-010, FR-115). Writes (access
  * "lead") run in order per store, and a write and its wait share 30 s. A project's key is read from its key file at start and
  * kept here: it goes only to that project's origin, and never into a response or a log. A key file a caller names is not
  * read, and a caller's base must be the project's configured base. Home: CKSTACK_DAEMON_HOME (default
@@ -17,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as v from "valibot";
 import { createStore, filesStoreInitialised, openStore, StoreError, type Store } from "./study-store.js";
-import { STORE_TOOLS, storeToolList, type StoreTool } from "./store-tools.js";
+import { ITSAPLAN_ACCESS, STORE_TOOLS, callerAccess, storeToolList, workerRefusal, type CallerAccess, type StoreTool } from "./store-tools.js";
 import { daemonHome, leadTaskLimit } from "./inbox.js";
 import { forward, originOf, type Upstream } from "./itsaplan-mcp-bridge.js";
 export const PROTOCOL_VERSION = "2025-03-26";
@@ -164,7 +166,8 @@ async function callTool(params: Record<string, unknown>): Promise<unknown> {
   const { name, arguments: given } = check(toolCallParams, params, "tools/call");
   const tool = SERVED.get(name);
   if (!tool) throw new RpcError(INVALID_PARAMS, `unknown tool ${name}: it has no access entry, so it is refused`);
-  const { store: spec, ...args } = check(tool.input, given ?? {}, `arguments of ${name}`) as { store: StoreSpec } & Record<string, unknown>;
+  const { store: spec, access = "lead", ...args } = check(tool.input, given ?? {}, `arguments of ${name}`) as { store: StoreSpec; access?: CallerAccess } & Record<string, unknown>;
+  if (access === "worker" && tool.access === "lead") throw new RpcError(CALLER_REFUSED, workerRefusal(name)); // before any code runs (S-010)
   try {
     const { queue, store } = await storeOf(spec);
     const value = tool.access === "lead" ? await queueWrite(queue, () => tool.run(store, args)) : await tool.run(store, args);
@@ -216,13 +219,29 @@ async function handleMessage(req: Request): Promise<Response> {
   }
 }
 
+/**
+ * A forwarded call that declares its access (S-010): a worker may call only a tool ITSAPLAN_ACCESS marks read, and the access
+ * argument is taken out, so upstream gets the call as an existing caller sends it. A call with no access argument is
+ * forwarded unchanged, as before (FR-116).
+ */
+function proxiedAccess(message: Record<string, unknown>): Record<string, unknown> {
+  const params = message.params as Record<string, unknown> | undefined;
+  const given = params?.arguments as Record<string, unknown> | undefined;
+  if (message.method !== "tools/call" || typeof given !== "object" || given === null || !("access" in given)) return message;
+  const { name } = check(toolCallParams, params, "tools/call");
+  const access = check(callerAccess, given.access, `access of ${name}`);
+  if (access === "worker" && ITSAPLAN_ACCESS.get(name) !== "read") throw new RpcError(CALLER_REFUSED, workerRefusal(name));
+  const { access: _declared, ...args } = given;
+  return { ...message, params: { ...params, arguments: args } };
+}
+
 /** The itsaplan route: the message goes to the project's endpoint with the daemon's key, and its reply comes back. */
 async function handleUpstream(req: Request, project: Project): Promise<Response> {
   const body = await bodyOf(req);
   if ("refusal" in body) return body.refusal;
   try {
     check(envelope, body.raw, "JSON-RPC message");
-    const reply = await forward(project.upstream, body.raw as Record<string, unknown>);
+    const reply = await forward(project.upstream, proxiedAccess(body.raw as Record<string, unknown>));
     return reply === null ? new Response(null, { status: 202 }) : Response.json(reply);
   } catch (error) {
     if (error instanceof RpcError) return rpcError(200, idOf(body.raw), error.code, error.message);

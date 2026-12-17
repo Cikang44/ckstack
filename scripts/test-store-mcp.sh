@@ -6,7 +6,12 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 store="$here/skills/store-contract/scripts/study-store.ts"
 server="$here/skills/store-contract/scripts/store-mcp.ts"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
+# The shim is a front for a store daemon, so the daemon starts first, on a temporary home and a port it picks.
+home="$tmp/home"; mkdir -p "$home"; echo '{"port": 0}' > "$home/config.json"
+CKSTACK_DAEMON_HOME="$home" bun "$here/skills/store-contract/scripts/store-daemon.ts" > "$tmp/daemon.log" 2>&1 &
+for _ in $(seq 200); do grep -q "listening on" "$tmp/daemon.log" && break; sleep 0.1; done
+grep -q "listening on" "$tmp/daemon.log" || { echo "FAIL: the store daemon did not start"; cat "$tmp/daemon.log"; exit 1; }
 bun -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({nodes:[{id:"1",title:"[STUDY] mcp fixture",parent:null,labels:[],body:""},{id:"3",title:"[LEDGER] Facts",parent:"1",labels:["ledger"],body:""}],notes:[{nodeId:"3",id:"3-1",body:"**F1.1** the store speaks MCP",replyTo:null}],documents:[]}))' "$tmp/seed.json"
 bun "$store" --seed "$tmp/store" "$tmp/seed.json" >/dev/null || { echo "seed failed"; exit 1; }
 out="$(printf '%s\n' \
@@ -15,7 +20,7 @@ out="$(printf '%s\n' \
   '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"store_search_notes","arguments":{"text":"speaks mcp","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
   '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"store_append_note","arguments":{"nodeId":"3","body":"**F1.2** appended over MCP","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
   '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"store_list_notes","arguments":{"nodeId":"3","store":{"kind":"files","dir":"'"$tmp/store"'"}}}}' \
-  | bun "$server")"
+  | CKSTACK_DAEMON_HOME="$home" bun "$server")"
 printf '%s\n' "$out" > "$tmp/out.jsonl"
 python3 - "$tmp/out.jsonl" <<'PY' || { echo "FAIL: MCP responses did not meet the oracle"; cat "$tmp/out.jsonl"; exit 1; }
 import json, sys

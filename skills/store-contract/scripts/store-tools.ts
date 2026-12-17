@@ -9,7 +9,7 @@
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import type { Store } from "./study-store.js";
-import { HOLD_REASONS, TASK_STATES, ackReturn, listPage, promoteTask, readReturn, recordReturn, routeTask, tasksOf, waitForReturns, type AckArgs, type ReturnArgs, type RouteArgs, type WaitArgs } from "./inbox.js";
+import { HOLD_REASONS, TASK_STATES, ackReturn, archiveInbox, listPage, promoteTask, readReturn, recordReturn, restoreInbox, routeTask, tasksOf, waitForReturns, type AckArgs, type ReturnArgs, type RouteArgs, type WaitArgs } from "./inbox.js";
 
 /** A tool's arguments: untrusted JSON, checked by each handler's use of it. */
 export type Args = Record<string, any>;
@@ -171,6 +171,20 @@ export const STORE_TOOLS: readonly StoreTool[] = [
     access: "lead",
     input: withStore({ leadId: declaredName, file: returnFile, noteId: v.pipe(v.string(), v.minLength(1)) }),
     run: (s, a) => ackReturn(s, a as AckArgs),
+  },
+  {
+    name: "inbox_archive",
+    description: "Lead only. Moves the caller's own leadId inbox folder to inbox-archive/<leadId>/, with its returns and read state. Refused while any return in it is unread, and when the archive folder already exists. Nothing is deleted.",
+    access: "lead",
+    input: withStore({ leadId: declaredName }),
+    run: (_s, a) => archiveInbox(a.leadId),
+  },
+  {
+    name: "inbox_restore",
+    description: "Lead only. Moves the caller's own leadId archive back to its inbox folder, so its returns can be read again. Refused when the inbox folder already exists. Nothing is deleted.",
+    access: "lead",
+    input: withStore({ leadId: declaredName }),
+    run: (_s, a) => restoreInbox(a.leadId),
   },
 ];
 

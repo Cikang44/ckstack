@@ -14,11 +14,11 @@
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import * as v from "valibot";
 import { createStore, filesStoreInitialised, openStore, StoreError, type Store } from "./study-store.js";
 import { STORE_TOOLS, storeToolList, type StoreTool } from "./store-tools.js";
+import { daemonHome } from "./inbox.js";
 import { forward, originOf, type Upstream } from "./itsaplan-mcp-bridge.js";
 export const PROTOCOL_VERSION = "2025-03-26";
 const DEFAULT_PORT = 47964;
@@ -259,7 +259,7 @@ function listen(address: string, port: number, token: string) {
 }
 
 function main(): void {
-  const home = process.env.CKSTACK_DAEMON_HOME ?? path.join(os.homedir(), ".ckstack", "store-daemon");
+  const home = daemonHome();
   const at = process.argv.indexOf("--test-bind");
   const testBind = at < 0 ? undefined : process.argv[at + 1];
   if (at >= 0 && !testBind) throw new Error("--test-bind needs an address");

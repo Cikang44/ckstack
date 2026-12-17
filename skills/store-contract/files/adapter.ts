@@ -96,7 +96,10 @@ function renderFront(meta: Frontmatter, body: string): string {
 const hashOf = (text: string): string => crypto.createHash("sha256").update(text).digest("hex");
 const mdFiles = (dir: string): string[] => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".md")).sort() : []);
 
-export function filesStore({ dir }: { dir: string }) {
+/** A point in a write where a test can make it fail (FR-110). Test only: the store never passes a fault itself. */
+export type FaultPoint = "after-file" | "after-index";
+
+export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultPoint }) {
   const root = path.resolve(dir);
   const nodesDir = path.join(root, "nodes");
   const docsDir = path.join(root, "documents");
@@ -181,6 +184,19 @@ export function filesStore({ dir }: { dir: string }) {
     const text = fs.readFileSync(file, "utf8");
     const { meta, body } = parseFront(text);
     putRows("document", String(meta.id), { parent: idOf(meta.parent), title: meta.title ?? "", version: Number(meta.version), hash: hashOf(text), text: `${meta.title ?? ""}\n${body}` });
+  }
+
+  /** Brings one note's index row in line with its file: the row is removed if the file is gone. */
+  function reindexNote(nodeId: Id, noteId: Id): void {
+    const file = fileFor.note(nodeId, noteId);
+    if (fs.existsSync(file)) indexNote(nodeId, noteId, file);
+    else removeRows("note", `${nodeId}/${noteId}`);
+  }
+
+  /** Brings one document's index row in line with its file: the row is removed if the file is gone. */
+  function reindexDocument(id: Id): void {
+    if (fs.existsSync(fileFor.document(id))) indexDocument(id);
+    else removeRows("document", String(id));
   }
 
   /** Brings the index in line with the files: reindexes what changed and drops rows whose files are gone. */
@@ -387,6 +403,40 @@ export function filesStore({ dir }: { dir: string }) {
     fs.renameSync(tmp, file);
   }
 
+  // The test-only fault (FR-110): the named point throws once, so the write in progress fails there.
+  let fault = testFault;
+  const checkpoint = (point: FaultPoint): void => {
+    if (fault !== point) return;
+    fault = undefined;
+    throw new StoreError(`injected write fault ${point} in ${root}`);
+  };
+
+  /**
+   * Runs one write under the lock (FR-110). `files` are the files it may create or replace; `reindex` rebuilds the index rows
+   * it may have touched, from the files as they now are. If the write throws, each file goes back to its previous bytes (or is
+   * removed if it did not exist), the rows are rebuilt from those files, and the error is rethrown. If the rollback itself fails,
+   * the error says so; the next open reconciles the index with the files.
+   */
+  function unitOfWork<T>(files: string[], reindex: () => void, run: () => T): T {
+    const before = files.map((file) => ({ file, previous: fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null }));
+    try {
+      return run();
+    } catch (error) {
+      const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+      try {
+        for (const { file, previous } of before.reverse()) {
+          fs.rmSync(`${file}.tmp`, { force: true });
+          if (previous === null) fs.rmSync(file, { force: true });
+          else fs.writeFileSync(file, previous, "utf8");
+        }
+        reindex();
+      } catch (rollback) {
+        throw new StoreError(`write failed (${messageOf(error)}) and could not be put back in ${root}: ${messageOf(rollback)}`);
+      }
+      throw error;
+    }
+  }
+
   // An index of another schema version is derived from the files, so it is dropped and rebuilt. The schema and the rebuild
   // run under the folder lock, so they do not race a write in another session.
   // Trigram tokens give case-insensitive substring matching (the itsaplan search rule). Words shorter than three
@@ -433,10 +483,14 @@ export function filesStore({ dir }: { dir: string }) {
         const seq = (notesOf(nodeId).at(-1)?.seq ?? 0) + 1;
         const id = `${safe(nodeId)}-${seq}`;
         const file = fileFor.note(nodeId, id);
-        writeFile(file, renderFront({ id, nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString() }, String(body)), { exclusive: true });
-        indexNote(nodeId, id, file);
-        indexNode(nodeId);
-        return { id };
+        return unitOfWork([file], () => { reindexNote(nodeId, id); indexNode(nodeId); }, () => {
+          writeFile(file, renderFront({ id, nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString() }, String(body)), { exclusive: true });
+          checkpoint("after-file");
+          indexNote(nodeId, id, file);
+          indexNode(nodeId);
+          checkpoint("after-index");
+          return { id };
+        });
       });
     },
 
@@ -460,9 +514,13 @@ export function filesStore({ dir }: { dir: string }) {
           throw new StoreError(`stale write to ${id}: expected version ${version}, store has ${meta.version}`);
         }
         const next = { ...meta, version: Number(meta.version) + 1 };
-        writeFile(file, renderFront(next, String(text)));
-        indexDocument(String(id));
-        return { version: next.version as number };
+        return unitOfWork([file], () => reindexDocument(id), () => {
+          writeFile(file, renderFront(next, String(text)));
+          checkpoint("after-file");
+          indexDocument(String(id));
+          checkpoint("after-index");
+          return { version: next.version as number };
+        });
       });
     },
 
@@ -487,18 +545,26 @@ export function filesStore({ dir }: { dir: string }) {
       return locked(() => {
         const file = fileFor.node(id);
         const meta = { id: String(id), identifier, title, parent: idOf(parent), labels: labels.map(String), archived: archived === true, ...(state ? { state: String(state) } : {}), ...(initiative ? { initiative: String(initiative) } : {}) };
-        writeFile(file, renderFront(meta, String(body)), { exclusive: true });
-        indexNode(String(id));
-        return { id: String(id) };
+        return unitOfWork([file], () => indexNode(String(id)), () => {
+          writeFile(file, renderFront(meta, String(body)), { exclusive: true });
+          checkpoint("after-file");
+          indexNode(String(id));
+          checkpoint("after-index");
+          return { id: String(id) };
+        });
       });
     },
 
     async createDocument({ id, title = "", parent = null, text = "", version = 1 }: { id: Id; title?: string; parent?: Id | null; text?: string; version?: Id }) {
       return locked(() => {
         const file = fileFor.document(id);
-        writeFile(file, renderFront({ id: String(id), title, parent: idOf(parent), version: Number(version) }, String(text)), { exclusive: true });
-        indexDocument(String(id));
-        return { id: String(id) };
+        return unitOfWork([file], () => reindexDocument(id), () => {
+          writeFile(file, renderFront({ id: String(id), title, parent: idOf(parent), version: Number(version) }, String(text)), { exclusive: true });
+          checkpoint("after-file");
+          indexDocument(String(id));
+          checkpoint("after-index");
+          return { id: String(id) };
+        });
       });
     },
 
@@ -507,12 +573,16 @@ export function filesStore({ dir }: { dir: string }) {
       return locked(() => {
         const seq = Number(String(id).split("-").pop());
         const file = fileFor.note(nodeId, id);
-        writeFile(file, renderFront({ id: String(id), nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString() }, String(body)), { exclusive: true });
-        if (index) {
-          indexNote(nodeId, id, file);
-          indexNode(nodeId);
-        }
-        return { id: String(id) };
+        return unitOfWork([file], () => { if (index) { reindexNote(nodeId, id); indexNode(nodeId); } }, () => {
+          writeFile(file, renderFront({ id: String(id), nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString() }, String(body)), { exclusive: true });
+          checkpoint("after-file");
+          if (index) {
+            indexNote(nodeId, id, file);
+            indexNode(nodeId);
+          }
+          checkpoint("after-index");
+          return { id: String(id) };
+        });
       });
     },
 

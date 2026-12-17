@@ -31,6 +31,29 @@ Verified 2026-12-11 against T3 Code CLI v0.1.15 (help text, MCP schemas, and one
   cancel`, `interrupt` and `wait` all did this (F2.1). A script that checks only the exit code
   reads a typo as success. Check the verb against `t3 thread --help` first.
 
+## Routed workers
+
+A routed worker is a T3 thread started for one task in a lead's inbox. The daemon routes and queues it;
+SKILL.md, "Routing a task to a worker", says what each side does. The runtime stays the CLI. The inbox
+calls (`inbox_route`, `inbox_promote`, `inbox_wait`) are daemon calls, made through the study-store MCP
+shim, not T3 runtime calls.
+
+- **Start.** `t3 thread start --worktree <branch> --branch <name> --provider <p> --model <m> <project> "<brief>"`,
+  without `--wait`. The brief is the message. Pass `--worktree` and `--branch` for a worker that changes
+  code. Pass `--provider` and `--model` together: a project with no default model makes the start exit 1
+  (F5.13). The command prints the thread id.
+- **Record.** The daemon does not store thread ids. The conductor keeps the thread id with the taskId and
+  workerId, for the life of the task.
+- **When.** Start only on `started`, or on a taskId that `inbox_promote` returns. A queued worker is not
+  started at route time.
+- **Wait.** The return is the signal. The conductor waits with `inbox_wait`, and does not poll
+  `t3 thread show` for a routed worker. The poll in the Runtime table is not used for these workers.
+- **Correct.** A correction is a note on the task node, not a message to the thread. `t3 thread send` to a
+  busy thread queues a next turn (F2.6), so the correction could land late. The worker reads its notes
+  between steps.
+- **Status.** Not run live. No routed worker has been started against the CLI. `test-inbox-launch.sh`
+  covers the daemon calls only.
+
 ## MCP surface (not used)
 
 Not used. The daemon has no proof-bound session, so the runtime transport is the CLI. The schemas
@@ -85,6 +108,11 @@ Child runs are delegated tasks, addressed by `taskId`. The rest act on a thread,
 - **One run per item (partial, F2.9, F2.10).** Thread start has no idempotency key. Workaround: the
   adapter records the thread id per item and checks it before starting a run. Status: not built,
   not tested.
+
+- **Routed worker that ends without a return (open).** A thread that ends with no `inbox_return` keeps its
+  slot: the daemon counts the task as running until a return arrives. The CLI has no cancel (F2.1), so the
+  conductor cannot free the slot itself. `inbox_wait` keeps the task pending. The conductor reports the task
+  with its thread id. Status: open; no rule is built to free the slot.
 
 ## Open questions
 

@@ -17,6 +17,7 @@
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { StoreError } from "./common.js";
@@ -41,6 +42,40 @@ interface BoundaryStore {
   readNode(id: string): Promise<NodeRecord>;
   listNodes(query?: { parent?: string; labels?: string[] }): Promise<{ complete: boolean; nodes: NodeRecord[] }>;
   listNotes(id: string): Promise<{ complete: boolean; notes: NoteRecord[] }>;
+}
+
+// FR-108: the tracker is reached through the store daemon, which holds the key; this CLI reads none.
+function daemonStore(project: string, base: string | undefined) {
+  if (!project || !base) throw new StoreError("the itsaplan store needs a project and a base (the origin)");
+  const home = process.env.CKSTACK_DAEMON_HOME ?? path.join(os.homedir(), ".ckstack", "store-daemon");
+  const config = path.join(home, "config.json");
+  const port: number = fs.existsSync(config) ? (JSON.parse(fs.readFileSync(config, "utf8")).port ?? 47964) : 47964;
+  const tokenFile = path.join(home, "token");
+  const token = fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, "utf8").trim() : "";
+  const call = async (tool: string, args: Record<string, unknown>): Promise<any> => {
+    const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: { ...args, store: { kind: "itsaplan", project, base } } } }),
+    }).catch((error) => {
+      throw new StoreError(`the store daemon is not reachable on 127.0.0.1:${port}: ${(error as Error).message}; start it with bun skills/store-contract/scripts/store-daemon.ts`);
+    });
+    const reply = await response.json();
+    if (reply.error) throw new StoreError(reply.error.message);
+    if (reply.result.isError) throw new StoreError(reply.result.content[0].text);
+    return JSON.parse(reply.result.content[0].text);
+  };
+  return {
+    kind: "itsaplan",
+    describe: () => `itsaplan project ${project}`,
+    listNodes: (query: object = {}) => call("store_list_nodes", { ...query }),
+    readNode: (id: unknown) => call("store_read_node", { id: String(id) }),
+    listNotes: (nodeId: unknown) => call("store_list_notes", { nodeId: String(nodeId) }),
+    appendNote: (nodeId: unknown, body: string, opts: { replyTo?: string | null } = {}) => call("store_append_note", { nodeId: String(nodeId), body, replyTo: opts.replyTo ?? null }),
+    listDocuments: (query: object = {}) => call("store_list_documents", { ...query }),
+    readDocument: (id: unknown) => call("store_read_document", { id: String(id) }),
+    writeDocument: (id: unknown, text: string, version: number) => call("store_write_document", { id: String(id), text, version }),
+  };
 }
 
 const CONTRACT = new URL("../references/store-contract.md", import.meta.url).pathname;
@@ -116,12 +151,7 @@ if (skill === "ck-deliver") {
     } else {
       let tracker: BoundaryStore;
       try {
-        const keyFile = arg("key-file");
-        tracker = await openStore(
-          kindOf === "files"
-            ? { kind: kindOf, dir: arg("store-dir") }
-            : { kind: kindOf, base: arg("base"), scope: arg("project"), key: keyFile ? fs.readFileSync(keyFile, "utf8").trim() : undefined },
-        );
+        tracker = kindOf === "files" ? await openStore({ kind: kindOf, dir: arg("store-dir") }) : daemonStore(arg("project") ?? "", arg("base"));
       } catch (error) {
         console.error(error instanceof StoreError ? error.message : `cannot open the store: ${(error as Error).message}`);
         process.exit(2);
@@ -154,17 +184,12 @@ if (skill === undefined || !RULES.has(skill) || !item) {
 
 const kind = arg("store");
 if (kind !== "files" && kind !== "itsaplan") {
-  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url> --key-file <path>");
+  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url>");
   process.exit(2);
 }
 let store: BoundaryStore;
 try {
-  const keyFile = arg("key-file");
-  store = await openStore(
-    kind === "files"
-      ? { kind, dir: arg("store-dir") }
-      : { kind, base: arg("base"), scope: arg("project"), key: keyFile ? fs.readFileSync(keyFile, "utf8").trim() : undefined },
-  );
+  store = kind === "files" ? await openStore({ kind, dir: arg("store-dir") }) : daemonStore(arg("project") ?? "", arg("base"));
 } catch (error) {
   console.error(error instanceof StoreError ? error.message : `cannot open the store: ${(error as Error).message}`);
   process.exit(2);

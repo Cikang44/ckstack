@@ -6,7 +6,7 @@
  *
  * Store-neutral: every read goes through the contract in skills/store-contract/references/store-contract.md, implemented
  * by skills/store-contract/scripts/study-store.ts. Two stores are supported:
- *   --store itsaplan   --project <key> --base <url> (--key-file <path> | --key itp_...)
+ *   --store itsaplan   --project <key> --base <url>   (through the store daemon, FR-108: no key is read here)
  *   --store files      --store-dir <dir>
  *
  * Usage:
@@ -25,7 +25,9 @@
  * Exit 0 complete, 1 defects (the run is not deliverable; DEFECT: lines), 2 usage or read error.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { openStore, StoreError } from "../../store-contract/scripts/study-store.ts";
 import { checkFact } from "./quote-check.js";
 
@@ -37,7 +39,7 @@ const arg = (name, fallback = null) => {
 
 const kind = arg("store");
 if (kind !== "files" && kind !== "itsaplan") {
-  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url> --key-file <path>");
+  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url>");
   process.exit(2);
 }
 const rootId = arg("root");
@@ -58,24 +60,43 @@ if (!rootId) {
   process.exit(2);
 }
 
-let key = arg("key", process.env.ITSAPLAN_API_KEY ?? "");
-const keyFile = arg("key-file", process.env.ITSAPLAN_TOKEN_FILE ?? "");
-if (kind === "itsaplan" && !key && keyFile) {
-  try {
-    key = readFileSync(keyFile, "utf8").trim();
-  } catch (error) {
-    console.error(`cannot read --key-file ${keyFile}: ${error.message}`);
-    process.exit(2);
-  }
+// FR-108: the tracker is reached through the store daemon, which holds the key; this CLI reads none.
+function daemonStore(project, base) {
+  if (!project || !base) throw new StoreError("the itsaplan store needs a project and a base (the origin)");
+  const home = process.env.CKSTACK_DAEMON_HOME ?? join(homedir(), ".ckstack", "store-daemon");
+  const config = join(home, "config.json");
+  const port = existsSync(config) ? (JSON.parse(readFileSync(config, "utf8")).port ?? 47964) : 47964;
+  const tokenFile = join(home, "token");
+  const token = existsSync(tokenFile) ? readFileSync(tokenFile, "utf8").trim() : "";
+  const call = async (tool, args) => {
+    const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: { ...args, store: { kind: "itsaplan", project, base } } } }),
+    }).catch((error) => {
+      throw new StoreError(`the store daemon is not reachable on 127.0.0.1:${port}: ${error.message}; start it with bun skills/store-contract/scripts/store-daemon.ts`);
+    });
+    const reply = await response.json();
+    if (reply.error) throw new StoreError(reply.error.message);
+    if (reply.result.isError) throw new StoreError(reply.result.content[0].text);
+    return JSON.parse(reply.result.content[0].text);
+  };
+  return {
+    kind: "itsaplan",
+    describe: () => `itsaplan project ${project}`,
+    listNodes: (query = {}) => call("store_list_nodes", { ...query }),
+    readNode: (id) => call("store_read_node", { id: String(id) }),
+    listNotes: (nodeId) => call("store_list_notes", { nodeId: String(nodeId) }),
+    appendNote: (nodeId, body, opts = {}) => call("store_append_note", { nodeId: String(nodeId), body, replyTo: opts.replyTo ?? null }),
+    listDocuments: (query = {}) => call("store_list_documents", { ...query }),
+    readDocument: (id) => call("store_read_document", { id: String(id) }),
+    writeDocument: (id, text, version) => call("store_write_document", { id: String(id), text, version }),
+  };
 }
 
 let store;
 try {
-  store = await openStore(
-    kind === "files"
-      ? { kind, dir: arg("store-dir"), create: process.argv.includes("--create-store") }
-      : { kind, base, scope: project, key },
-  );
+  store = kind === "files" ? await openStore({ kind, dir: arg("store-dir"), create: process.argv.includes("--create-store") }) : daemonStore(project, base);
 } catch (error) {
   console.error(error.message);
   process.exit(2);

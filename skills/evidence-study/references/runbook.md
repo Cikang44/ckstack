@@ -30,27 +30,31 @@ own contract, so a study's scripts do not pin URL shapes.
 ```bash
 export ITSAPLAN_BASE="https://<your-itsaplan-origin>"    # required: the origin of your itsaplan instance
 export ITSAPLAN_PROJECT="<project-key>"                    # a project KEY, not a uuid
-export ITSAPLAN_API_KEY="$(cat "$ITSAPLAN_KEY_FILE")"   # ITSAPLAN_KEY_FILE: the key file the host provides; never print it
+export CKSTACK_DAEMON_HOME="${CKSTACK_DAEMON_HOME:-$HOME/.ckstack/store-daemon}"   # the store daemon's home
+DAEMON_PORT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["port"])' "$CKSTACK_DAEMON_HOME/config.json")"
 ```
 
-The key is an `itp_…` token sent as `x-api-key`. One key spans projects; the project is
+The tracker key is held by the store daemon, which reads it from its own config at start. No shell,
+file or command here holds it. A call goes to the daemon with its token (`$CKSTACK_DAEMON_HOME/token`)
+and its port, and the daemon adds the key when it calls itsaplan. The daemon serves each configured
+project at `http://127.0.0.1:$DAEMON_PORT/itsaplan/<project>/mcp`. One key spans projects; the project is
 selected by key in the path or tool argument.
 
 Placeholders: `<project-key>` is the project's key, and `<column-id>` is its Todo column id, read
 from `get_project`. Column ids differ per project, so never hard-code one.
 
-**MCP handshake.** JSON-RPC over POST; the response is SSE, so read the `data:` lines. No
+**MCP handshake.** JSON-RPC over POST. The daemon answers with one JSON reply, so read `result` from it. No
 session header, no initialization state to carry between calls.
 
 ```bash
-mcp() {  # mcp <tool> <json-args>
-  curl -s "$ITSAPLAN_BASE/api/mcp" \
-    -H "x-api-key: $ITSAPLAN_API_KEY" \
+mcp() {  # mcp <tool> <json-args>; the token is read from its file, so it stays out of curl's arguments
+  curl -s "http://127.0.0.1:$DAEMON_PORT/itsaplan/$ITSAPLAN_PROJECT/mcp" \
+    -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$CKSTACK_DAEMON_HOME/token")") \
     -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",
          \"params\":{\"name\":\"$1\",\"arguments\":$2}}" \
-  | grep '^data: ' | tail -1 | cut -c7- | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["content"][0]["text"])'
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["content"][0]["text"])'
 }
 
 mcp create_issue '{"projectKey":"<project-key>","columnId":<column-id>,"title":"probe"}'   # smoke test
@@ -188,7 +192,7 @@ done
 bun skills/evidence-study/scripts/validate-run.js \
   --project "$ITSAPLAN_PROJECT" --root "$ROOT" \
   --map-doc "$MAP_DOC" --report-doc "$REPORT_DOC" \
-  --base "$ITSAPLAN_BASE" --key-file "$ITSAPLAN_KEY_FILE"
+  --base "$ITSAPLAN_BASE"
 ```
 
 `--report-doc` may be omitted when the report is the `Report` child of the map. Without

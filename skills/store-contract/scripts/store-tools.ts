@@ -10,7 +10,7 @@
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import type { Store } from "./study-store.js";
-import { HOLD_REASONS, TASK_STATES, ackReturn, archiveInbox, listPage, promoteTask, readReturn, recordReturn, restoreInbox, routeTask, tasksOf, waitForReturns, type AckArgs, type ReturnArgs, type RouteArgs, type WaitArgs } from "./inbox.js";
+import { HOLD_REASONS, ISO_DATE, TASK_STATES, ackReturn, archiveInbox, cancelTask, listPage, promoteTask, readReturn, recordReturn, restoreInbox, routeTask, setDue, tasksOf, waitForReturns, type AckArgs, type CancelArgs, type DueArgs, type ReturnArgs, type RouteArgs, type WaitArgs } from "./inbox.js";
 
 /** A tool's arguments: untrusted JSON, checked by each handler's use of it. */
 export type Args = Record<string, any>;
@@ -49,6 +49,8 @@ const declaredName = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{1,64}$/, "a name
 const specialtyName = v.pipe(v.string(), v.regex(/^[a-z-]+$/, "a specialty is lowercase letters and hyphens"));
 /** A return's file name in the lead's inbox: <taskId>--<state>--<12 hex digits>.md. Checked here, so it reaches a path only as this name. */
 const returnFile = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{1,64}--(done|failed|held)--[0-9a-f]{12}\.md$/, "a return's file name is <taskId>--<state>--<12 hex digits>.md"));
+/** A due date's form: an ISO date, or a date and time. Whether it is a real date is checked by setDue, as a JSON Schema cannot hold that check. */
+const dueDate = v.pipe(v.string(), v.regex(ISO_DATE, "due is an ISO date, such as 2026-12-31 or 2026-12-31T17:00Z"));
 
 export const STORE_TOOLS: readonly StoreTool[] = [
   {
@@ -158,7 +160,7 @@ export const STORE_TOOLS: readonly StoreTool[] = [
   },
   {
     name: "inbox_wait",
-    description: "The lead waits for returns: taskIds (default every task routed to leadId) and timeoutMs (default 30000, capped at 45000) bound the wait. It re-reads the lead's inbox every 500 ms until each task has a done or failed return. A held return does not count: the task stays pending, with its latest hold reason. On timeout it returns the pending tasks and next: 'call inbox_wait again'. It keeps no state and does not take the write queue.",
+    description: "The lead waits for returns: taskIds (default every task routed to leadId that is not cancelled) and timeoutMs (default 30000, capped at 45000) bound the wait. It re-reads the lead's inbox every 500 ms until each task has a done or failed return. A held return does not count: the task stays pending, with its latest hold reason. A pending task carries overdue: true once its due date has passed. On timeout it returns the pending tasks and next: 'call inbox_wait again'. It keeps no state and does not take the write queue.",
     access: "read",
     input: withStore({ leadId: declaredName, taskIds: v.optional(v.array(declaredName)), timeoutMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 30000) }),
     run: (s, a) => waitForReturns(s, a as WaitArgs),
@@ -190,6 +192,20 @@ export const STORE_TOOLS: readonly StoreTool[] = [
     access: "lead",
     input: withStore({ leadId: declaredName }),
     run: (_s, a) => restoreInbox(a.leadId),
+  },
+  {
+    name: "inbox_cancel",
+    description: "Lead only. Cancels a task the caller's leadId owns: appends the note 'cancelled by=<leadId>' to the task's node. A cancelled task is listed to no worker and not by the default inbox_wait; a return for it and a route to it are refused, with a message that says it is cancelled; and its slot is freed. A lead other than the owner, or a task with no route, is refused.",
+    access: "lead",
+    input: withStore({ taskId: declaredName, leadId: declaredName }),
+    run: (s, a) => cancelTask(s, a as CancelArgs),
+  },
+  {
+    name: "inbox_set_due",
+    description: "Lead only. Sets the due date of a task the caller's leadId owns: appends the note 'due=<date>' to the task's node. due is an ISO date (2026-12-31) or a date and time. Once it has passed, inbox_wait marks the task's pending entry overdue: true. A lead other than the owner, or a task with no route, is refused.",
+    access: "lead",
+    input: withStore({ taskId: declaredName, leadId: declaredName, due: dueDate }),
+    run: (s, a) => setDue(s, a as DueArgs),
   },
 ];
 

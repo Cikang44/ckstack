@@ -6,6 +6,9 @@
  * Listing and waiting (S-008): `tasksOf` lists a worker's tasks, `listPage` pages a lead's returns, and `waitForReturns` re-reads
  * the lead's inbox every 500 ms until each watched task has a return. The command line (`inbox.ts tasks|list|wait`) calls those
  * tools through the daemon, with the daemon's token and the declared names.
+ * Reading and acknowledging (S-009; FR-112): `readReturn` returns a return's text and changes nothing. `ackReturn` marks a return
+ * read, once the store note that recorded it is on the return's task node. A return is unread until then. The read state is
+ * `.read.json` in the lead's folder, rewritten whole under the folder lock, so it survives a restart; the daemon keeps none in memory.
  *
  * A task is a store node, and its id is the taskId; a [Tn.m] tag is for people. A route is the note
  * `routed: worker=<workerId> lead=<leadId> specialty=<name> state=<running|queued>`. The latest route decides the state; a
@@ -110,15 +113,23 @@ function firstReturnOf(dir: string, taskId: string, taskState: string): string |
   });
 }
 
-export interface ReturnEntry { file: string; taskId: string; taskState: string; replyTo: string | null }
+export interface ReturnEntry { file: string; taskId: string; taskState: string; replyTo: string | null; state: "unread" | "read" }
 
-/** The returns in a lead's inbox folder, by file name. replyTo is the first return a reply corrects, null for a first return. The lead's listing (inbox_list, S-008) shows these. */
+/** The lead's read state, in `.read.json` in its folder: the file names of the returns it has acknowledged. A return not in it is unread. Read on each call. */
+const READ_STATE = ".read.json";
+function readStateOf(dir: string): Set<string> {
+  const file = path.join(dir, READ_STATE);
+  return new Set(fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as string[]) : []);
+}
+
+/** The returns in a lead's inbox folder, by file name. replyTo is the first return a reply corrects, null for a first return; state is read once the return is acknowledged. The lead's listing (inbox_list, S-008) shows these. */
 export function listReturns(leadId: string): ReturnEntry[] {
   const dir = path.join(daemonHome(), "inbox", leadId);
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).sort().flatMap((file) => {
+  const read = readStateOf(dir);
+  return fs.readdirSync(dir).sort().flatMap((file): ReturnEntry[] => {
     const m = RETURN_FILE.exec(file);
-    return m ? [{ file, taskId: m[1], taskState: m[2], replyTo: replyTargetOf(path.join(dir, file)) }] : [];
+    return m ? [{ file, taskId: m[1], taskState: m[2], replyTo: replyTargetOf(path.join(dir, file)), state: read.has(file) ? "read" : "unread" }] : [];
   });
 }
 
@@ -267,10 +278,95 @@ export async function waitForReturns(store: Store, a: WaitArgs) {
   }
 }
 
+// ---------------------------------------------------------------- reading and acknowledging (S-009)
+
+export interface AckArgs { leadId: string; file: string; noteId: string }
+
+/** The text of one return in the lead's inbox, as it was recorded. It changes nothing: the return stays unread. */
+export function readReturn(leadId: string, file: string): string {
+  const full = path.join(daemonHome(), "inbox", leadId, file);
+  if (!fs.existsSync(full)) throw new Error(`no return ${file} in the inbox of lead ${leadId}`);
+  return fs.readFileSync(full, "utf8");
+}
+
+const processAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+/** Takes the folder lock of an inbox folder the way the files store takes its own (files/adapter.ts): the pid goes into a temporary
+ * file, which is hard-linked to <dir>/.lock, so the lock appears already holding its pid. A lock held by a live process is waited
+ * for, up to 30 s; one left by a dead process is cleared. fn is synchronous and runs under the lock. */
+async function withFolderLock<T>(dir: string, fn: () => T): Promise<T> {
+  const lock = path.join(dir, ".lock");
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const tmp = path.join(dir, `.lock.${process.pid}.${crypto.randomUUID()}.tmp`);
+    fs.writeFileSync(tmp, String(process.pid), { flag: "wx" });
+    try {
+      fs.linkSync(tmp, lock);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+    let text: string;
+    try {
+      text = fs.readFileSync(lock, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; // released just now: take it again
+      throw error;
+    }
+    const pid = Number(text.trim());
+    if (pid && processAlive(pid)) {
+      if (Date.now() >= deadline) throw new Error(`timed out after 30 s waiting for the writer (pid ${pid}) of ${dir}`);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      continue;
+    }
+    // The writer is gone: its lock is removed, unless another writer has replaced it.
+    try {
+      if (fs.readFileSync(lock, "utf8") === text) fs.rmSync(lock, { force: true });
+    } catch {
+      // already gone
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
+}
+
+/** Marks one return read. The note must be on the return's task node in the store: the daemon finds it there before the state is
+ * written. A return or a note that is not there refuses the ack. The state is rewritten whole, atomically, under the folder lock. */
+export async function ackReturn(store: Store, a: AckArgs) {
+  const dir = path.join(daemonHome(), "inbox", a.leadId);
+  if (!fs.existsSync(path.join(dir, a.file))) throw new Error(`no return ${a.file} in the inbox of lead ${a.leadId}`);
+  const taskId = RETURN_FILE.exec(a.file)?.[1];
+  if (taskId === undefined) throw new Error(`${a.file} is not a return's file name`);
+  const notes = await store.listNotes(taskId);
+  if (!notes.complete) throw new Error(`the notes of ${taskId} were not all read, so note ${a.noteId} cannot be checked`);
+  if (!notes.notes.some((n) => String(n.id) === a.noteId)) throw new Error(`note ${a.noteId} is not on task ${taskId} in the store, so return ${a.file} is not acknowledged`);
+  await withFolderLock(dir, () => {
+    const read = readStateOf(dir);
+    if (read.has(a.file)) return;
+    read.add(a.file);
+    const tmp = path.join(dir, `.${crypto.randomBytes(8).toString("hex")}.tmp`);
+    fs.writeFileSync(tmp, `${JSON.stringify([...read].sort())}\n`, { mode: 0o600, flag: "wx" });
+    fs.renameSync(tmp, path.join(dir, READ_STATE));
+  });
+  return { file: a.file, state: "read" as const };
+}
+
 // ---------------------------------------------------------------- command line
 
 const DEFAULT_PORT = 47964; // the daemon's default port (store-daemon.ts)
-const USAGE = "usage: inbox.ts tasks --worker <id> | list --lead <id> [--cursor <file>] | wait --lead <id> [--tasks <id,id>] [--timeout-ms <n>]; each takes --store-dir <folder> or --project <name>";
+const USAGE = "usage: inbox.ts tasks --worker <id> | list --lead <id> [--cursor <file>] | wait --lead <id> [--tasks <id,id>] [--timeout-ms <n>] | read --lead <id> --file <name> --to <path> | ack --lead <id> --file <name> --note <id>; each takes --store-dir <folder> or --project <name>";
 
 /** Calls one of the daemon's tools, with the port and token the MCP shim reads from the daemon's home, and returns the tool's text. */
 async function callDaemon(name: string, args: Record<string, unknown>): Promise<string> {
@@ -312,14 +408,16 @@ function need(flags: Map<string, string>, name: string): string {
   return value;
 }
 
-/** Each command calls one tool of the daemon, with the declared names it is given. */
-const COMMANDS: Record<string, (f: Map<string, string>) => { tool: string; args: Record<string, unknown> }> = {
+/** Each command calls one tool of the daemon, with the declared names it is given. read also names the file its text is saved to (`to`). */
+const COMMANDS: Record<string, (f: Map<string, string>) => { tool: string; args: Record<string, unknown>; to?: string }> = {
   tasks: (f) => ({ tool: "inbox_tasks", args: { workerId: need(f, "worker") } }),
   list: (f) => ({ tool: "inbox_list", args: { leadId: need(f, "lead"), cursor: f.get("cursor") } }),
   wait: (f) => ({
     tool: "inbox_wait",
     args: { leadId: need(f, "lead"), taskIds: f.get("tasks")?.split(","), timeoutMs: f.has("timeout-ms") ? Number(f.get("timeout-ms")) : undefined },
   }),
+  read: (f) => ({ tool: "inbox_read", args: { leadId: need(f, "lead"), file: need(f, "file") }, to: need(f, "to") }),
+  ack: (f) => ({ tool: "inbox_ack", args: { leadId: need(f, "lead"), file: need(f, "file"), noteId: need(f, "note") } }),
 };
 
 async function main(argv: string[]): Promise<void> {
@@ -327,8 +425,15 @@ async function main(argv: string[]): Promise<void> {
   if (!command) throw new Error(USAGE);
   const flags = flagsOf(argv.slice(1));
   const store = flags.has("project") ? { kind: "itsaplan", project: flags.get("project") } : { kind: "files", dir: path.resolve(need(flags, "store-dir")) };
-  const { tool, args } = command(flags);
-  console.log(await callDaemon(tool, { store, ...args }));
+  const { tool, args, to } = command(flags);
+  const reply = await callDaemon(tool, { store, ...args });
+  if (to === undefined) {
+    console.log(reply);
+    return;
+  }
+  // read saves the text as the lead has it, and acknowledges nothing: that is `inbox.ts ack`.
+  fs.writeFileSync(to, JSON.parse(reply) as string);
+  console.log(`saved the return's text to ${to}`);
 }
 
 const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);

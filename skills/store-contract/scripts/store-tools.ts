@@ -9,7 +9,7 @@
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import type { Store } from "./study-store.js";
-import { HOLD_REASONS, TASK_STATES, listPage, promoteTask, recordReturn, routeTask, tasksOf, waitForReturns, type ReturnArgs, type RouteArgs, type WaitArgs } from "./inbox.js";
+import { HOLD_REASONS, TASK_STATES, ackReturn, listPage, promoteTask, readReturn, recordReturn, routeTask, tasksOf, waitForReturns, type AckArgs, type ReturnArgs, type RouteArgs, type WaitArgs } from "./inbox.js";
 
 /** A tool's arguments: untrusted JSON, checked by each handler's use of it. */
 export type Args = Record<string, any>;
@@ -42,6 +42,8 @@ const withStore = (entries: v.ObjectEntries) => v.object({ store: storeArg, ...e
 const declaredName = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{1,64}$/, "a name is 1 to 64 letters, digits, - or _"));
 /** A specialty is the worker's job: lowercase letters and hyphens. */
 const specialtyName = v.pipe(v.string(), v.regex(/^[a-z-]+$/, "a specialty is lowercase letters and hyphens"));
+/** A return's file name in the lead's inbox: <taskId>--<state>--<12 hex digits>.md. Checked here, so it reaches a path only as this name. */
+const returnFile = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{1,64}--(done|failed|held)--[0-9a-f]{12}\.md$/, "a return's file name is <taskId>--<state>--<12 hex digits>.md"));
 
 export const STORE_TOOLS: readonly StoreTool[] = [
   {
@@ -144,7 +146,7 @@ export const STORE_TOOLS: readonly StoreTool[] = [
   },
   {
     name: "inbox_list",
-    description: "Lead only. The caller's own leadId inbox: its returns, 100 to a page, each with taskId, taskState, file and replyTo (the first return a reply corrects, or null). Pass nextCursor back as cursor for the next page.",
+    description: "Lead only. The caller's own leadId inbox: its returns, 100 to a page, each with taskId, taskState, file, replyTo (the first return a reply corrects, or null) and state (unread or read). Pass nextCursor back as cursor for the next page.",
     access: "lead",
     input: withStore({ leadId: declaredName, cursor: v.optional(v.string()) }),
     run: (_s, a) => listPage(a.leadId, a.cursor),
@@ -155,6 +157,20 @@ export const STORE_TOOLS: readonly StoreTool[] = [
     access: "read",
     input: withStore({ leadId: declaredName, taskIds: v.optional(v.array(declaredName)), timeoutMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 30000) }),
     run: (s, a) => waitForReturns(s, a as WaitArgs),
+  },
+  {
+    name: "inbox_read",
+    description: "Lead only. The text of one return in the caller's own leadId inbox, by its file name, as it was recorded. It changes nothing: the return stays unread until inbox_ack.",
+    access: "lead",
+    input: withStore({ leadId: declaredName, file: returnFile }),
+    run: (_s, a) => readReturn(a.leadId, a.file),
+  },
+  {
+    name: "inbox_ack",
+    description: "Lead only. Marks one return in the caller's own leadId inbox as read. noteId is the store note that recorded the return: it must be on the return's task node, or the ack is refused and the return stays unread. A read return stays read across restarts.",
+    access: "lead",
+    input: withStore({ leadId: declaredName, file: returnFile, noteId: v.pipe(v.string(), v.minLength(1)) }),
+    run: (s, a) => ackReturn(s, a as AckArgs),
   },
 ];
 

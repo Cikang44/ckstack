@@ -9,7 +9,7 @@
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import type { Store } from "./study-store.js";
-import { HOLD_REASONS, TASK_STATES, recordReturn, routeTask, type ReturnArgs, type RouteArgs } from "./inbox.js";
+import { HOLD_REASONS, TASK_STATES, promoteTask, recordReturn, routeTask, type ReturnArgs, type RouteArgs } from "./inbox.js";
 
 /** A tool's arguments: untrusted JSON, checked by each handler's use of it. */
 export type Args = Record<string, any>;
@@ -116,14 +116,21 @@ export const STORE_TOOLS: readonly StoreTool[] = [
   },
   {
     name: "inbox_route",
-    description: "Lead only. Route a task to a named worker under a specialty: appends the routing note to the task's node. The first route sets the owning lead. A route by another lead, or to a missing or Canceled task, is refused.",
+    description: "Lead only. Route a task to a named worker under a specialty: appends the routing note to the task's node, with state running, or queued when the lead already runs its leadTaskLimit tasks. The first route sets the owning lead. A route by another lead, or to a missing or Canceled task, is refused. Returns started and queued.",
     access: "lead",
     input: withStore({ taskId: declaredName, leadId: declaredName, workerId: declaredName, specialty: specialtyName }),
     run: (s, a) => routeTask(s, a as RouteArgs),
   },
   {
+    name: "inbox_promote",
+    description: "Lead only. Start the oldest queued task of the lead when a slot is free: appends its routing note with state running, and returns its taskId, or null when no slot is free or nothing is queued.",
+    access: "lead",
+    input: withStore({ leadId: declaredName }),
+    run: (s, a) => promoteTask(s, a.leadId),
+  },
+  {
     name: "inbox_return",
-    description: "Record a worker's return for a task routed to the caller, in the owning lead's inbox. taskState is done, failed or held; a held return needs a reason (usage-limit, sign-in, server-busy or agent-restarting).",
+    description: "Record a worker's return for a task routed to the caller, in the owning lead's inbox. taskState is done, failed or held; a held return needs a reason (usage-limit, sign-in, server-busy or agent-restarting). A queued task's return is refused until it is promoted.",
     access: "read",
     input: withStore({ workerId: declaredName, taskId: declaredName, taskState: v.picklist(TASK_STATES), text: str, reason: v.optional(v.picklist(HOLD_REASONS)) }),
     run: (s, a) => recordReturn(s, a as ReturnArgs),

@@ -60,6 +60,11 @@ type ItsaplanNode = {
   initiative: string | null;
 };
 
+/** A note's body starts with its request key, as `[request:<key>]` on a line of its own (FR-110). Reads take it off. */
+const REQUEST_TAG = /^\[request:[A-Za-z0-9-]+\]\n?/;
+/** A write is tried this many times in all; before each retry, the node is searched for the write's request key. */
+const WRITE_ATTEMPTS = 3;
+
 type LabelMaps = {
   byName: Map<string, string>;
   byId: Map<string, string>;
@@ -215,12 +220,11 @@ export function itsaplanStore({
     return `/issues/${nodeId}/feed?${qs}`;
   };
 
-  /** Every note on a node, through the feed (the same reader as listNotes). Paged; `complete` is false if the cursor stops. */
-  async function feedNotes(nodeId: Id) {
+  /** Every row of a node's feed, paged. `complete` is false if the cursor stops before the last page. */
+  async function feedRows(nodeId: Id): Promise<{ rows: FeedRow[]; complete: boolean }> {
     const seen = new Set<string>();
     const rows: FeedRow[] = [];
     let cursor: FeedCursor | null = null;
-    let complete = false;
     for (let page = 0; page < 40; page += 1) {
       const body: FeedPage = await rest<FeedPage>(feedPath(nodeId, cursor));
       const batch = asList<FeedRow>(body);
@@ -233,22 +237,35 @@ export function itsaplanStore({
         rows.push(row);
       }
       const next: FeedCursor | null = Array.isArray(body) ? null : (body.nextCursor ?? null);
-      if (!next) {
-        complete = true;
-        break;
-      }
+      if (!next) return { rows, complete: true };
       if (batch.length === 0 || fresh === 0 || JSON.stringify(next) === JSON.stringify(cursor)) break;
       cursor = next;
     }
+    return { rows, complete: false };
+  }
+
+  /** Every note on a node, through the feed (the same reader as listNotes). Paged; `complete` is false if the cursor stops. */
+  async function feedNotes(nodeId: Id) {
+    const { rows, complete } = await feedRows(nodeId);
     const notes = rows
       .filter((row) => (row.kind ?? "comment") === "comment")
       .map((row) => ({
         id: String(row.id),
-        body: String(row.body ?? row.comment_html ?? ""),
+        body: String(row.body ?? row.comment_html ?? "").replace(REQUEST_TAG, ""),
         replyTo: idOf(row.replyToId),
         createdAt: row.createdAt ?? null,
       }));
     return { notes, complete };
+  }
+
+  /** The note on a node that carries a request key, if there is one. If the feed did not read in full, absence proves nothing, so it throws. */
+  async function findRequest(nodeId: Id, key: string): Promise<{ id: string } | null> {
+    const { rows, complete } = await feedRows(nodeId);
+    const tag = `[request:${key}]`;
+    const hit = rows.find((row) => (row.kind ?? "comment") === "comment" && String(row.body ?? row.comment_html ?? "").startsWith(tag));
+    if (hit) return { id: String(hit.id) };
+    if (!complete) throw new StoreError(`request ${key} not found on ${nodeId}, and the node's notes did not read in full`);
+    return null;
   }
 
   /** Every comment on an issue, replies included, following the cursor. */
@@ -353,11 +370,31 @@ export function itsaplanStore({
       return feedNotes(nodeId);
     },
 
-    async appendNote(nodeId: Id, body: string, { replyTo = null }: { replyTo?: Id | null } = {}) {
-      const args: { issueId: number; body: string; replyToId?: number } = { issueId: Number(nodeId), body };
+    /**
+     * Writes a note whose body starts with its request key (FR-110). A failed attempt is retried, and before each retry the node
+     * is searched for the key: a note that already holds it is not written again, so a reply lost after the note landed cannot
+     * duplicate it. A caller that retries a write it saw fail passes the same `requestKey`; the search then runs before the first
+     * attempt too.
+     */
+    async appendNote(nodeId: Id, body: string, { replyTo = null, requestKey }: { replyTo?: Id | null; requestKey?: string } = {}) {
+      const key = requestKey ?? crypto.randomUUID();
+      if (!/^[A-Za-z0-9-]+$/.test(key)) throw new StoreError(`request key "${key}" must be letters, digits and dashes`);
+      const args: { issueId: number; body: string; replyToId?: number } = { issueId: Number(nodeId), body: `[request:${key}]\n${body}` };
       if (replyTo !== null) args.replyToId = Number(replyTo);
-      const result = await mcp<{ id?: McpId | null } | null>("add_comment", args);
-      return { id: idOf(result?.id) };
+      for (let attempt = 1; ; attempt += 1) {
+        if (attempt > 1 || requestKey !== undefined) {
+          const landed = await findRequest(nodeId, key).catch((cause: unknown) => {
+            throw new StoreError(`could not tell whether request ${key} landed on ${nodeId}: the search failed (${(cause as Error).message})`);
+          });
+          if (landed) return { id: landed.id };
+        }
+        try {
+          const result = await mcp<{ id?: McpId | null } | null>("add_comment", args);
+          return { id: idOf(result?.id) };
+        } catch (error) {
+          if (attempt >= WRITE_ATTEMPTS) throw error;
+        }
+      }
     },
 
     async listDocuments(filter: { parent?: Id | null } = {}) {

@@ -70,6 +70,8 @@ type LabelMaps = {
   byName: Map<string, string>;
   byId: Map<string, string>;
   stateOf: Map<string, string | null>;
+  /** The id of the project's column whose stateType is completed, or null if it has none (FR-127). */
+  completedColumn: string | null;
 };
 
 /**
@@ -166,10 +168,12 @@ export function itsaplanStore({
         completed: "done",
         canceled: "canceled",
       };
+      const completed = (project.columns ?? []).find((c) => c.stateType === "completed");
       labelMaps = {
         byName: new Map(list.map((l): [string, string] => [l.name, String(l.id)])),
         byId: new Map(list.map((l): [string, string] => [String(l.id), l.name])),
         stateOf: new Map((project.columns ?? []).map((c): [string, string | null] => [String(c.id), STATE[c.stateType ?? ""] ?? null])),
+        completedColumn: completed ? String(completed.id) : null,
       };
     }
     return labelMaps;
@@ -433,6 +437,28 @@ export function itsaplanStore({
           if (attempt >= WRITE_ATTEMPTS) throw error;
         }
       }
+    },
+
+    /**
+     * Creates a child item under a node (FR-127): an issue whose parentId is the node, in the project's completed column, with the
+     * given title and body. Returns the new issue's id as its key. The reply must carry the node as parentId: a silent drop leaves
+     * an orphan (the object model's check), so it is an error that names the item. A create is one attempt with no request key, as
+     * create_issue has no external id to look up: a lost reply is an error, and a caller's retry may make a second item.
+     */
+    async createChildNode(parent: Id, { title, body }: { title: string; body: string }) {
+      const { completedColumn } = await labelsOf();
+      if (completedColumn === null) throw new StoreError(`project ${projectKey} has no column whose stateType is completed: no child item was created`);
+      const result = await mcp<{ id?: McpId | null; parentId?: McpId | null } | null>("create_issue", {
+        projectKey,
+        columnId: Number(completedColumn),
+        title,
+        description: body,
+        parentId: Number(parent),
+      });
+      const id = idOf(result?.id);
+      if (id === null) throw new StoreError(`create_issue returned no id for a child of ${parent}`);
+      if (idOf(result?.parentId) !== String(parent)) throw new StoreError(`item ${id} was created without parent ${parent}: it is an orphan`);
+      return { id };
     },
 
     async listDocuments(filter: { parent?: Id | null } = {}) {

@@ -10,6 +10,7 @@
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import type { Store } from "./study-store.js";
+import { StoreError } from "./common.js";
 import { HOLD_REASONS, ISO_DATE, TASK_STATES, ackReturn, archiveInbox, cancelTask, listPage, promoteTask, readReturn, recordReturn, restoreInbox, routeTask, setDue, tasksOf, waitForReturns, type AckArgs, type CancelArgs, type DueArgs, type ReturnArgs, type RouteArgs, type WaitArgs } from "./inbox.js";
 
 /** A tool's arguments: untrusted JSON, checked by each handler's use of it. */
@@ -101,6 +102,16 @@ export const STORE_TOOLS: readonly StoreTool[] = [
     access: "lead",
     input: withStore({ id: str, text: str, version: v.number() }),
     run: (s, a) => s.writeDocument(a.id, a.text, a.version),
+  },
+  {
+    name: "store_create_node",
+    description: "Lead only. Create a child item under a node, with a title and a body, in the project's completed column. Returns the new item's id as its key. Needs an itsaplan store: a files store refuses it.",
+    access: "lead",
+    input: withStore({ parent: str, title: str, body: str }),
+    run: (s, a) => {
+      if (!("createChildNode" in s)) throw new StoreError("store_create_node needs an itsaplan store: a files store has no child items to create");
+      return s.createChildNode(a.parent, { title: a.title, body: a.body });
+    },
   },
   {
     name: "store_search_nodes",

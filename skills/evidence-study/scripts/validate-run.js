@@ -17,6 +17,10 @@
  * documents (a "Report" child of the map, or --report-doc). The [REPORT] node is then only a pointer.
  * Without it, the report is the [REPORT] node's own body.
  *
+ * A fact is either a comment on the ledger (the legacy form, cited as `F16`) or a child item of the ledger whose
+ * title opens with its ID (`F16 — claim`, cited as `F16 [APIPE-540]`, the item's key). The keyed form is checked:
+ * the key must name the item that holds that fact. A bare citation of an item-held fact is a defect.
+ *
  * With --quotes, every ledger fact's quote is re-checked at its cited URL (quote-check.js). A quote
  * that is not on a readable page, or a source that is gone, is a defect unless the fact carries
  * `Quote check: accepted — <reason>` after triage. Blocked or unreadable sources are notes, not defects.
@@ -109,6 +113,12 @@ const FACT_ID = /^\s*(?:<p>)?\s*(?:\*\*|__(?:<(?:strong|b)>)?)?\s*((?:[A-Z][A-Z0
 // Fact ids come in three shapes and all three must be extractable, or the "every cited fact exists"
 // check passes vacuously: bare F12, dotted F1.7, and qualified PROJ-26/F12 (a synthesis citing another ledger).
 const CITED = /\b(?:[A-Z][A-Z0-9]+-\d+\/)?[FS]\d+(?:\.\d+)?\b/gu;
+// A fact can also be an item under the ledger, not a comment. Its title opens with its ID, bracketed or not:
+// `F16 — claim` or `[F16] claim`. Only F-IDs count: a `[Sn]` spike item under the ledger is not a fact.
+const FACT_ITEM = /^\s*\[?(F\d+(?:\.\d+)?)\]?(?=[\s:—–-]|$)/u;
+// A keyed citation names the item that holds the fact: `F16 [APIPE-540]`. The key is the item's identifier, or its id
+// in a files store. The link is checkable, because the key must resolve to that item.
+const KEYED = /\b((?:F|S)\d+(?:\.\d+)?)\s*\[([A-Za-z0-9][A-Za-z0-9._-]{0,63})\]/gu;
 
 // Decision register rows carry one of these statuses in their Status column.
 const REGISTER_STATUSES = ["proposed", "accepted", "superseded", "open"];
@@ -173,6 +183,37 @@ function currentPointerProblems(body, label, liveIds, liveKeys) {
   return out;
 }
 
+/**
+ * Citation check for one body: a map, a report document, or a report node. A keyed citation `F16 [KEY]` must name
+ * the item that holds F16 under the ledger. A bare `F16` is the legacy form: it still counts for a fact held as a
+ * ledger comment, and for an item it is a defect, because the citation then has no link to the item.
+ */
+function citationProblems(body, label, { factIds, factItems, nodeByKey }) {
+  const text = String(body ?? "");
+  const out = [];
+  const keyed = [...text.matchAll(KEYED)];
+  for (const [, id, key] of keyed) {
+    const node = nodeByKey.get(key);
+    const item = factItems.get(id);
+    if (!item || !node || String(node.id) !== String(item.id)) {
+      out.push(`${label} cites ${id} [${key}], but ${key} is not the item that holds ${id} under the ledger`);
+    }
+  }
+  const cited = new Set(text.replace(KEYED, " ").match(CITED) ?? []);
+  const missing = [...cited].filter((id) => !factIds.has(id));
+  if (missing.length > 0) {
+    out.push(`${label} cites ${missing.length} fact(s) with no ledger comment or item: ${missing.slice(0, 8).join(", ")}`);
+  }
+  const bare = [...cited].filter((id) => factItems.has(id));
+  if (bare.length > 0) {
+    out.push(
+      `${label} cites ${bare.length} fact(s) held as ledger items without their key: ${bare.slice(0, 8).join(", ")}. ` +
+        "Cite them as F16 [KEY], for example F16 [APIPE-540]",
+    );
+  }
+  return { problems: out, cited: new Set([...cited, ...keyed.map((m) => m[1])]) };
+}
+
 try {
   const listed = await store.listNodes();
   if (!listed.complete) {
@@ -182,6 +223,12 @@ try {
   const byId = new Map(all.map((node) => [node.id, node]));
   const liveIds = new Set(all.map((node) => String(node.id)));
   const liveKeys = new Set(all.map((node) => node.identifier).filter(Boolean));
+  // A key names a node by its identifier (itsaplan) or its id (files store).
+  const nodeByKey = new Map();
+  for (const node of all) {
+    if (node.identifier) nodeByKey.set(String(node.identifier), node);
+    nodeByKey.set(String(node.id), node);
+  }
   const root = byId.get(String(rootId)) ?? null;
 
   if (root === null) {
@@ -217,6 +264,7 @@ try {
   const report = reportId ? byId.get(String(reportId)) : byName("REPORT")[0];
 
   const factIds = new Set();
+  const factItems = new Map(); // fact ID -> the ledger's item that holds it
   const quoteFacts = [];
   if (ledger) {
     const ledgerRead = await store.listNotes(ledger.id);
@@ -237,14 +285,36 @@ try {
       factIds.add(match[1]);
       quoteFacts.push({ id: match[1], body: note.body });
     }
+    // Facts held as items: children of the ledger whose titles open with a fact ID. A note and an item cannot
+    // carry the same ID, and neither can two items.
+    for (const node of all) {
+      if (String(node.parent) !== String(ledger.id)) continue;
+      const m = FACT_ITEM.exec(node.title ?? "");
+      if (m === null) continue;
+      if (factItems.has(m[1])) {
+        problems.push(`duplicate fact ID ${m[1]}: two items under the ledger carry it`);
+        continue;
+      }
+      if (factIds.has(m[1])) {
+        problems.push(`duplicate fact ID ${m[1]}: a ledger note and item ${node.identifier ?? node.id} both carry it`);
+        continue;
+      }
+      factItems.set(m[1], node);
+      factIds.add(m[1]);
+    }
     const superseded = supersededIds(ledgerRead.notes);
     for (const note of ledgerRead.notes) {
       if (superseded.has(String(note.id))) continue;
       problems.push(...currentPointerProblems(note.body, `ledger comment ${String(note.id).slice(0, 8)}`, liveIds, liveKeys));
     }
-    if (factIds.size === 0) problems.push("the ledger has no fact comments");
+    if (factIds.size === 0) problems.push("the ledger has no facts (no fact comments or items)");
 
     if (quotes) {
+      // An item's body is its description: the grades, sources and quote the fact was posted with.
+      for (const [id, node] of factItems) {
+        const read = await store.readNode(node.id);
+        quoteFacts.push({ id, body: read.body ?? "" });
+      }
       const tally = { verified: 0, accepted: 0, unverifiable: 0, failed: 0 };
       for (const fact of quoteFacts) {
         const result = await checkFact(fact);
@@ -273,14 +343,9 @@ try {
 
   if (report && !docMode) {
     const full = await store.readNode(report.id);
-    const cited = new Set(String(full.body ?? "").match(CITED) ?? []);
-    const missing = [...cited].filter((id) => !factIds.has(id));
-    if (missing.length > 0) {
-      problems.push(
-        `report cites ${missing.length} fact(s) with no ledger comment: ${missing.slice(0, 8).join(", ")}`,
-      );
-    }
-    notes.push(`report cites ${cited.size} fact(s); ledger holds ${factIds.size}`);
+    const check = citationProblems(full.body, "report", { factIds, factItems, nodeByKey });
+    problems.push(...check.problems);
+    notes.push(`report cites ${check.cited.size} fact(s); ledger holds ${factIds.size}`);
   }
 
   const decisions = byName("D");
@@ -303,12 +368,9 @@ try {
       problems.push("doc checks read itsaplan documents, so they need --project <key>");
     } else {
       const citeCheck = (body, label) => {
-        const cited = new Set(String(body ?? "").match(CITED) ?? []);
-        const missing = [...cited].filter((id) => !factIds.has(id));
-        if (missing.length > 0) {
-          problems.push(`${label} cites ${missing.length} fact(s) with no ledger comment: ${missing.slice(0, 8).join(", ")}`);
-        }
-        notes.push(`${label} cites ${cited.size} fact(s); ledger holds ${factIds.size}`);
+        const check = citationProblems(body, label, { factIds, factItems, nodeByKey });
+        problems.push(...check.problems);
+        notes.push(`${label} cites ${check.cited.size} fact(s); ledger holds ${factIds.size}`);
       };
       const docs = await store.listDocuments();
       if (!docs.complete) notes.push("the document list is partial; a report child may be missed");

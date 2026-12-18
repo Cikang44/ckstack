@@ -114,6 +114,16 @@ export const STORE_TOOLS: readonly StoreTool[] = [
     },
   },
   {
+    name: "store_link_nodes",
+    description: "Lead only. Link two items with a relates link. If a relates link between them already exists, in either direction, nothing is created. Returns the link's id and whether this call created it. Needs an itsaplan store: a files store refuses it.",
+    access: "lead",
+    input: withStore({ source: str, target: str }),
+    run: (s, a) => {
+      if (!("linkNodes" in s)) throw new StoreError("store_link_nodes needs an itsaplan store: a files store has no links between items");
+      return s.linkNodes(a.source, a.target);
+    },
+  },
+  {
     name: "store_search_nodes",
     description: "Search nodes: every word must occur (case-insensitive substring); with no full match, items with some words are returned with partial true.",
     access: "read",

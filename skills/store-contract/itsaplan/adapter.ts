@@ -39,7 +39,10 @@ type McpIssue = {
   columnId?: McpId | null;
   initiativeId?: McpId | null;
   createdAt?: string | null;
+  /** The issue's links in both directions, as get_issue lists them (FR-128). An entry's `issue` is the other issue. */
+  links?: McpLink[];
 };
+type McpLink = { id: McpId; kind?: string | null; direction?: string | null; issue?: { id: McpId; identifier?: string | null } | null };
 type McpList<T> = T[] | { issues?: T[]; items?: T[]; results?: T[]; documents?: T[] };
 type McpProject = {
   labels?: { id: McpId; name: string }[];
@@ -392,6 +395,13 @@ export function itsaplanStore({
     return { ids: some.sort(), partial: true, complete };
   }
 
+  /** The relates link between an item and another, in either direction, as get_issue shows the item's links; null when there is none (FR-128). */
+  const relatesLinkOf = async (source: Id, target: Id): Promise<{ id: string } | null> => {
+    const issue = await mcp<McpIssue | null>("get_issue", { issueId: Number(source) });
+    const link = (issue?.links ?? []).find((l) => l.kind === "relates" && idOf(l.issue?.id) === idOf(target));
+    return link ? { id: String(link.id) } : null;
+  };
+
   return {
     kind: "itsaplan",
     describe: () => `itsaplan project ${projectKey}`,
@@ -465,6 +475,26 @@ export function itsaplanStore({
       });
       if (idOf(item?.parentId) !== String(parent)) throw new StoreError(`item ${id} was created without parent ${parent}: it is an orphan`);
       return { id };
+    },
+
+    /**
+     * Links two items with a relates link (FR-128). If the source's links already show a relates link to the target, in either
+     * direction, nothing is created and that link is reported. Otherwise link_issues makes it, and the source is read back with
+     * get_issue, which must show the link. link_issues' reply is not trusted: its fields may be omitted (the create's lesson,
+     * FR-127). If link_issues fails, the link may or may not have landed; a retry reads first and finds it if it did, so a caller
+     * may retry. The daemon runs one store's lead tools one at a time (queueWrite), so two requests for one project cannot both
+     * find no link.
+     */
+    async linkNodes(source: Id, target: Id): Promise<{ linkId: string; created: boolean }> {
+      if (idOf(source) === idOf(target)) throw new StoreError(`item ${source} cannot be linked to itself`);
+      const existing = await relatesLinkOf(source, target);
+      if (existing) return { linkId: existing.id, created: false };
+      await mcp("link_issues", { issueId: Number(source), kind: "relates", targetIssueId: Number(target) });
+      const made = await relatesLinkOf(source, target).catch((cause: unknown) => {
+        throw new StoreError(`a relates link from ${source} to ${target} was requested, but reading ${source} back failed: ${(cause as Error).message}`);
+      });
+      if (!made) throw new StoreError(`link_issues made no relates link from ${source} to ${target}: ${source} shows none`);
+      return { linkId: made.id, created: true };
     },
 
     async listDocuments(filter: { parent?: Id | null } = {}) {

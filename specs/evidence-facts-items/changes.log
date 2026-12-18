@@ -1,0 +1,5 @@
+2026-12-18 frame: FR-119, tier 3, rule bulk writes to a store -> tier 3 (rule, auto-deliver). Source: rule.
+2026-12-18 prd: written by prd-authoring. Source: orchestrator.
+2026-12-18 spec: FR-120 to FR-134 written by prd-to-spec; chain.py spec passes with 0 blocking. Source: orchestrator.
+2026-12-18 spec approved and locked (15 requirements). Recorded with the flag: proceeding on recommendation (the router asked "approve and lock" or "revise"; auto-deliver takes the recommendation, which is approve). Source: orchestrator.
+2026-12-18 open decisions carried into the plan: DEC-002 (spike before the writer ships), DEC-003 (writer through a new store operation), DEC-004 (completed column), DEC-005 (non-issue citations as text). Each takes its recommendation. Source: orchestrator.

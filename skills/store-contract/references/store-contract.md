@@ -44,7 +44,7 @@ The operations below are the whole surface a tool may use. `study-store.ts` impl
 | `listDocuments()` | `{ documents: [{id, title, parent}], complete }` | |
 | `readDocument(id)` | `{ id, title, parent, text, version }` | |
 | `writeDocument(id, text, version)` | `{ version }` | refuses a stale `version` |
-| `createChildNode(parent, {title, body})` | `{ id }` | the tool `store_create_node` (lead, FR-127). A child item under `parent`, in the project's completed column; `id` is the new item's key. itsaplan only: a files store refuses it. The reply must carry `parent` as the item's parent, or the call fails and names the orphan |
+| `createChildNode(parent, {title, body})` | `{ id }` | the tool `store_create_node` (lead, FR-127). A child item under `parent`, in the project's completed column; `id` is the new item's key. itsaplan only: a files store refuses it. create_issue's reply omits `parentId`, so the adapter reads the item back with `get_issue` and requires `parent` as its parent: otherwise the call fails and names the orphan. A create is one attempt with no request key, by design (FR-122, FR-131) |
 | `listNodes({parent, labels})` | `{ nodes, complete }` | the filtered form of `listNodes`. `labels` must all match. Each node carries `labels` |
 | `listDocuments({parent, labels})` | `{ documents, complete }` | as `listNodes`, for documents |
 | `searchNodes(text)` | `{ ids, partial, complete }` | the search rule below. A node's text is its identifier, title, body and comments |
@@ -82,7 +82,7 @@ Each solution's folder has its own README and adapter: `itsaplan/` and `files/`.
 | `readNode`, `readDocument` | `GET /issues/{id}`; `GET /projects/{key}/documents/{id}` | the item's file: `nodes/<id>.md`, `documents/<id>.md` |
 | `listNotes` | the feed, `GET /issues/{id}/feed`, cursor-paged; `complete` is false when the cursor stops advancing | `notes/<nodeId>/<id>.md`, in order |
 | `appendNote` | MCP `add_comment` | a new `notes/<nodeId>/<id>.md`, created exclusively |
-| `createChildNode` | MCP `create_issue` with `parentId`, `columnId` (the column whose `stateType` is `completed`, from `get_project`) and `description` | not supported: a files store refuses it |
+| `createChildNode` | MCP `create_issue` with `parentId`, `columnId` (the column whose `stateType` is `completed`, from `get_project`) and `description`; then MCP `get_issue`, whose `parentId` must be the node (the create reply omits it) | not supported: a files store refuses it |
 | `writeDocument` | MCP `update_document` with `version` | a rewrite of `documents/<id>.md` after a version check, under the lock |
 | `searchNodes`, `searchNotes`, `searchDocuments` | `search_issues` and `list_documents` with `q` give candidates; the rule (section 2) is applied to each candidate's own text | the index: FTS5 trigram, substring matching |
 

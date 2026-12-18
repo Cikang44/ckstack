@@ -441,14 +441,17 @@ export function itsaplanStore({
 
     /**
      * Creates a child item under a node (FR-127): an issue whose parentId is the node, in the project's completed column, with the
-     * given title and body. Returns the new issue's id as its key. The reply must carry the node as parentId: a silent drop leaves
-     * an orphan (the object model's check), so it is an error that names the item. A create is one attempt with no request key, as
-     * create_issue has no external id to look up: a lost reply is an error, and a caller's retry may make a second item.
+     * given title and body. Returns the new issue's id as its key. create_issue's reply omits parentId (measured on the live tracker
+     * on 2026-12-18), so the reply's parentId is not trusted: the item is read back with get_issue, and its parentId must be the
+     * node. If the read-back shows another parent, the item is an orphan (the object model's check) and the call fails, naming it.
+     * If the read-back fails, the call fails naming the item, so a caller does not make a second one. A create is one attempt with
+     * no request key, and that is intended: the writer looks up existing children by fact ID before it creates (FR-122, FR-131),
+     * so the adapter does not retry a create.
      */
     async createChildNode(parent: Id, { title, body }: { title: string; body: string }) {
       const { completedColumn } = await labelsOf();
       if (completedColumn === null) throw new StoreError(`project ${projectKey} has no column whose stateType is completed: no child item was created`);
-      const result = await mcp<{ id?: McpId | null; parentId?: McpId | null } | null>("create_issue", {
+      const result = await mcp<{ id?: McpId | null } | null>("create_issue", {
         projectKey,
         columnId: Number(completedColumn),
         title,
@@ -457,7 +460,10 @@ export function itsaplanStore({
       });
       const id = idOf(result?.id);
       if (id === null) throw new StoreError(`create_issue returned no id for a child of ${parent}`);
-      if (idOf(result?.parentId) !== String(parent)) throw new StoreError(`item ${id} was created without parent ${parent}: it is an orphan`);
+      const item = await mcp<McpIssue | null>("get_issue", { issueId: Number(id) }).catch((cause: unknown) => {
+        throw new StoreError(`item ${id} was created under ${parent}, but reading it back failed: ${(cause as Error).message}`);
+      });
+      if (idOf(item?.parentId) !== String(parent)) throw new StoreError(`item ${id} was created without parent ${parent}: it is an orphan`);
       return { id };
     },
 

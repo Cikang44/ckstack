@@ -2,9 +2,12 @@
 # FR-127 (T-002): the store daemon creates a child item under a given node, with a title and a body, in the project's completed
 # column, and returns the new item's key. A lead-only tool is refused for a worker before anything runs.
 # Tracker: the itsaplan adapter gets an injected fetch that answers get_project (its completed column is neither the first nor
-# named "Done", so only its stateType finds it) and create_issue, and records the calls. The reply must carry the new issue's id,
-# the issue's parentId must be the node, and its columnId must be the completed column. A project with no completed column is
-# refused before any create. Through the daemon, a worker's call to store_create_node is refused with -32001 and nothing runs.
+# named "Done", so only its stateType finds it), create_issue and get_issue, and records the calls. As the live tracker does,
+# create_issue's reply carries the new issue's id and omits parentId, so the adapter must read the item back: get_issue shows it
+# with parentId set to the node. Its columnId must be the completed column. A project with no completed column is refused before
+# any create. An item whose read-back shows another parent is an orphan, and the call fails naming it; a read-back that fails
+# names the item, so a retry does not make a second one. Through the daemon, a worker's call to store_create_node is refused with
+# -32001 and nothing runs.
 set -u
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
@@ -43,11 +46,14 @@ const allColumns = [
   { id: 31, name: "Shipped", stateType: "completed" },
   { id: 32, name: "Dropped", stateType: "canceled" },
 ];
-// A fake itsaplan: get_project lists `projectColumns`, and create_issue records the issue it was asked to make. With
-// `dropParentInReply`, the reply omits parentId, as a silently dropped parent would look.
+// A fake itsaplan: get_project lists `projectColumns`, and create_issue records the issue it was asked to make. Its reply
+// omits parentId, as the live reply does. get_issue returns a created item with parentId set to the node it was created
+// under, unless `readBackParent` overrides it (null: an orphan); `readBackFails` makes the read-back fail.
 let projectColumns = allColumns;
-let dropParentInReply = false;
+let readBackParent; // undefined: the node the item was created under
+let readBackFails = false;
 const created = [];
+const reads = [];
 let nextId = 9000;
 const rpcReply = (id, result) =>
   new Response(`data: ${JSON.stringify({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(result) }] } })}\n`, {
@@ -62,8 +68,15 @@ const fetchImpl = async (url, init = {}) => {
     const issue = { id: nextId++, ...params.arguments };
     created.push(issue);
     const reply = { ...issue };
-    if (dropParentInReply) delete reply.parentId;
+    delete reply.parentId;
     return rpcReply(id, reply);
+  }
+  if (params.name === "get_issue") {
+    reads.push(params.arguments.issueId);
+    const issue = created.find((c) => c.id === params.arguments.issueId);
+    if (!issue) return new Response("no such issue", { status: 404 });
+    if (readBackFails) return new Response("tracker unavailable", { status: 503 });
+    return rpcReply(id, { ...issue, parentId: readBackParent === undefined ? issue.parentId : readBackParent });
   }
   return new Response(`unexpected tool ${params.name}`, { status: 500 });
 };
@@ -78,6 +91,7 @@ check(reply.id === "9000", `the reply carries ${JSON.stringify(reply)}, not the 
 check(created[0].parentId === 966, `the item's parent is ${created[0].parentId}, not the node 966`);
 check(created[0].columnId === 31, `the item is in column ${created[0].columnId}, not the completed column 31`);
 check(created[0].projectKey === "APIPE" && created[0].title === child.title && created[0].description === child.body, "the project, title or body was not given to create_issue");
+check(reads.includes(Number(reply.id)), "the new item was not read back with get_issue");
 
 // 2. The tool's run gives the same reply for the same call, through the access table's entry for store_create_node.
 const tool = storeTool("store_create_node");
@@ -93,11 +107,19 @@ check((await errorOf(storeWith().createChildNode("966", child))) !== null, "a pr
 check(created.length === before, "a project with no completed column still created an item");
 projectColumns = allColumns;
 
-// 4. An item that comes back without its parent is an orphan: the adapter refuses it and names the item.
-dropParentInReply = true;
+// 4. The read-back shows no parent: the item is an orphan. The adapter refuses it and names the item.
+readBackParent = null;
 const orphan = await errorOf(storeWith().createChildNode("966", child));
-dropParentInReply = false;
-check(orphan !== null && /orphan/.test(orphan.message), `an item that came back without its parent was not reported as an orphan: ${orphan?.message}`);
+readBackParent = undefined;
+const orphaned = created[created.length - 1];
+check(orphan !== null && /orphan/.test(orphan.message) && orphan.message.includes(String(orphaned.id)), `an item whose read-back shows no parent was not reported as an orphan naming it: ${orphan?.message}`);
+
+// 5. The read-back fails after the create: the call fails and names the item, so a caller finds it instead of creating another.
+readBackFails = true;
+const unread = await errorOf(storeWith().createChildNode("966", child));
+readBackFails = false;
+const made = created[created.length - 1];
+check(unread !== null && unread.message.includes(String(made.id)), `a failed read-back did not name the item it created: ${unread?.message}`);
 console.log("tracker: store_create_node returns the new item's key, under the node, in the completed column");
 JS
 

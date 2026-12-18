@@ -38,6 +38,7 @@ type McpIssue = {
   labelIds?: McpId[];
   columnId?: McpId | null;
   initiativeId?: McpId | null;
+  createdAt?: string | null;
 };
 type McpList<T> = T[] | { issues?: T[]; items?: T[]; results?: T[]; documents?: T[] };
 type McpProject = {
@@ -187,8 +188,17 @@ export function itsaplanStore({
     initiative: row.initiativeId === null || row.initiativeId === undefined ? null : String(row.initiativeId),
   });
 
-  /** One page of issues for list_issues: at most 500, so `complete` is false at the cap. */
+  /** The most issues one list_issues call returns. */
   const LIMIT = 500;
+  /** The pages one listing reads before it stops and reports `complete: false`. */
+  const MAX_PAGES = 200;
+  /**
+   * Every issue that matches the filter. list_issues returns at most LIMIT rows and has no cursor, so the listing is
+   * read in pages sorted by creation, newest first. Each page after the first asks for the issues created before the
+   * oldest one read so far. createdTo is exclusive, so the bound is one millisecond past that instant, which keeps any
+   * other issue created in the same millisecond. A page that is not full is the last. `complete` is false only when a
+   * page cannot move the bound (every issue in it shares one millisecond) or the page cap is reached.
+   */
   async function listIssueRows(filter: { labels?: string[]; includeArchived?: boolean; parent?: Id | null }) {
     const labels = await labelsOf();
     const labelIds: string[] = [];
@@ -197,16 +207,44 @@ export function itsaplanStore({
       if (!id) return null; // a label the project does not have matches nothing
       labelIds.push(id);
     }
-    const args: { projectKey: string; limit: number; includeArchived?: "true"; parentId?: number; labelIds?: string } = {
-      projectKey,
-      limit: LIMIT,
-    };
+    const args: {
+      projectKey: string;
+      limit: number;
+      view: "full";
+      sort: "created";
+      dir: "desc";
+      includeArchived?: "true";
+      parentId?: number;
+      labelIds?: string;
+      createdTo?: string;
+    } = { projectKey, limit: LIMIT, view: "full", sort: "created", dir: "desc" };
     if (filter.includeArchived) args.includeArchived = "true";
     if (filter.parent !== undefined && filter.parent !== null) args.parentId = Number(filter.parent);
     if (labelIds.length) args.labelIds = labelIds.join(",");
-    let rows = asList<McpIssue>(await mcp<ListBody<McpIssue>>("list_issues", args));
-    if (filter.parent !== undefined) rows = rows.filter((r) => idOf(r.parentId) === idOf(filter.parent));
-    return { rows, labels, complete: rows.length < LIMIT };
+    const read: McpIssue[] = [];
+    const seen = new Set<string>();
+    let complete = false;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const batch = asList<McpIssue>(await mcp<ListBody<McpIssue>>("list_issues", args));
+      for (const row of batch) {
+        const key = String(row.id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        read.push(row);
+      }
+      if (batch.length < LIMIT) {
+        complete = true;
+        break;
+      }
+      const oldest = Math.min(...batch.map((row) => Date.parse(row.createdAt ?? "")));
+      if (!Number.isFinite(oldest)) break;
+      const bound = new Date(oldest + 1).toISOString();
+      // ISO timestamps in one format compare as strings. A bound that does not move back is a stall.
+      if (args.createdTo !== undefined && bound >= args.createdTo) break;
+      args.createdTo = bound;
+    }
+    const rows = filter.parent !== undefined ? read.filter((r) => idOf(r.parentId) === idOf(filter.parent)) : read;
+    return { rows, labels, complete };
   }
 
   /** The feed's path for one page: `limit`, then `cursor` (the previous page's nextCursor, as JSON), when there is one. */

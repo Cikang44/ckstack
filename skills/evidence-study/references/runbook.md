@@ -4,9 +4,9 @@ Reproducible recipe. Every command is copy-pasteable. Verified 2026-12-10 agains
 itsaplan instance (its origin is set in `ITSAPLAN_BASE`).
 
 **What this produces.** One parent issue per run, with `[CHARTER]`, `[LEDGER] Facts`,
-`[D1…Dk]`, `[Tn.m]`, `[REPORT]` beneath it, and every fact as an append-only comment on
-`[LEDGER]`. Ends with a validator that fails the run if the report cites a fact that is not
-on the ledger.
+`[D1…Dk]`, `[Tn.m]`, `[REPORT]` beneath it, and every fact either as an append-only comment on
+`[LEDGER]` (the legacy form, §3) or as a child item of `[LEDGER]` (the item form, §3). Ends with a
+validator that fails the run if the report cites a fact that is not on the ledger.
 
 **Drive the server through MCP.** itsaplan exposes a generated toolset at `<base>/api/mcp` —
 248 tools, one per annotated route. Use it in preference to REST: tool names are the server's
@@ -131,7 +131,9 @@ bun skills/store-contract/scripts/inbox.ts wait --lead "$LEAD" --tasks "$TASK_ID
 bun skills/store-contract/scripts/inbox.ts read --lead "$LEAD" --file "$FILE" --to <repo>/WS1.md --project "$ITSAPLAN_PROJECT"
 ```
 
-Then post the facts with the script below.
+Then post the facts with the script below. Without `--as-items` this is the **legacy form**: each
+fact is an append-only comment on `[LEDGER]`. The item form, where each fact is a child item, is
+described after the record-and-acknowledge steps at the end of this section.
 
 ```bash
 scripts/post-facts.js \
@@ -181,6 +183,36 @@ bun skills/store-contract/scripts/inbox.ts ack --lead "$LEAD" --file "$FILE" --n
 `inbox.ts list --lead "$LEAD"` shows each return as `unread` or `read`.
 
 ---
+
+### Item form: facts as child items
+
+`post-facts.js --as-items` (itsaplan only) posts each fact as a **child item** of `[LEDGER]`
+instead of a comment. The store picks the item's column (the completed column), so the writer
+passes none. The title carries the fact's ID; the item is cited by its key.
+
+```bash
+scripts/post-facts.js \
+  --ledger <repo>/LEDGER.md \
+  --extra <repo>/WS1.md \
+  --node "$LEDGER" --store itsaplan --project "$ITSAPLAN_PROJECT" --as-items
+```
+
+- **Title and body.** The title is `F16 — <claim>`. The body carries the `Grade:`, `Sources:`,
+  `Why:`, `Affects:`, `Detail:` and `Cites:` fields the ledger recorded; an empty field is left out.
+- **Citation.** The fact is cited by its key as `F16 [APIPE-539]`, where `APIPE-539` is the item's
+  identifier. A bare `F16` for an item-held fact is a defect in `validate-run.js`, because it has
+  no link to the item. A bare `F16` still counts for a fact held as a comment.
+- **Links.** Each key in the fact's `Cites:` field gets one `relates` link from the fact's item to
+  that issue (`link_issues`; see [the object model](itsaplan-object-model.md) §2d). A key the store
+  does not hold as an item refuses the fact.
+- **Rerun.** The writer reads the whole ledger tree first, and writes nothing if that read is
+  partial. A rerun creates no item and no link that already exists. A run that stopped after it
+  created an item and before it linked the item is completed by the next run, which finds the item
+  by its title and adds the link, with no second item.
+- **Refusals.** A fact is refused, and nothing is created for it, when it is already on the ledger
+  as a comment, when two or more items hold its ID, when an item holds its ID under another title,
+  or when a `Cites:` key is not an item in the store. The other facts are still written, and the
+  command exits `1`. Entries whose ID is not a fact ID (source entries) are skipped.
 
 ## 4. Write the report and link the decisions
 
@@ -235,7 +267,9 @@ bun skills/evidence-study/scripts/validate-run.js \
 
 Checks: root exists and has no parent · exactly one `[CHARTER]`/`[LEDGER]` (and `[REPORT]`,
 unless the report is a doc) · no duplicate fact IDs · **every fact the report and the map cite
-exists as a comment** · every `[Dk]` carries a `[LEDGER]` pointer comment · with `--map-doc`:
+exists as a ledger comment or item**, and a keyed `F16 [KEY]` names the item that holds it, with
+a bare `F16` a defect for an item-held fact · every `[Dk]` carries a `[LEDGER]` pointer comment ·
+with `--map-doc`:
 the register has a row per `[Dk]` and no extra row, every status is one of `proposed`,
 `accepted`, `superseded`, `open`, and a superseded row names `replaced by Dn`.
 
@@ -260,9 +294,11 @@ reports success while doing the wrong thing.
 
 ## 7. Known limits
 
-- **Project issues are returned flat, with no parent filter.** A 500-issue project reports
-  500 rows regardless of nesting. The tree is for ownership and lifecycle, **not** for
-  de-cluttering a board. This is why facts are comments, not children.
+- **Project issues are returned flat unless filtered.** `parentId` returns one item's children, but
+  nothing excludes children from a list: a 500-issue project reports 500 rows regardless of nesting.
+  A top-level view is built by the reader ([object model](itsaplan-object-model.md) §2c). The tree
+  is for ownership and lifecycle, **not** for de-cluttering a board. This is the reason the legacy form keeps facts as
+  comments, not children.
 - **The issue list's cap above 100 rows is unmeasured, and it cannot be paged** (see trap 2). The
   only cap test covered `list_issues_all_projects` (500 rows at `limit=500`). The per-project and
   feed caps were not measured above 100, so a project with more than 100 issues may under-report

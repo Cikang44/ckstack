@@ -138,9 +138,10 @@ each study's root, ledger and map, so that no study has to be found by scanning 
 
 **Which store object each of these becomes is not a judgement call.** The store contract
 (`../store-contract/references/store-contract.md`) says it in product-neutral terms: facts are append-only notes on one
-`[LEDGER]` node, not nodes. One node per fact puts every fact on the board, and a tracker with no
-parent filter cannot hide them. The itsaplan adapter reference names the same objects as itsaplan
-issues and comments. Grade axes are labels applied once to `[LEDGER]` plus the text of each fact note.
+`[LEDGER]` node, not nodes. One node per fact puts every fact on the board, and a project list shows
+children unless the reader filters them out ([`itsaplan-object-model.md`](references/itsaplan-object-model.md) §2c). The itsaplan adapter reference names
+the same objects as itsaplan issues and comments, and gives both fact forms: a comment (the legacy form) or a
+child item (see *The fact ledger*). Grade axes are labels applied once to `[LEDGER]` plus the text of each fact note.
 
 **Task brief template** — every task gets all seven, or the subagent will invent scope:
 
@@ -227,6 +228,18 @@ Affects        = D1, D4, …
 Falsifiers     = what evidence would overturn this (deep and above)
 Detail         = arithmetic, caveats, the exact wording that matters
 ```
+
+**Where a fact lives on itsaplan.** There are two forms; the writer uses the one you ask for.
+
+- **Legacy form (the default): a comment on `[LEDGER]`.** The comment's body opens with the fact's ID,
+  and the fact is cited as `F16`.
+- **Item form (`post-facts.js --as-items`): a child item of `[LEDGER]`.** The item's title opens with
+  the ID (`F16 — claim`). The fact is cited by its key as `F16 [APIPE-539]`, where the key is the item's
+  identifier, and a bare `F16` for an item-held fact is a defect. Each issue the fact's `Cites` field
+  names gets one `relates` link from the item.
+
+Both forms are rerun-safe: an existing fact, item or link is not created again. The commands and the
+refusal rules are in [`references/runbook.md`](references/runbook.md) §3.
 
 **Two axes, filled from different evidence.** This is the change that matters most in v2.
 

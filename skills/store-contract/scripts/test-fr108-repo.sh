@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Oracle for FR-108 (S-006; DEC-001, DEC-005): only the shared store daemon reads the tracker key, and no session is given
 # it or its value. Checks: (1) the programs in the repo that open a key file or read an ITSAPLAN key variable are the store
-# daemon and the itsaplan bridge, and no other. The daemon must be found (a positive control for the detector). The bridge
+# daemon and the itsaplan bridge, and no other, except the FR-129 no-key oracle named below. The daemon must be found (a positive control for the detector). The bridge
 # is a known reader whose owner step, S-006, is outside this slice. (2) The sentinel check, scripts/test-key-not-printed.sh,
 # passes. This script reads no key file.
 set -u
@@ -13,6 +13,9 @@ expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fai
 
 daemon_path="skills/store-contract/scripts/store-daemon.ts"
 bridge_path="skills/store-contract/scripts/itsaplan-mcp-bridge.ts"
+# The FR-129 no-key oracle is a test, not a reader: it names the key variable in order to check that no CLI reads it. It is
+# allowed by name here (owner decision, 2026-12-22: allowlist the oracle). Any other program that names the variable fails.
+allowed_test_path="skills/store-contract/scripts/test-cli-no-key.sh"
 
 # A program opens a key file when it reads a path that names a key, or reads an ITSAPLAN key variable when it names one.
 # This script is left out, since it spells out those patterns.
@@ -29,10 +32,12 @@ while IFS= read -r file; do
   case "$file" in
     "$daemon_path") saw_daemon=1 ;;
     "$bridge_path") ;;
+    "$allowed_test_path") ;;
     *) unexpected+=("$file") ;;
   esac
 done <<< "$readers"
 echo "  $bridge_path: a known reader, owner step S-006, outside this slice"
+echo "  $allowed_test_path: an allowed test that names the variable to check it is not read (FR-129 oracle)"
 
 found_daemon() { [ "$saw_daemon" -eq 1 ]; }
 expect "the detector finds the store daemon, which reads its key file (positive control)" found_daemon

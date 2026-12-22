@@ -8,7 +8,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 frame="$tmp/frame.md"
 cat > "$frame" <<'FRAME'
-# FR-012 — Boundary checks for conductor and ck-deliver
+# FR-012 — Boundary checks for ck-deliver
 
 Requirement id: FR-012
 Problem: A fixture frame for the ck-deliver boundary oracle.

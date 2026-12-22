@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# FR-114 (S-012; T-013): the conductor routes each task with inbox_route. A route with a free slot returns started, and the
-# conductor starts the worker; a route above the lead's limit returns queued. When a return frees a slot, inbox_promote starts
-# the oldest queued task, and the conductor starts its worker. The conductor's SKILL.md names the three calls, and each
-# specialty has a profile that names it. The rest of the conductor's text is checked by review.
+# FR-114 (S-012; T-013): a lead routes each task with inbox_route. A route with a free slot returns started, and the lead
+# starts the worker; a route above the lead's limit returns queued. When a return frees a slot, inbox_promote starts the
+# oldest queued task, and the lead starts its worker. The inbox reference (references/inbox.md) names the three calls, and
+# each specialty has a profile that names it. The rest of the procedure is checked by review.
 set -u
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
-skill="$here/skills/conductor"
+skill="$here/skills/store-contract"
 tmp="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
@@ -57,14 +57,14 @@ expect "after the return, inbox_promote starts the queued task L3" body_is "$rep
 rpc store_list_notes "{\"store\":$store,\"nodeId\":\"L3\"}"
 expect "L3's latest note says state=running for qa-1, so its worker is started" body_is "$reply" "v['notes'][-1]['body'] == 'routed: worker=qa-1 lead=lead-c specialty=qa state=running'"
 
-# (3) Each specialty has a profile in skills/conductor/profiles/, and the profile names its specialty.
+# (3) Each specialty has a profile in skills/store-contract/profiles/, and the profile names its specialty.
 expect "the engineer profile exists and names the specialty engineer" profile_names engineer
 expect "the qa profile exists and names the specialty qa" profile_names qa
 
-# (4) The conductor's SKILL.md names the three calls the launch uses.
-expect "SKILL.md names inbox_route" grep -q "inbox_route" "$skill/SKILL.md"
-expect "SKILL.md names inbox_promote" grep -q "inbox_promote" "$skill/SKILL.md"
-expect "SKILL.md names inbox_wait" grep -q "inbox_wait" "$skill/SKILL.md"
+# (4) The inbox reference names the three calls the launch uses.
+expect "the inbox reference names inbox_route" grep -q "inbox_route" "$skill/references/inbox.md"
+expect "the inbox reference names inbox_promote" grep -q "inbox_promote" "$skill/references/inbox.md"
+expect "the inbox reference names inbox_wait" grep -q "inbox_wait" "$skill/references/inbox.md"
 
 [ "$fails" -eq 0 ] && { echo "inbox launch oracle passed"; exit 0; }
 echo "FAIL: $fails check(s) failed"

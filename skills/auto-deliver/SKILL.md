@@ -199,7 +199,7 @@ on it. An answer taken from a recommendation carries the flag `proceeding on rec
 
 ## Not built yet
 
-- The orchestrator's wait-with-deadline and stop are not built in the conductor, so a run stops on its budget, its
+- The orchestrator's wait-with-deadline and stop are not built, so a run stops on its budget, its
   step cap or a refusal. It is not stopped from outside.
 - The oracle hash check in step 4 and step 5 is performed by the orchestrator by hand. No script enforces it.
 - The tier rule and the `Tier confirmed by:` line are the orchestrator's by design. Whether the rule matches the

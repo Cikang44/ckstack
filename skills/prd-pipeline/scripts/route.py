@@ -8,7 +8,7 @@ factory-router skill lists them). It prints one JSON object:
   {"action": "invoke" | "ask" | "stop", "skill": name or null, "reason": str,
    "question": str or null, "options": [str]}
 
-It never invokes anything itself. A conductor or a human acts on the answer. It never names a
+It never invokes anything itself. A caller or a human acts on the answer. It never names a
 study skill as an invocation: a study disposition is always an ask, so a human commissions it.
 
 Usage: route.py --tier {1,2,3} <feature dir>

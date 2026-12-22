@@ -134,11 +134,10 @@ items — unique identifiers, normative force, verification method, traceability
 permits "no physical documentation, so long as required content is easily available and logically
 organized". The content is mandatory; the document is not.
 
-## Conductor: how this stage runs
+## Run rules: how this stage runs
 
-The conductor's behaviour is the same at every stage: the trigger, one run per item, the command
-table, the comment convention, and who may write. It is defined once, in the `conductor` skill
-(`skills/conductor/SKILL.md`). Read it there; do not restate it.
+The run rules are the same at every stage: the trigger, one run per item, the command
+table, the comment convention, and who may write. They are defined once, in [factory-router](../factory-router/SKILL.md#run-rules). Read them there; do not restate them.
 
 Stage-specific, and only what differs here: the stage's output is a file in the repository
 (`spec.md`, `plan.md` or `tasks.md`), referenced from the item by path (invariant C9).

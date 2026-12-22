@@ -1,6 +1,6 @@
 ---
 name: store-select
-description: Choose the study or tracker store for this session, once, before any skill reads or writes it. Use at the start of any session that will use the study store (evidence-study, study-review, study-synthesis, ck-ship, ck-deliver, tasks-to-mvp, conductor, skill-evolution). Asks the user to pick itsaplan (with a project key) or a file store (with a folder), and makes that choice the store for every call in the session.
+description: Choose the study or tracker store for this session, once, before any skill reads or writes it. Use at the start of any session that will use the study store (evidence-study, study-review, study-synthesis, ck-ship, ck-deliver, tasks-to-mvp, skill-evolution). Asks the user to pick itsaplan (with a project key) or a file store (with a folder), and makes that choice the store for every call in the session.
 ---
 
 # Choose the store

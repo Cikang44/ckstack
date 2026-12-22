@@ -90,13 +90,13 @@ If the task will be executed by an agent, include:
 
 These are contracts, not advice. Put them in the task, not in a document the agent may not read.
 
-## Conductor: how this stage runs
+## Run rules: how this stage runs
 
-The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
-who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
+The run rules — trigger, states, labels, the command table, the comment convention and
+who may write — are identical at every stage and are defined once, in [factory-router](../factory-router/SKILL.md#run-rules). Read them there; do not restate them.
 
 Stage-specific, and only what differs at this stage: this is the stage that creates tracker sub-
-issues, one per task. The conductor does not know what a task is; the issue is a projection of a
+issues, one per task. The tracker does not know what a task is; the issue is a projection of a
 line in `tasks.md`, not its source.
 
 ## Self-check

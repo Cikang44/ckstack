@@ -349,10 +349,10 @@ at low case count as the harness working, not failing.
 | Commissioning a study to pick this change's oracle | A code-reading question; the study outlives the slice |
 | Gold-plating the oracle | Partial state reveals nearly as many failures, for far less |
 
-## Conductor: how this stage runs
+## Run rules: how this stage runs
 
-The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
-who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
+The run rules — trigger, states, labels, the command table, the comment convention and
+who may write — are identical at every stage and are defined once, in [factory-router](../factory-router/SKILL.md#run-rules). Read them there; do not restate them.
 
 Stage-specific, and only what differs at this stage: `done` is projected only when a merge is
 observed. A merge you perform is the observation; an approval without a merge claims shipped work

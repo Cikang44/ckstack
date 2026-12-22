@@ -114,7 +114,7 @@ This is the one control that does not degrade gracefully. No role merges and no 
 protected branch. A human reads the diff and the criterion checks, and merges.
 
 **Acceptance is not completion, and the board now says so.** When the reviewer accepts, the
-conductor parks the run in review, not in Done. `Done` is
+run parks in review, not in Done. `Done` is
 written only when a merge is observed: an approval on the item, or a forge webhook if one is wired. A run that waits past the route's merge window fails with `no merge observed`
 rather than sitting live forever.
 
@@ -165,12 +165,12 @@ $0.40–1.20 at standard frontier rates, so ~100 items is $40–120/month. **Rev
 constraint** — at 30–60 minutes per accepted change, 100 items is 50–100 hours. Budget reviewer
 capacity, and split tasks until each is reviewable in one sitting.
 
-## Conductor: how this stage runs
+## Run rules: how this stage runs
 
-The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
-who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
+The run rules — trigger, states, labels, the command table, the comment convention and
+who may write — are identical at every stage and are defined once, in [factory-router](../factory-router/SKILL.md#run-rules). Read them there; do not restate them.
 
-Stage-specific, and only what differs at this stage: it drives the conductor's `run` command. `done` is projected only
+Stage-specific, and only what differs at this stage: it drives the `run` command. `done` is projected only
 when a merge is observed, and no role holds the tracker token, pushes, or merges — the worker's
 authority ends at a commit on its worktree branch.
 

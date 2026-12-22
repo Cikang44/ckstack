@@ -168,13 +168,13 @@ You can assert these; you cannot verify them:
 Route these to the human as explicit questions rather than verdicts. A reviewer that asserts
 "this is correct" about intent has overstepped and taught the human to stop reading.
 
-## Conductor: how this stage runs
+## Run rules: how this stage runs
 
-The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
-who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
+The run rules — trigger, states, labels, the command table, the comment convention and
+who may write — are identical at every stage and are defined once, in [factory-router](../factory-router/SKILL.md#run-rules). Read them there; do not restate them.
 
 Stage-specific, and only what differs at this stage: nothing. This review runs on an artefact file;
-it does not drive the conductor.
+it does not drive a run.
 
 ## Order of work
 

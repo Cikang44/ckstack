@@ -133,7 +133,7 @@ are the source; `scripts/vocabulary.ts` reads the block.
 | `backlog` | Backlog | not yet ready to start |
 | `todo` | Todo | ready to start |
 | `in-progress` | In Progress | a run or a person is working on it |
-| `done` | Done | finished; only after a merge, or a done test and its result (conductor C11) |
+| `done` | Done | finished; only after a merge, or a done test and its result (run rules, factory-router) |
 | `canceled` | Canceled | stopped without finishing |
 
 The decision register's statuses (`proposed`, `accepted`, `superseded`, `open`) are a separate vocabulary,

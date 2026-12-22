@@ -49,12 +49,44 @@ Every `ask` carries at least two options and one recommended option with a reaso
 
 In an auto-deliver or orchestrated run, an `ask` that is not human-only proceeds on its recommendation, and the item records it as "proceeding on recommendation". Human-only asks stop in any mode and never proceed on a recommendation. The human-only asks are a tier confirmation, a study commission (every study ask), and any change to a skill or its gates.
 
-## The conductor
+## Run rules
 
-The conductor does not call this skill yet. Its T3 Code runtime mapping is partial (see the
-`conductor` skill, `references/t3-code.md`): the CLI transport is chosen, the wait-with-deadline poll
-is not built, and the permission path is dropped. Until the conductor calls this router, a human or
-an agent runs the command above.
+The run rules are identical at every factory stage. The stage skills (ck-ship, prd-pipeline, prd-authoring, prd-to-spec,
+spec-to-plan, plan-to-tasks, review-spec-plan, spec-evolution, review-code, tasks-to-mvp) cite this section and do not
+restate it.
+
+- **Trigger.** A run starts only from an explicit trigger on the item. The run's own writes never start one.
+- **One run per item.** At most one live run per item and mode. A second request on a live item is a steer to that run,
+  and the reply says so.
+- **Answers are on the item.** A research finding or an answer is a comment on the item. An answer that stays in the
+  requester's context is invisible to the board and to the next agent.
+- **Only the store writes external state.** A role returns a report and stops. Every external write is idempotent on a
+  stable id, so a repeated write is one record.
+- **Comment convention.** Each role turn posts one comment headed `[role:<role>][run:<run>][seq:<n>]`, so a flat stream
+  can be ordered and deduplicated.
+- **Cancel, never delete.** Stop a run by cancelling it. Never stop one by deleting the item.
+- **Artefacts live in the repository.** Specs, plans and deltas are files, referenced from the item by path. The item body
+  belongs to the person who wrote the requirement.
+- **Acceptance is not completion.** An accept parks the run in review. An item reaches Done only when a merge is observed,
+  or a done test and its result are recorded.
+- **Unapplied labels are logged, not fatal.** Check the log before assuming a label applied.
+
+These rules are prose. The boundary check `check-boundary.ts --skill ck-ship|tasks-to-mvp|skill-evolution` checks that each
+finished step left its store record. It does not check how a run behaved.
+
+### Commands
+
+| Command | Meaning | Writes to the tracker |
+|---|---|---|
+| `ask` | one answer on the item; no code change | a reply comment |
+| `research` | plan and fan out researchers; post the finding | a finding comment; no diff |
+| `run` | change code for the item, in its own worktree on its own branch | comments and state |
+| `steer` | add guidance to a live run | a "steering queued" comment |
+| `cancel` | stop a live run | a state comment |
+
+Choose by cost. `ask` and `research` produce no diff and are cheap. `run` is the only command that writes code. Use
+`research` for "investigate", "compare" or "how does X work", and never answer those from your own context. The topic must
+be a question, not a task: "Where is retry backoff configured?" works, and "Make retries work" is a `run`.
 
 ## Oracle
 

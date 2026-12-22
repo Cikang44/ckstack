@@ -13,7 +13,7 @@ two local edits that are safe to repeat. Everything else is printed as a `todo` 
 | Skill | Needs |
 |---|---|
 | store-select | A store chosen for the session. It asks; it has no default. |
-| store-contract, evidence-study, study-review, study-synthesis, conductor | The chosen store. For itsaplan: the pinned contract and a key file. No skill reads or prints the key. |
+| store-contract, evidence-study, study-review, study-synthesis | The chosen store. For itsaplan: the pinned contract and a key file. No skill reads or prints the key. |
 | auto-deliver | Git worktrees and an integration branch. `node_modules/` in `.gitignore`, or the size gate fails. `bun install --frozen-lockfile` in each worktree. |
 | ck-deliver | `bun` for `check-boundary.ts`, and `specs/<feature>/`. |
 | prd-pipeline, prd-to-spec, spec-to-plan, plan-to-tasks, factory-router | `python3` for `chain.py` and `route.py`, and `specs/<feature>/`. |

@@ -176,13 +176,13 @@ both pass review". It is a review question, not a lint rule:
 | Deleting stale tasks | Loses the record of what was built against the old intent |
 | Renaming a requirement with a changed body | Name-keyed consumers silently lose the old content |
 
-## Conductor: how this stage runs
+## Run rules: how this stage runs
 
-The conductor's behaviour — trigger, states, labels, the command table, the comment convention and
-who may write — is identical at every stage and is defined once, in the `conductor` skill. Read it there; do not restate it.
+The run rules — trigger, states, labels, the command table, the comment convention and
+who may write — are identical at every stage and are defined once, in [factory-router](../factory-router/SKILL.md#run-rules). Read them there; do not restate them.
 
 Stage-specific, and only what differs at this stage: an amendment is a new artefact version, so
-`trace` and `lock` decide whether the run is still valid; the conductor sees only a state change.
+`trace` and `lock` decide whether the run is still valid; the tracker sees only a state change.
 
 ## Handoff
 

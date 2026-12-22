@@ -20,7 +20,6 @@ skills/
   ck-ship/            framed issue -> merged oracle-verified commit
   ck-deliver/         prompt -> merged commit, hands off, human final decision
   factory-router/     reads artefacts, names the next skill
-  conductor/          tracker work item -> agent run, board kept honest
 ```
 
 ## Scope

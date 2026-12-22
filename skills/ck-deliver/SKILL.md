@@ -16,7 +16,7 @@ Scripts, from the repo root: `skills/ck-deliver/scripts/`. When installed they a
 
 1. **Intake.** `python3 skills/ck-deliver/scripts/intake.py classify "<prompt>"`.
    - `task`: go on.
-   - `question`: answer it on the item through the conductor (`ask` or `research`). Do not deliver it.
+   - `question`: answer it on the item (the `ask` or `research` command, factory-router, Run rules). Do not deliver it.
    - `study`: ask a human. Never start a study from here.
    - `unclear`: ask the requester one question.
 2. **Frame.** Draft the frame in a file: requirement id, problem, non-goals, one success measure, blast
@@ -80,7 +80,7 @@ These are the owner's decisions, and they belong here, not in `ck-ship`.
 
 ## Not built yet
 
-The conductor does not call this skill. The runtime pieces (waiting with a deadline, stopping a run) are
+Nothing calls this skill automatically. The runtime pieces (waiting with a deadline, stopping a run) are
 not built, so a run is not stopped by this skill; it stops when the retry budget is spent. There is no
 cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 and 2 and `tasks-to-mvp` at tier 3.
 
@@ -94,7 +94,7 @@ cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 a
 
 ## Store
 
-The frame, the attempts and the merge packet are files in the repo (`specs/<feature>/`), and they are the driver's state. The item's status and merge result go to the tracker through the conductor. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
+The frame, the attempts and the merge packet are files in the repo (`specs/<feature>/`), and they are the driver's state. The item's status and merge result go to the tracker through the store. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
 
 Boundary check, run before the feature is reported done: `bun skills/store-contract/scripts/check-boundary.ts --skill ck-deliver --feature-dir specs/<feature>`.
 

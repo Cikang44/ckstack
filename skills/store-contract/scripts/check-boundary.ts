@@ -4,15 +4,13 @@
  * that skipped the record fails here. Reads through the store contract; writes nothing.
  *
  *   check-boundary.ts --skill ck-deliver --feature-dir <specs/feature>   (files, not the store)
- *   check-boundary.ts --skill ck-ship|tasks-to-mvp|skill-evolution|conductor --item <nodeId> [--state <state>]
+ *   check-boundary.ts --skill ck-ship|tasks-to-mvp|skill-evolution--item <nodeId> [--state <state>]
  *   Every label on the item and its direct children, and the state if given, must be in the vocabulary (store contract, section 6). [--store files --store-dir DIR | --store itsaplan ...]
  *
  * Rules:
  *   ck-ship           the item's title names its FR id; a note starts "Oracle:"; a note starting "Done:" needs a "Merged:" note
  *   tasks-to-mvp      the item has a note starting "Verification:" and one starting "Review:"
  *   skill-evolution   the cycle has at least one child labelled evolve-fact, and a note starting "Result:"
- *   conductor         every role-turn comment has the head [role:][run:][seq:], no two share a run and seq (C5, C6);
- *                     a note starting "Done:" needs a "Merged:" note, or a "Done test:" and a "Result:" note (C11)
  * Exit 0: the record is complete. Exit 1: a defect. Exit 2: the store or the item could not be read.
  */
 import { execFileSync } from "node:child_process";
@@ -176,7 +174,7 @@ if (skill === "ck-deliver") {
   process.exit(0);
 }
 
-const RULES = new Set<string>(["ck-ship", "tasks-to-mvp", "skill-evolution", "conductor"]);
+const RULES = new Set<string>(["ck-ship", "tasks-to-mvp", "skill-evolution"]);
 if (skill === undefined || !RULES.has(skill) || !item) {
   console.error("usage: check-boundary.ts --skill ck-ship|tasks-to-mvp|skill-evolution --item <nodeId> [--store files --store-dir DIR | --store itsaplan ...]");
   process.exit(2);
@@ -229,23 +227,6 @@ try {
   if (skill === "tasks-to-mvp") {
     if (!has(/^Verification:/m)) defects.push("no Verification note");
     if (!has(/^Review:/m)) defects.push("no Review note");
-  }
-  if (skill === "conductor") {
-    const turns = bodies.filter((b) => b.startsWith("[role:"));
-    const heads = new Set<string>();
-    for (const b of turns) {
-      const m = /^\[role:[^\]]+\]\[run:([^\]]+)\]\[seq:(\d+)\]/.exec(b);
-      if (!m) {
-        defects.push(`a role turn has no complete [role][run][seq] head: "${b.slice(0, 40)}"`);
-        continue;
-      }
-      const key = `${m[1]}/${m[2]}`;
-      if (heads.has(key)) defects.push(`a duplicate role turn for run ${m[1]} seq ${m[2]}`);
-      heads.add(key);
-    }
-    if (has(/^Done:/m) && !has(/^Merged:/m) && !(has(/^Done test:/m) && has(/^Result:/m))) {
-      defects.push("Done is recorded with no Merged note and no Done test and Result");
-    }
   }
   if (skill === "skill-evolution") {
     const children = (await store.listNodes({ parent: String(item), labels: ["evolve-fact"] })).nodes;

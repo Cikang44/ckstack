@@ -21,15 +21,16 @@ assumes a store (store rules, "Choosing the store"). The protocol does not chang
 | **Scope** | A bounded set of studies: a project, a directory | every read is scoped | the run's container; `--project` (itsaplan) or `--store-dir` (files) |
 | **Node** | An addressable item with a stable id, a title, an optional parent and a body | ids are opaque strings; the parent relation is a tree | the study root, charter, ledger, report pointer, decisions, tasks |
 | **Role tag** | The bracketed prefix of a node's title: `[STUDY]`, `[CHARTER]`, `[LEDGER]`, `[REPORT]`, `[Dk]`, `[Tn.m]`, `[WSn]`, `[DEFERRED]`, `[REVIEW]`, `[SYNTHESIS]`, `[LEDGER-MERGE]` | a convention, so it survives any store | the validator finds scaffolding by tag |
-| **Note** | An append-only remark on a node: id, body, `replyTo`, `createdAt` | never edited, never deleted once it carries a fact | comments on the ledger and on decisions |
-| **Fact** | A note on the `[LEDGER]` node whose body begins with its id (`**F1.7** …`) | the id is the first token; bodies are markdown | the unit of evidence; every citation resolves to one |
+| **Note** | An append-only remark on a node: id, body, `replyTo`, `createdAt` | never edited, never deleted once it carries a fact | comments on decisions and tasks; on the ledger only in the legacy form |
+| **Fact** | A child node of the `[LEDGER]` node whose title begins with its id (`F1.7 — …`), linked to each node its `Cites` field names. The legacy form is a note on `[LEDGER]` whose body begins with its id (`**F1.7** …`) | the id is the first token; a citation names the node that holds the fact: a bare id for a legacy note, the node's key for a child node | the unit of evidence; every citation resolves to one |
 | **Pointer** | A note on a `[Dk]` node containing `[LEDGER]` | a decision names where its evidence is | checked by the validator |
 | **Document** | Versioned text with an id, a title and an optional parent. The parent is a document or null: documents form a tree, as nodes do | writes compare the version they read | the study map, its register, and the report (a child of the map) |
 | **Register** | A `## Decision register` table in the map document: ID, Question, Outcome, Status, Basis | status is one of `proposed`, `accepted`, `superseded`, `open`; a superseded row names `replaced by Dn` | the one place a decision's state is read |
 | **Report** | The deliverable: a document that is a child of the map, or the body of a `[REPORT]` node | cites facts by id | checked for citations against the ledger |
 
-**Supersession, not edit.** A correction is a new note plus a reply on the note it corrects. Nothing
-that carries a fact is edited in place. A decision changes status by a new register row.
+**Supersession, not edit.** A correction to a legacy fact is a new note plus a reply on the note it corrects. Nothing
+that carries a fact is edited in place. A fact held as an item has no supersession yet: a changed claim under an
+existing ID is refused, and nothing is superseded (not built). A decision changes status by a new register row.
 
 ## 2. Operations
 
@@ -40,7 +41,7 @@ The operations below are the whole surface a tool may use. `study-store.ts` impl
 | `listNodes()` | `{ nodes: [{id, identifier, title, parent, state, initiative}], complete }` | the scope's nodes, flat; `parent` is an id or null; `identifier` is the store's human key (itsaplan `PROJ-93`) or null where the store has none; `state` is one of the states in section 6, or null where the store has none; `initiative` is the id of the initiative the node belongs to, or null. An initiative groups delivery items; it is not a parent, so a node in an initiative still has its own parent (or none) |
 | `readNode(id)` | `{ id, title, parent, body }` | the body is read by id, never from a list row |
 | `listNotes(nodeId)` | `{ notes: [{id, body, replyTo, createdAt}], complete }` | every note on the node, not a page of them |
-| `appendNote(nodeId, body, {replyTo})` | `{ id }` | the only write a fact needs |
+| `appendNote(nodeId, body, {replyTo})` | `{ id }` | the write for a note: a finding, a review, a pointer, and a fact in the legacy form. A fact item is not a note: it is written with `createChildNode` and `linkNodes` (below) |
 | `listDocuments()` | `{ documents: [{id, title, parent}], complete }` | |
 | `readDocument(id)` | `{ id, title, parent, text, version }` | |
 | `writeDocument(id, text, version)` | `{ version }` | refuses a stale `version` |

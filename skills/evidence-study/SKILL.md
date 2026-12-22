@@ -137,11 +137,13 @@ names its replacement (`replaced by D4`). Across the project, keep one study ind
 each study's root, ledger and map, so that no study has to be found by scanning node titles.
 
 **Which store object each of these becomes is not a judgement call.** The store contract
-(`../store-contract/references/store-contract.md`) says it in product-neutral terms: facts are append-only notes on one
-`[LEDGER]` node, not nodes. One node per fact puts every fact on the board, and a project list shows
-children unless the reader filters them out ([`itsaplan-object-model.md`](references/itsaplan-object-model.md) §2c). The itsaplan adapter reference names
-the same objects as itsaplan issues and comments, and gives both fact forms: a comment (the legacy form) or a
-child item (see *The fact ledger*). Grade axes are labels applied once to `[LEDGER]` plus the text of each fact note.
+(`../store-contract/references/store-contract.md`) says it in product-neutral terms: a fact is a child node of the
+`[LEDGER]` node, linked to the nodes its `Cites` field names; in the legacy form it is a note on `[LEDGER]`. The itsaplan
+adapter reference ([`itsaplan-object-model.md`](references/itsaplan-object-model.md)) names the same objects as itsaplan
+issues and comments, and gives both forms (see *The fact ledger*). **The cost of the item form:** a fact item is a row in
+the project's flat issue list. A `parentId` filter returns one item's children, but nothing excludes children from the list
+(§2c and §3 of the reference), so a ledger of 186 facts adds 186 rows beside the work. That cost was accepted with DEC-001.
+The grade is text, the `Grade:` line of the item body; the `prov:*` and `sup:*` labels are not applied to items (not built).
 
 **Task brief template** — every task gets all seven, or the subagent will invent scope:
 
@@ -193,7 +195,7 @@ finding.
 (at most 45000 ms; a pending result says `call inbox_wait again`). For each return it lists, in this order:
 
 1. Save the text: `inbox.ts read --lead <leadId> --file <file> --to WS<n>.md`.
-2. Record it: `post-facts` posts the WS file's facts to the ledger, unchanged. Then the lead appends one
+2. Record it: `post-facts` posts the WS file's facts to the ledger, unchanged (with `--as-items` for a new run, see *The fact ledger*). Then the lead appends one
    note to the task node with `store_append_note`, naming the return's file, and takes the note's `id`.
 3. Only then acknowledge it: `inbox.ts ack --lead <leadId> --file <file> --note <noteId>`. The daemon refuses
    the ack unless the note is on the task node, and an unacknowledged return stays unread in
@@ -216,7 +218,7 @@ read for whether it *supports* the claim.
 
 ## The fact ledger
 
-One item per **decision-relevant** claim. Not per search result.
+One item per **decision-relevant** claim. Not per search result. The ledger records each fact in this shape:
 
 ```
 Title          = the claim itself, one sentence (not "T2.1: sandbox notes")
@@ -229,19 +231,24 @@ Falsifiers     = what evidence would overturn this (deep and above)
 Detail         = arithmetic, caveats, the exact wording that matters
 ```
 
-**Where a fact lives on itsaplan.** There are two forms; the writer uses the one you ask for.
+**What the item body holds.** On itsaplan the writer posts a fact as a child item titled `F16 — <claim>`. Its body
+holds one line per field the writer has, and an empty field is left out: `Grade`, `Sources` (the ledger's `Sources` field as written, so a quote is in it only if the ledger put one
+there), `Why`, `Affects`, `Detail`, and `Cites` (the issue keys the fact cites). `Provenance` and `Support` are not written as fields. The writer reads one grade from the ledger's `Grade` or `Provenance` line and writes it as
+`Grade`. No script reads `Support`. `Falsifiers` and `Volatile` are not written for items (not built).
 
-- **Legacy form (the default): a comment on `[LEDGER]`.** The comment's body opens with the fact's ID,
+**Where a fact lives on itsaplan.** There are two forms, and the writer uses the one you ask for.
+
+- **Legacy form (no `--as-items` flag): a comment on `[LEDGER]`.** The comment's body opens with the fact's ID,
   and the fact is cited as `F16`.
-- **Item form (`post-facts.js --as-items`): a child item of `[LEDGER]`.** The item's title opens with
-  the ID (`F16 — claim`). The fact is cited by its key as `F16 [APIPE-539]`, where the key is the item's
-  identifier, and a bare `F16` for an item-held fact is a defect. Each issue the fact's `Cites` field
-  names gets one `relates` link from the item.
+- **Item form (`post-facts.js --as-items`, the form for a new run): a child item of `[LEDGER]`.** The item's title opens
+  with the ID (`F16 — claim`). The fact is cited by its key as `F16 [APIPE-539]`, where the key is the item's
+  identifier, and a bare `F16` for an item-held fact is a defect. Each issue named in the fact's `Cites` field gets one `relates` link from the item.
 
 Both forms are rerun-safe: an existing fact, item or link is not created again. The commands and the
 refusal rules are in [`references/runbook.md`](references/runbook.md) §3.
 
-**Two axes, filled from different evidence.** This is the change that matters most in v2.
+**Two axes, filled from different evidence.** This is the change that matters most in v2. Neither axis is written as
+a field on an item (see *What the item body holds*).
 
 | `Provenance` | Means |
 |---|---|
@@ -276,8 +283,9 @@ Why two fields, not one letter:
 has low reliability regardless of rubric quality; the written reason is the audit trail.
 
 **Volatile facts** — pricing, quotas, limits, preview/GA status, region availability, repo
-activity — get a `volatile` label and a **re-verify date**. Give one to any fact whose truth
-could change, not only the ones you guessed are volatile.
+activity — get a **re-verify date**. Give one to any fact whose truth could change, not only the
+ones you guessed are volatile. A legacy comment carries it as a `Volatile:` line. For an item the
+`volatile` label and the date are **not built**: no script applies either.
 
 **Record the search flow, cheaply.** In the charter, keep a running count of sources
 consulted with **the date each was last searched**, and the counts at each stage: found →
@@ -361,9 +369,12 @@ replacement, and comment on what changed. Silent correction destroys the audit t
 indistinguishable from having been wrong all along without noticing.
 
 Keep IDs **sequential and monotonic**; never reuse one. When fact B supersedes fact A, write the
-back-reference in **both** records — the pointer in A is the one humans forget. On a tracker,
-that means a **new comment** on B plus a **reply** on A: never an edit, since a body edit leaves
-no trace that anything was corrected.
+back-reference in **both** records — the pointer in A is the one humans forget. For a legacy fact
+held as a comment on a tracker, the record is a **new comment** on B plus a **reply** on A: never an
+edit, since a body edit leaves no trace that anything was corrected.
+
+**Supersession of an item-held fact is not built.** The writer writes no superseding item, and a changed claim under an existing ID is refused. Do not edit the item; a correction to it is not recorded
+by the tooling yet.
 
 Two real defects found this way in the origin study:
 

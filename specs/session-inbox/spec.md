@@ -32,11 +32,11 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
     - When each program in the repository that reaches the tracker runs one call, and the test lists every program that opens the key file
     - Then only the shared server opens it, and the sentinel key value appears in no argument, environment variable or output of any other program
 
-- **FR-109** The shared server accepts requests only from the owner's sessions on the local machine.
-  - check: `scripts/test-server-access.sh` (to be written; connects from another host, and with no owner credential)
+- **FR-109** The shared server accepts requests only from the local machine, and only with a token issued to a role of the owner.
+  - check: `skills/store-contract/scripts/test-server-access.sh` (extended: a token issued to no role, and the worker token on a lead call)
   - Scenario: unauthorised caller
     - Given the shared server is running
-    - When a caller connects from another machine, or without the owner's credential
+    - When a caller connects from another machine, presents no token, or presents a token issued to no role
     - Then the connection is refused, and no store or tracker operation runs
 
 - **FR-110** A write reported as failed is absent from a files store afterwards, and a retried tracker write lands once.
@@ -82,15 +82,15 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
     - When it sends one task to each
     - Then each worker receives only its own task, and the lead's wait ends when both returns are in its inbox
 
-- **FR-115** study-ack: Note and document writes to a study store, by a session declaring `access: worker`, are refused, and the result goes to the lead's inbox instead.
-  - check: `skills/store-contract/scripts/test-store-worker-refused.sh` (to be written)
-  - Scenario: declared worker writes directly
-    - Given a session declares `access: worker`, and the shared server does not verify the declaration
-    - study-ack: When the declared worker session appends a note or writes a document to a study store
+- **FR-115** study-ack: Note and document writes to a study store by a call presenting the worker token are refused, and the refused write is delivered to the lead's inbox instead. A lead tool called with the worker token is refused, whatever access the call declares.
+  - check: `skills/store-contract/scripts/test-store-worker-refused.sh` (extended to the worker token, with and without a declared access)
+  - Scenario: worker token writes directly
+    - Given a session holds the worker token
+    - study-ack: When the session appends a note or writes a document to a study store, with or without a declared access
     - Then the write is refused, and the result is delivered to the lead's inbox instead
-  - Scenario: session declares no access
-    - Given a session declares no access
-    - study-ack: When the session without an access declaration appends a note to a study store
+  - Scenario: lead token, no declared access
+    - Given a session holds the lead token and declares no access
+    - study-ack: When the session appends a note to a study store
     - Then the write is accepted, as before (FR-116)
 
 - **FR-116** study-ack: Existing callers of the study store get the same results as before the change.
@@ -116,6 +116,13 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
     - Then the wait reports the task as overdue
 
 ## Non-functional requirements
+
+- **FR-118** The daemon issues two tokens, one for the lead role and one for the worker role, each in a file of mode 600. A call's role is the role of the token the call presents. The access a call declares does not decide its role.
+  - check: `skills/store-contract/scripts/test-role-tokens.sh` (to be written)
+  - Scenario: two roles, one token each
+    - Given a daemon starting on an empty home folder
+    - When it starts
+    - Then it writes a lead token and a worker token, each in a mode 600 file, and a call that presents the worker token is refused a lead tool whatever access the call declares
 
 - **Reliability:** FR-105, FR-106, FR-110 and FR-112 cover concurrent writes, reads during writes, failed writes and restarts.
 - **Security:** FR-108 covers which code reads the key, and FR-109 who may connect. FR-115 depends on the access a session declares (DEC-006).
@@ -166,7 +173,7 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
   - owner: owner (jingglang)
   - affects: FR-111, FR-114, FR-115
   - disposition: human
-  - decided: an access and a name declared on each call, recorded and not verified. Accepted by the owner on 2026-12-17 in chat ("T3 per-run: No extra mechanism"); see changes/2026-12-17-declared-identity-key-custody.md. The cost: a session that declares `access: lead` can write, so FR-115 holds only against a session that declares its access.
+  - decided: per-role tokens, one for the lead and one for the worker. The token a call presents decides its role, and the access a call declares is no longer trusted. Owner's direction on 2026-12-22 (in chat, "Yes, via spec-evolution"). The text of FR-109, FR-115 and FR-118 is pending written acceptance (changes/2026-12-22-per-role-tokens.md). The cost: each token is a secret to keep, and a lost worker token is a rotation.
 
 - **DEC-007** Which identity is recorded as the author of a tracker write?
   - options: the owner's key for every write; the declared name in the note body; an itsaplan agent per declared name, for leads and workers

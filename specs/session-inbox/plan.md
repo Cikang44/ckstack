@@ -10,8 +10,8 @@ things are enforced:
 
 - The bearer token, and the peer, Host and Origin checks, keep out other users and web pages.
 - Each call declares its access (`access`, default `lead`) and its name (`leadId` or `workerId`). The daemon records
-  and enforces those declarations. It does not verify them, so a worker that declares `lead` can write. FR-115
-  therefore holds against a session that declares `access: worker`, and the skills tell workers to declare it.
+  and enforces the role of the token a call presents. Each role has its own token (FR-118), so a worker that holds the
+  worker token cannot write to a study store (FR-115). The access a call declares is no longer trusted.
 
 The itsaplan key is read only by the daemon's code. Every path to the tracker goes through the daemon: its store
 tools, its itsaplan tools, and the CLIs. The record is only as safe as that convention: a same-user process with the key file can write to the tracker directly (DEC-005), so the daemon enforces the record's rules, and nothing outside it does.
@@ -101,8 +101,8 @@ same folder lock as the files store. Routing and task state are written to the s
 - **Key custody: same user.** The key file stays readable by the owner's user, and that is accepted. The plan
   guarantees only that the daemon's code reads it. FR-108 says the key is read "by no session", so it needs
   spec-evolution. This plan does not change the requirement.
-- **Per-run identity: no extra mechanism.** Access and names are declared, not verified. FR-115 holds only against a
-  session that declares `access: worker`, so it needs spec-evolution, or the owner accepts the declared-access reading.
+- **Per-role tokens (DEC-006, reopened 2026-12-22).** The daemon issues a lead token and a worker token (FR-118). The token a call
+  presents decides its role. The owner's direction is approved; the requirement text is pending written acceptance.
 - **The itsaplan registration routes through the daemon** (S-006). The bridge stops being a session-facing server
   and becomes the daemon's upstream client.
 
@@ -140,18 +140,12 @@ The controls follow the inbox. The skill steps come after them, because they cal
   - files: skills/store-contract/scripts/store-tools.ts, skills/store-contract/scripts/store-mcp.ts, package.json
   - check: `bun skills/store-contract/scripts/study-store.ts --self-test && bash scripts/test-store-mcp.sh && bash scripts/test-mcp-store-arg.sh`
 
-- **S-004** A store daemon serves the stores over MCP on loopback. It checks the peer address, Host, Origin and token
-  on every request, refuses a tool with no access entry, pins the protocol version, handles `ping`, validates every message and argument with Valibot before anything runs, and queues writes
-  per store, and its 30-second bound covers a write in progress as well as one waiting. Every upstream call has an abort timeout. It exits naming the port if the port is in use. The test starts the daemon on a
-  temporary home with port 0, and uses a test-only bind option to start it on a non-loopback address, so the peer
-  rule is exercised.
+- **S-004** A store daemon serves the stores over MCP on loopback. It checks the peer address, Host and Origin on every request, and checks the bearer token against the two role tokens (FR-118). A token issued to no role is refused before any tool runs. It refuses a tool with no access entry, pins the protocol version, handles `ping`, validates every message and argument with Valibot before anything runs, queues writes per store, and its 30-second bound covers a write in progress as well as one waiting. Every upstream call has an abort timeout. It exits naming the port if the port is in use. The test starts the daemon on a temporary home with port 0, presents a token issued to no role, and uses a test-only bind option to start it on a non-loopback address, so the peer rule is exercised.
   - satisfies: FR-109
   - files: skills/store-contract/scripts/store-daemon.ts, skills/store-contract/scripts/test-server-access.sh, skills/store-contract/scripts/test-args-validate.sh
   - check: `bash skills/store-contract/scripts/test-server-access.sh && bash skills/store-contract/scripts/test-args-validate.sh`
 
-- **S-005** The stdio store server forwards every MCP message to the daemon as one POST with the owner's token, after checking each line against the same Valibot schemas. Two such
-  servers writing one store report results that match it. The existing MCP tests start a daemon on a temporary home
-  before they run.
+- **S-005** The stdio store server forwards every MCP message to the daemon as one POST, with the token of the role its registration names (S-015), after checking each line against the same Valibot schemas. Two such servers writing one store report results that match it. The existing MCP tests start a daemon on a temporary home before they run.
   - satisfies: FR-105
   - files: skills/store-contract/scripts/store-mcp.ts, skills/store-contract/scripts/test-store-concurrency.sh, scripts/test-store-mcp.sh, scripts/test-mcp-store-arg.sh
   - check: `bash skills/store-contract/scripts/test-store-concurrency.sh && bash scripts/test-store-mcp.sh && bash scripts/test-mcp-store-arg.sh`
@@ -187,9 +181,7 @@ The controls follow the inbox. The skill steps come after them, because they cal
   - files: skills/store-contract/scripts/store-daemon.ts, skills/store-contract/scripts/inbox.ts, skills/store-contract/scripts/test-inbox-restart.sh
   - check: `bash skills/store-contract/scripts/test-inbox-restart.sh`
 
-- **S-010** Access on writes. Every note, document and itsaplan write tool has a lead-only entry in the access table, and
-  each denial is tested. A call that declares `access: worker` cannot write, and its result goes to the inbox through
-  `inbox_return`. The access is declared, not verified (see the owner decisions). A specialty never changes access: a `qa` worker is refused the same way.
+- **S-010** Access on writes, keyed by role. Every note, document and itsaplan write tool has a lead-only entry in the access table, and each denial is tested. A call that presents the worker token is refused every lead-only tool, whatever access it declares, and its result goes to the inbox through `inbox_return`. A call that presents the lead token is accepted as before (FR-116). The access a call declares is recorded and no longer decides the role (FR-118). A specialty never changes access: a `qa` worker is refused the same way.
   - satisfies: FR-115
   - files: skills/store-contract/scripts/store-tools.ts, skills/store-contract/scripts/store-daemon.ts, skills/store-contract/scripts/test-store-worker-refused.sh
   - check: `bash skills/store-contract/scripts/test-store-worker-refused.sh`
@@ -220,6 +212,11 @@ The controls follow the inbox. The skill steps come after them, because they cal
   - satisfies: FR-112
   - files: skills/store-contract/scripts/store-daemon.service, skills/store-contract/scripts/store-mcp.ts, skills/store-contract/scripts/test-daemon-service.sh
   - check: `bash skills/store-contract/scripts/test-daemon-service.sh`
+
+- **S-015** Two tokens, one per role. At start the daemon writes a lead token and a worker token, each in its own file with mode 600, in its home folder. The existing `token` file stays equal to the lead token, so the lead registration is unchanged. A call's role is the role of the token it presents, read on each request. The shim takes its token file from its registration (`--token-file`), so a lead registration names the lead token file and a worker registration names the worker token file. A `rotate` command replaces one role's token and leaves the other untouched. The shim sends only the token it was given.
+  - satisfies: FR-118
+  - files: skills/store-contract/scripts/store-daemon.ts, skills/store-contract/scripts/store-mcp.ts, skills/store-contract/scripts/test-role-tokens.sh
+  - check: `bash skills/store-contract/scripts/test-role-tokens.sh`
 
 ## Decided by the owner
 

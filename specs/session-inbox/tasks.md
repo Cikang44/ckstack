@@ -19,12 +19,12 @@ Each task is one worktree and one branch, and one writer at a time: run them in 
   - files: skills/store-contract/scripts/store-tools.ts, skills/store-contract/scripts/store-mcp.ts, package.json
   - check: `bun skills/store-contract/scripts/study-store.ts --self-test && bash scripts/test-store-mcp.sh && bash scripts/test-mcp-store-arg.sh`
 
-- **T-004** A store daemon serves the stores over MCP on loopback. It checks the peer address, Host, Origin and token on every request, refuses a tool with no access entry, pins the protocol version, handles ping, and validates every message and argument with Valibot before anything runs. It queues writes per store, and its 30-second bound covers a write in progress as well as one waiting. Every upstream call has an abort timeout. It exits naming the port if the port is in use. Adds the access test, which uses a test-only bind option to start the daemon on a non-loopback address, and the argument-validation test.
+- **T-004** A store daemon serves the stores over MCP on loopback. It checks the peer address, Host and Origin on every request, and checks the bearer token against the two role tokens (FR-118), refusing a token issued to no role before any tool runs. It refuses a tool with no access entry, pins the protocol version, handles ping, and validates every message and argument with Valibot before anything runs. Re-tasked for the DEC-006 delta: the test presents a token issued to no role.
   - step: S-004
   - files: skills/store-contract/scripts/store-daemon.ts, skills/store-contract/scripts/test-server-access.sh, skills/store-contract/scripts/test-args-validate.sh
   - check: `bash skills/store-contract/scripts/test-server-access.sh && bash skills/store-contract/scripts/test-args-validate.sh`
 
-- **T-005** The stdio store server forwards every MCP message to the daemon as one POST with the owner's token, after checking each line against the same Valibot schemas, and opens no store itself. Two such servers writing one store report results that match it. The existing MCP tests start a daemon on a temporary home first. Adds the two-writer test.
+- **T-005** The stdio store server forwards every MCP message to the daemon as one POST, with the token of the role its registration names, after checking each line against the same Valibot schemas, and opens no store itself. Two such servers writing one store report results that match it. The existing MCP tests start a daemon on a temporary home first. Adds the two-writer test. Re-tasked for the DEC-006 delta: the token comes from the registration (S-015).
   - step: S-005
   - files: skills/store-contract/scripts/store-mcp.ts, skills/store-contract/scripts/test-store-concurrency.sh, scripts/test-store-mcp.sh, scripts/test-mcp-store-arg.sh
   - check: `bash skills/store-contract/scripts/test-store-concurrency.sh && bash scripts/test-store-mcp.sh && bash scripts/test-mcp-store-arg.sh`
@@ -54,7 +54,7 @@ Each task is one worktree and one branch, and one writer at a time: run them in 
   - files: skills/store-contract/scripts/store-daemon.ts, skills/store-contract/scripts/inbox.ts, skills/store-contract/scripts/test-inbox-restart.sh
   - check: `bash skills/store-contract/scripts/test-inbox-restart.sh`
 
-- **T-011** Note and document writes to a study store by a session declaring `access: worker` are refused, and the result goes to the lead's inbox. Every write tool has a lead-only entry in the access table, and each denial is tested. The access is declared, not verified (DEC-006). A specialty never changes access. Adds the refusal test.
+- **T-011** Note and document writes to a study store by a call that presents the worker token are refused, and the result goes to the lead's inbox. Every write tool has a lead-only entry in the access table, and each denial is tested, including a worker token with no declared access. A call that presents the lead token is accepted as before (FR-116). Re-tasked for the DEC-006 delta.
   - step: S-010
   - files: skills/store-contract/scripts/store-tools.ts, skills/store-contract/scripts/store-daemon.ts, skills/store-contract/scripts/test-store-worker-refused.sh
   - check: `bash skills/store-contract/scripts/test-store-worker-refused.sh`
@@ -78,3 +78,9 @@ Each task is one worktree and one branch, and one writer at a time: run them in 
   - step: S-014
   - files: skills/store-contract/scripts/store-daemon.service, skills/store-contract/scripts/store-mcp.ts, skills/store-contract/scripts/test-daemon-service.sh
   - check: `bash skills/store-contract/scripts/test-daemon-service.sh`
+
+
+- **T-016** Two tokens, one per role. The daemon writes the lead token and the worker token at start, each in a mode 600 file, keeps `token` equal to the lead token, and reads the presented token's role on each request. The shim takes its token file from `--token-file`. A `rotate` command replaces one role's token. Adds the role-token test.
+  - step: S-015
+  - files: skills/store-contract/scripts/store-daemon.ts, skills/store-contract/scripts/store-mcp.ts, skills/store-contract/scripts/test-role-tokens.sh
+  - check: `bash skills/store-contract/scripts/test-role-tokens.sh`

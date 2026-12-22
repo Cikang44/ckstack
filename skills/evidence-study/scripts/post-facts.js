@@ -12,7 +12,9 @@
  *   post-facts.js --ledger LEDGER.md --node <ledgerNodeId> [--extra WS1.md ...] [--pace 500]
  *                  [--store itsaplan --project <key> --base URL]
  *                  [--store files --store-dir DIR]
+ *                  [--as-items]   (itsaplan only: each fact becomes a child item, each Cites key a relates link; FR-129)
  *
+ * Exit: 0 posted; 1 a fact was refused (item mode), or the comment path stopped; 2 a usage or store error.
  * Environment: ITSAPLAN_BASE, ITSAPLAN_PROJECT. The store daemon's home is CKSTACK_DAEMON_HOME (default ~/.ckstack/store-daemon).
  */
 
@@ -20,6 +22,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { openStore, StoreError } from "../../store-contract/scripts/study-store.ts";
+import { postFactItems } from "./fact-items.js";
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback = null) => {
@@ -35,6 +38,11 @@ const many = (name) => {
 const kind = arg("store");
 if (kind !== "files" && kind !== "itsaplan") {
   console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url>");
+  process.exit(2);
+}
+const asItems = argv.includes("--as-items");
+if (asItems && kind !== "itsaplan") {
+  console.error("--as-items needs --store itsaplan: a files store has no child items or links");
   process.exit(2);
 }
 const project = arg("project", process.env.ITSAPLAN_PROJECT ?? "");
@@ -117,6 +125,7 @@ function parse(path) {
         falsifiers: field(body, "Falsifiers"),
         volatile: /volatile:\s*yes/i.test(body),
         reverify: field(body, "Re-verify", "Reverify"),
+        cites: field(body, "Cites"),
       };
       if (!facts[fid].title) unnamed += 1;
     }
@@ -168,7 +177,31 @@ function daemonStore(project, base) {
     listDocuments: (query = {}) => call("store_list_documents", { ...query }),
     readDocument: (id) => call("store_read_document", { id: String(id) }),
     writeDocument: (id, text, version) => call("store_write_document", { id: String(id), text, version }),
+    createChildNode: (parent, { title, body }) => call("store_create_node", { parent: String(parent), title, body }),
+    linkNodes: (source, target) => call("store_link_nodes", { source: String(source), target: String(target) }),
   };
+}
+
+// ---------------------------------------------------------------- items (FR-129)
+// A fact as postFactItems reads it. Cites is the Cites field's keys, separated by commas or spaces; empty when absent.
+const toItemFact = (f) => ({
+  id: f.id,
+  claim: f.title,
+  grade: f.grade,
+  sources: f.sources,
+  why: f.why,
+  affects: f.affects,
+  detail: f.detail,
+  cites: f.cites.split(/[\s,]+/).filter(Boolean),
+});
+
+function printItems(result) {
+  const list = (ids) => (ids.length ? `: ${ids.join(", ")}` : "");
+  console.log(`created ${result.created.length}${list(result.created)}`);
+  console.log(`resumed ${result.resumed.length}${list(result.resumed)}`);
+  console.log(`linked ${result.linked.length}${list(result.linked.map((l) => `${l.id} -> ${l.cite}`))}`);
+  console.log(`refused ${result.refused.length}`);
+  for (const r of result.refused) console.log(`  ${r.reason}`);
 }
 
 // ---------------------------------------------------------------- main
@@ -186,6 +219,22 @@ for (const p of [ledgerPath, ...extras]) {
   const found = parse(p);
   console.log(`${p}: ${Object.keys(found).length} fact(s)`);
   for (const [fid, f] of Object.entries(found)) facts[fid] ??= f;
+}
+
+// FR-129: in item mode the daemon makes each item and each link; this command asks it for each operation and reads no key.
+if (asItems) {
+  const isFact = (id) => id.startsWith("F");
+  const sources = Object.keys(facts).filter((id) => !isFact(id));
+  if (sources.length) console.log(`skipped ${sources.join(", ")} (source entries: item mode posts facts only)`);
+  let result;
+  try {
+    result = await postFactItems({ store, ledgerId: nodeId, facts: Object.values(facts).filter((f) => isFact(f.id)).map(toItemFact) });
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
+  printItems(result);
+  process.exit(result.refused.length > 0 ? 1 : 0);
 }
 
 // Read every note on the ledger, not one page: a page that ends before a fact makes that fact look

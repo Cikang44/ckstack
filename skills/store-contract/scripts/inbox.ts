@@ -168,11 +168,22 @@ export interface DueArgs { taskId: string; leadId: string; due: string }
 export interface ReturnArgs { workerId: string; taskId: string; taskState: (typeof TASK_STATES)[number]; text: string; reason?: (typeof HOLD_REASONS)[number] }
 
 /** Routes a task to a worker under a lead. Refused: a missing or cancelled task, and a lead other than the task's owner. A second route by the owner reassigns the task to its new worker. A route made while the lead already runs leadTaskLimit tasks is queued. */
+/** The profiles folder: one file per specialty, the role a worker is briefed for. A specialty without one cannot be routed. */
+export const PROFILES_DIR = path.resolve(import.meta.dir, "..", "profiles");
+/** A specialty is routable only when its profile exists and names it, so a worker is never started without its role. */
+export function hasProfile(specialty: string): boolean {
+  if (!/^[a-z-]+$/.test(specialty)) return false;
+  const file = path.join(PROFILES_DIR, `${specialty}.md`);
+  if (!fs.existsSync(file)) return false;
+  return fs.readFileSync(file, "utf8").split("\n", 1)[0] === `# Profile: ${specialty}`;
+}
+
 export async function routeTask(store: Store, a: RouteArgs) {
   const task = await taskAndRoutes(store, a.taskId);
   if (task.canceled) throw new Error(`task ${a.taskId} is cancelled, so it cannot be routed`);
   const owner = task.routes[0]?.lead;
   if (owner !== undefined && owner !== a.leadId) throw new Error(`task ${a.taskId} belongs to lead ${owner}, so lead ${a.leadId} cannot route it`);
+  if (!hasProfile(a.specialty)) throw new Error(`specialty ${a.specialty} has no profile in store-contract/profiles, so no worker can be briefed for it`);
   const returned = returnTimes(a.leadId);
   const busy = (await allTasks(store)).filter((t) => t.id !== a.taskId && ownedBy(t, a.leadId) && isRunning(t, returned)).length;
   const queued = busy >= leadTaskLimit();

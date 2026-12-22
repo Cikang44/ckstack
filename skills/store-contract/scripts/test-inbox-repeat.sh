@@ -52,7 +52,7 @@ second="T1--done--$(hash "$text_b").md"
 third="T1--done--$(hash "$text_c").md"
 held="T1--held--$(hash "$text_a").md"
 
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "a lead routes T1 to worker-1" ok_call "$reply"
 
 # (1) The same text twice is one file, and the second delivery is marked a repeat.

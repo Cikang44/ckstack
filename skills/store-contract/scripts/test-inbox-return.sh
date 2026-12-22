@@ -47,15 +47,15 @@ hash_done="$(printf '%s' "$text_done" | sha256sum | cut -c1-12)"
 hash_held="$(printf '%s' "$text_held" | sha256sum | cut -c1-12)"
 
 # Routing (FR-114): a route names a specialty, a task that is not Canceled, and the owning lead.
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
-expect "a lead routes T1 to worker-1 under the specialty tests" ok_call "$reply"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
+expect "a lead routes T1 to worker-1 under the specialty qa" ok_call "$reply"
 rpc store_list_notes "{\"store\":$store,\"nodeId\":\"T1\"}"
-expect "the routing note is on T1's node, in the form routed: worker=... lead=... specialty=..." body_is "$reply" "v['notes'][0]['body'] == 'routed: worker=worker-1 lead=lead-a specialty=tests state=running' and len(v['notes']) == 1"
+expect "the routing note is on T1's node, in the form routed: worker=... lead=... specialty=..." body_is "$reply" "v['notes'][0]['body'] == 'routed: worker=worker-1 lead=lead-a specialty=qa state=running' and len(v['notes']) == 1"
 rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\"}"
 expect "a route without a specialty is refused by its schema (-32602, naming specialty)" json_is "$reply" "d.get('error', {}).get('code') == -32602 and 'specialty' in d['error']['message']"
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T9\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T9\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "a route to a Canceled task is refused" refused_call "$reply"
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-b\",\"workerId\":\"worker-2\",\"specialty\":\"docs\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-b\",\"workerId\":\"worker-2\",\"specialty\":\"engineer\"}"
 expect "a route by a lead who does not own T1 is refused" refused_call "$reply"
 
 # Returns (FR-111): the worker's return is recorded under the owning lead, in a file named by task, state and hash.

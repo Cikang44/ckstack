@@ -62,6 +62,14 @@ expect "the skill has the loop, held-and-replied, and never sections" headings_p
 expect "a queued task is not started until promote returns it" rule_start_on_started
 expect "an ack is refused until its note is recorded" rule_ack_after_note
 expect "a cancel does not stop a running worker" rule_cancel_not_stop
+brief_loads_worker() { grep -q "^Load the task-worker skill and follow it.$" "$skill/SKILL.md"; }
+brief_has_fields() { for f in "access: worker" "specialty:" "workerId:" "taskId:" "leadId:" "profile: store-contract/profiles/"; do grep -qF -- "$f" "$skill/SKILL.md" || { echo "  brief lacks: $f"; return 1; }; done; }
+launch_names_the_tool() { grep -q 't3_thread_launch' "$skill/SKILL.md" && grep -q 'runtimeMode' "$skill/SKILL.md" && grep -q 'full-access' "$skill/SKILL.md"; }
+launch_section_present() { grep -qxF "## Launching a worker" "$skill/SKILL.md"; }
+expect "the brief opens with the line that loads task-worker" brief_loads_worker
+expect "the brief names access, specialty, workerId, taskId, leadId and profile" brief_has_fields
+expect "the launch names t3_thread_launch, runtimeMode and full-access" launch_names_the_tool
+expect "the skill has a Launching a worker section" launch_section_present
 expect "the skill does not name the removed conductor" no_conductor
 
 if [ "$fails" -eq 0 ]; then echo "task-lead oracle: green"; exit 0; fi

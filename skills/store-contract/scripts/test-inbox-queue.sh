@@ -42,16 +42,16 @@ inbox="$home/inbox/lead-a"
 expect "with no leadTaskLimit in config.json, the default is 4" [ "$(CKSTACK_DAEMON_HOME="$tmp/empty" bun -e "import('$here/skills/store-contract/scripts/inbox.ts').then((m) => console.log(m.leadTaskLimit()))" 2>/dev/null)" = 4 ]
 
 # Two slots: Q1 and Q2 start, and Q3 is queued (FR-114).
-rpc inbox_route "{\"store\":$store,\"taskId\":\"Q1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"Q1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "with a free slot, a route starts the task: started, not queued" body_is "$reply" "v == {'started': True, 'queued': False}"
-rpc inbox_route "{\"store\":$store,\"taskId\":\"Q2\",\"leadId\":\"lead-a\",\"workerId\":\"worker-2\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"Q2\",\"leadId\":\"lead-a\",\"workerId\":\"worker-2\",\"specialty\":\"qa\"}"
 expect "the second route also starts, as the second slot is free" body_is "$reply" "v == {'started': True, 'queued': False}"
-rpc inbox_route "{\"store\":$store,\"taskId\":\"Q3\",\"leadId\":\"lead-a\",\"workerId\":\"worker-3\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"Q3\",\"leadId\":\"lead-a\",\"workerId\":\"worker-3\",\"specialty\":\"qa\"}"
 expect "with both slots full, a route is queued: not started, queued" body_is "$reply" "v == {'started': False, 'queued': True}"
 rpc store_list_notes "{\"store\":$store,\"nodeId\":\"Q3\"}"
-expect "Q3's routing note says state=queued" body_is "$reply" "v['notes'][-1]['body'] == 'routed: worker=worker-3 lead=lead-a specialty=tests state=queued'"
+expect "Q3's routing note says state=queued" body_is "$reply" "v['notes'][-1]['body'] == 'routed: worker=worker-3 lead=lead-a specialty=qa state=queued'"
 rpc store_list_notes "{\"store\":$store,\"nodeId\":\"Q1\"}"
-expect "Q1's routing note says state=running" body_is "$reply" "v['notes'][-1]['body'] == 'routed: worker=worker-1 lead=lead-a specialty=tests state=running'"
+expect "Q1's routing note says state=running" body_is "$reply" "v['notes'][-1]['body'] == 'routed: worker=worker-1 lead=lead-a specialty=qa state=running'"
 
 # Promote needs a free slot: with both full, it returns nothing (null).
 rpc inbox_promote "{\"store\":$store,\"leadId\":\"lead-a\"}"
@@ -66,16 +66,16 @@ expect "worker-1 returns Q1 as done" ok_call "$reply"
 rpc inbox_promote "{\"store\":$store,\"leadId\":\"lead-a\"}"
 expect "after Q1's return, inbox_promote starts the queued task Q3" body_is "$reply" "v == 'Q3'"
 rpc store_list_notes "{\"store\":$store,\"nodeId\":\"Q3\"}"
-expect "Q3's latest note now says state=running" body_is "$reply" "v['notes'][-1]['body'] == 'routed: worker=worker-3 lead=lead-a specialty=tests state=running'"
+expect "Q3's latest note now says state=running" body_is "$reply" "v['notes'][-1]['body'] == 'routed: worker=worker-3 lead=lead-a specialty=qa state=running'"
 rpc inbox_promote "{\"store\":$store,\"leadId\":\"lead-a\"}"
 expect "with Q2 and Q3 running, promote returns nothing" body_is "$reply" "v is None"
 
 # A held return frees a slot too. Q1 is then routed again while a slot is free, so it runs; a fourth route is queued.
 rpc inbox_return "{\"store\":$store,\"workerId\":\"worker-2\",\"taskId\":\"Q2\",\"taskState\":\"held\",\"reason\":\"usage-limit\",\"text\":\"Paused.\"}"
 expect "worker-2 returns Q2 as held, which frees a slot" ok_call "$reply"
-rpc inbox_route "{\"store\":$store,\"taskId\":\"Q1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"Q1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "Q1, routed again after its return, starts while one slot is free" body_is "$reply" "v == {'started': True, 'queued': False}"
-rpc inbox_route "{\"store\":$store,\"taskId\":\"Q4\",\"leadId\":\"lead-a\",\"workerId\":\"worker-4\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"Q4\",\"leadId\":\"lead-a\",\"workerId\":\"worker-4\",\"specialty\":\"qa\"}"
 expect "with Q3 and Q1 running, a fourth route is queued" body_is "$reply" "v == {'started': False, 'queued': True}"
 
 [ "$fails" -eq 0 ] && { echo "inbox queue oracle passed"; exit 0; }

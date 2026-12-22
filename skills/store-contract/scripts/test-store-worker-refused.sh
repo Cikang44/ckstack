@@ -58,9 +58,9 @@ expect "a worker may call store_list_notes, and the refused note is not on node 
 expect "node 3 still holds its one seeded note" notes_are "$reply" 1
 
 # A worker's inbox lead tool is refused: a route writes no routing note.
-rpc inbox_route "{\"store\":$store,\"access\":\"worker\",\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"access\":\"worker\",\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "inbox_route with access worker is refused, and the message names inbox_return" refused_by_access "$reply"
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "a lead's route (no access argument) is accepted" ok_call "$reply"
 rpc store_list_notes "{\"store\":$store,\"nodeId\":\"T1\"}"
 expect "T1 holds one note, the lead's routing note: the refused route wrote none" notes_are "$reply" 1

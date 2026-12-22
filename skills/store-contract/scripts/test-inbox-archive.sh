@@ -68,7 +68,7 @@ port="$(port_of "$tmp/d.log")"; token="$(cat "$home/token")"
 inbox="$home/inbox/lead-a"; archive="$home/inbox-archive/lead-a"
 
 # Two tasks, each routed to worker-1 under lead-a, each returned as done: the lead's inbox holds two unread returns.
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "a lead routes T1 to worker-1" ok_call "$reply"
 rpc inbox_return "{\"store\":$store,\"workerId\":\"worker-1\",\"taskId\":\"T1\",\"taskState\":\"done\",\"text\":\"$text1\"}"
 expect "worker-1 returns T1 as done" ok_call "$reply"
@@ -97,7 +97,7 @@ expect "(3) the return is still listed as read after restore" state_listed "$fil
 # (4) restore refuses when the inbox folder already exists. The archive is made again, and a new return
 # (unread) recreates the inbox folder, so both folders exist; restore must leave both as they are.
 expect "(4) the folder is archived again once read" cli archive --lead lead-a
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T2\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T2\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "(4) a lead routes T2 to worker-1" ok_call "$reply"
 rpc inbox_return "{\"store\":$store,\"workerId\":\"worker-1\",\"taskId\":\"T2\",\"taskState\":\"done\",\"text\":\"$text2\"}"
 expect "(4) worker-1 returns T2 as done, into a new inbox folder" ok_call "$reply"

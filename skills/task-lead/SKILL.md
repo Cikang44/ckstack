@@ -19,10 +19,10 @@ The tools, their arguments and the file layout are in the [inbox reference](../s
 ## The loop
 
 1. **Route.** For each task, call inbox_route with its taskId, leadId, workerId and specialty. On `started`, start the
-   worker now, with its brief (the task-worker skill says what a brief holds). On `queued`, do not start it. Keep its
+   worker now, with the brief under Launching a worker below. On `queued`, do not start it. Keep its
    workerId, specialty and brief inputs until a promote returns its taskId.
 2. **Promote when a slot frees.** After each wait result, call inbox_promote until it returns null. A return or a held
-   return frees a slot, and the wait result does not say which one did. Start the worker for each taskId a promote returns.
+   return frees a slot, and the wait result does not say which one did. Launch the worker for each taskId a promote returns, as under Launching a worker below.
 3. **Wait.** Call inbox_wait with the leadId, the taskIds you started and have not yet seen returned, and a timeoutMs of
    at most 45000. Call it again while the result carries `next`. A pending task with a hold reason stays pending, and you
    report that reason.
@@ -30,6 +30,29 @@ The tools, their arguments and the file layout are in the [inbox reference](../s
    the task. Then call inbox_ack with that note's id. An ack is refused until the note is on the task, so record first.
 5. **Correct.** To correct a running task, append a store note whose body begins `for: <workerId>`. A correction is not a
    route, a start or a cancel. The worker reads it before its next step.
+
+## Launching a worker
+
+A routed worker is a T3 thread, and nothing starts it for you. When a route or a promote says to start a worker, the
+lead's session launches it, one thread per routed task:
+
+- **Tool:** `t3_thread_launch`, in the project the task belongs to.
+- **Run mode:** `runtimeMode` set to `full-access`, the owner's setting for worker threads.
+- **Message:** the brief below, with its fields filled in, sent as written.
+
+```
+Load the task-worker skill and follow it.
+access: worker
+specialty: <specialty>
+workerId: <workerId>
+taskId: <taskId>
+leadId: <leadId>
+profile: store-contract/profiles/<specialty>.md
+task: <the item, its spec and plan step, and the declared files>
+```
+
+The first line is what loads the worker's protocol, so keep it exact. After launching, wait with the wait step. Do not
+poll the thread for its status.
 
 ## Held, repeated and replied returns
 

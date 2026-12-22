@@ -84,6 +84,8 @@ finished step left its store record. It does not check how a run behaved.
 | `steer` | add guidance to a live run | a "steering queued" comment |
 | `cancel` | stop a live run | a state comment |
 
+The `run` command is carried out by auto-deliver, which has the runner for code changes. The other commands have no runner in this repo.
+
 Choose by cost. `ask` and `research` produce no diff and are cheap. `run` is the only command that writes code. Use
 `research` for "investigate", "compare" or "how does X work", and never answer those from your own context. The topic must
 be a question, not a task: "Where is retry backoff configured?" works, and "Make retries work" is a `run`.

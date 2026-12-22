@@ -37,7 +37,7 @@ port="$(sed -n 's/.*listening on [0-9.]*:\([0-9]*\).*/\1/p' "$tmp/daemon.log")";
 export CKSTACK_DAEMON_HOME="$home"
 
 # The lead routes T1 to a worker, then waits in the background for its return.
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"evidence\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"engineer\"}"
 expect "the lead routes T1 to worker-1 under lead-a" ok_call "$tmp/reply$n.json"
 bun "$inboxts" wait --lead lead-a --tasks T1 --timeout-ms 20000 --store-dir "$store_dir" > "$tmp/wait.json" 2>&1 &
 wait_pid=$!

@@ -358,6 +358,9 @@ Stage-specific, and only what differs at this stage: `done` is projected only wh
 observed. A merge you perform is the observation; an approval without a merge claims shipped work
 that is not shipped.
 
+Who runs the code change: auto-deliver carries a code change through T3 worker threads and the gates.
+Use it for the run; this stage's record is still required.
+
 ## Trade-offs this accepts
 
 - **Gives up a *separate* ambiguity review — not ambiguity detection itself.** The detector moves

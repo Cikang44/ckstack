@@ -170,7 +170,7 @@ capacity, and split tasks until each is reviewable in one sitting.
 The run rules — trigger, states, labels, the command table, the comment convention and
 who may write — are identical at every stage and are defined once, in [factory-router](../factory-router/SKILL.md#run-rules). Read them there; do not restate them.
 
-Stage-specific, and only what differs at this stage: it drives the `run` command. `done` is projected only
+Stage-specific, and only what differs at this stage: a code run is auto-deliver's: it runs the change through T3 worker threads and the gates. `done` is projected only
 when a merge is observed, and no role holds the tracker token, pushes, or merges — the worker's
 authority ends at a commit on its worktree branch.
 

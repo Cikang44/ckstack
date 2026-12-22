@@ -59,7 +59,7 @@ start "$home" "$tmp/d1.log" || { echo "FAIL: the daemon did not start on port 0"
 port="$(port_of "$tmp/d1.log")"; token="$(cat "$home/token")"
 
 # The worker's return is recorded in the lead's inbox.
-rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"tests\"}"
+rpc inbox_route "{\"store\":$store,\"taskId\":\"T1\",\"leadId\":\"lead-a\",\"workerId\":\"worker-1\",\"specialty\":\"qa\"}"
 expect "a lead routes T1 to worker-1" ok_call "$reply"
 rpc inbox_return "{\"store\":$store,\"workerId\":\"worker-1\",\"taskId\":\"T1\",\"taskState\":\"done\",\"text\":\"$text\"}"
 expect "worker-1 returns T1 as done" ok_call "$reply"

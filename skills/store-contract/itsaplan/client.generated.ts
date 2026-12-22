@@ -79,6 +79,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/issues/{issueId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move an issue to another project
+         * @description Move an issue and its subtasks to another project in the same team. Each moved issue gets a new number. Its old identifier still resolves. Column, type, labels and custom fields are matched by name. Cycle, initiative and links to issues that stay behind are dropped.
+         */
+        post: operations["postIssuesByIssueIdMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -644,6 +664,137 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        code?: string;
+                    };
+                };
+            };
+        };
+    };
+    postIssuesByIssueIdMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issueId: string | number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Target project id from list_projects, in the same team. */
+                    projectId: string | number;
+                    /** @description Column id in the target project, from get_project. Omit to use the column with the same name or state type. */
+                    columnId?: string | number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        projectId: number;
+                        sequenceNumber: number;
+                        identifier: string;
+                        typeId: (number | null) | null;
+                        initiative: ({
+                            id: number;
+                            title: string;
+                            status: string;
+                        } | null) | null;
+                        cycle: ({
+                            id: number;
+                            name: string;
+                            status: string;
+                        } | null) | null;
+                        assigneeUserId: (string | null) | null;
+                        delegateUserId: (string | null) | null;
+                        createdByUserId: (string | null) | null;
+                        columnId: number;
+                        parentId: (number | null) | null;
+                        title: string;
+                        description: string;
+                        priority: (string | null) | null;
+                        estimatePoints: (number | null) | null;
+                        estimateMinutes: (number | null) | null;
+                        loggedMinutes: number;
+                        startDate: (string | null) | null;
+                        dueDate: (string | null) | null;
+                        position: number;
+                        createdAt: string;
+                        updatedAt: string;
+                        archivedAt: (string | null) | null;
+                        statusSince: string;
+                        shareToken: (string | null) | null;
+                        shareExtended: boolean;
+                        shareExpiresAt: (string | null) | null;
+                        labelIds: number[];
+                        fieldValues: {
+                            fieldId: number;
+                            value: ((string | number | boolean) | null) | null;
+                            valueEnd: (string | null) | null;
+                            optionIds: number[];
+                            userIds?: string[];
+                        }[];
+                        source: (string | null) | null;
+                    };
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        code?: string;
+                    };
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        code?: string;
+                    };
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        code?: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        code?: string;
+                    };
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

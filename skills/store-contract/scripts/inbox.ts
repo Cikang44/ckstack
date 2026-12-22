@@ -178,6 +178,11 @@ export function hasProfile(specialty: string): boolean {
   return fs.readFileSync(file, "utf8").split("\n", 1)[0] === `# Profile: ${specialty}`;
 }
 
+/** Moves a task's board column to its state's column. Only a store that can move a node does; a files store has no columns, so it skips this. */
+async function setColumn(store: Store, taskId: string, state: "todo" | "in-progress" | "canceled"): Promise<void> {
+  if ("setState" in store) await store.setState(taskId, state);
+}
+
 export async function routeTask(store: Store, a: RouteArgs) {
   const task = await taskAndRoutes(store, a.taskId);
   if (task.canceled) throw new Error(`task ${a.taskId} is cancelled, so it cannot be routed`);
@@ -188,6 +193,7 @@ export async function routeTask(store: Store, a: RouteArgs) {
   const busy = (await allTasks(store)).filter((t) => t.id !== a.taskId && ownedBy(t, a.leadId) && isRunning(t, returned)).length;
   const queued = busy >= leadTaskLimit();
   await store.appendNote(a.taskId, `routed: worker=${a.workerId} lead=${a.leadId} specialty=${a.specialty} state=${queued ? "queued" : "running"}`);
+  await setColumn(store, a.taskId, queued ? "todo" : "in-progress");
   return { started: !queued, queued };
 }
 
@@ -204,6 +210,7 @@ export async function promoteTask(store: Store, leadId: string): Promise<string 
   const route = next && latest(next);
   if (next === undefined || route === undefined) return null;
   await store.appendNote(next.id, `routed: worker=${route.worker} lead=${route.lead} specialty=${route.specialty} state=running`);
+  await setColumn(store, next.id, "in-progress");
   return next.id;
 }
 
@@ -211,7 +218,10 @@ export async function promoteTask(store: Store, leadId: string): Promise<string 
 export async function cancelTask(store: Store, a: CancelArgs) {
   const task = await taskAndRoutes(store, a.taskId);
   requireOwner(task, a.leadId, "cancel");
-  if (!task.canceled) await store.appendNote(a.taskId, `cancelled by=${a.leadId}`);
+  if (!task.canceled) {
+    await store.appendNote(a.taskId, `cancelled by=${a.leadId}`);
+    await setColumn(store, a.taskId, "canceled");
+  }
   return { taskId: a.taskId, canceled: true };
 }
 

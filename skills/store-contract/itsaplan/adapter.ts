@@ -45,6 +45,7 @@ type McpIssue = {
 type McpLink = { id: McpId; kind?: string | null; direction?: string | null; issue?: { id: McpId; identifier?: string | null } | null };
 type McpList<T> = T[] | { issues?: T[]; items?: T[]; results?: T[]; documents?: T[] };
 type McpProject = {
+  id?: McpId;
   labels?: { id: McpId; name: string }[];
   columns?: { id: McpId; stateType?: string | null }[];
 };
@@ -75,6 +76,10 @@ type LabelMaps = {
   stateOf: Map<string, string | null>;
   /** The id of the project's column whose stateType is completed, or null if it has none (FR-127). */
   completedColumn: string | null;
+  /** The project's id, which the move operation needs. */
+  projectId: string | null;
+  /** The column for each contract state (backlog, todo, in-progress, done, canceled). */
+  columnOfState: Map<string, string>;
 };
 
 /**
@@ -127,6 +132,19 @@ export function itsaplanStore({
       throw new StoreError(`GET ${route} -> ${response.status} ${body}`);
     }
     return (await response.json()) as T;
+  };
+
+  // REST writes: the move operation is the only one so far. Its id is checked by pathId before the call, and the body is JSON.
+  const restWrite = async (method: "POST", route: string, body: object): Promise<void> => {
+    const response = await fetchImpl(`${origin}/api${route}`, {
+      method,
+      headers: { "x-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      throw new StoreError(`${method} ${route} -> ${response.status} ${text.slice(0, 200)}`);
+    }
   };
 
   // MCP tools, not covered by the generated client: the caller's `T` is a local type (see above).
@@ -184,11 +202,18 @@ export function itsaplanStore({
         canceled: "canceled",
       };
       const completed = (project.columns ?? []).find((c) => c.stateType === "completed");
+      const columnOfState = new Map<string, string>();
+      for (const c of project.columns ?? []) {
+        const state = STATE[c.stateType ?? ""];
+        if (state && !columnOfState.has(state)) columnOfState.set(state, String(c.id));
+      }
       labelMaps = {
         byName: new Map(list.map((l): [string, string] => [l.name, String(l.id)])),
         byId: new Map(list.map((l): [string, string] => [String(l.id), l.name])),
         stateOf: new Map((project.columns ?? []).map((c): [string, string | null] => [String(c.id), STATE[c.stateType ?? ""] ?? null])),
         completedColumn: completed ? String(completed.id) : null,
+        projectId: project.id !== undefined ? String(project.id) : null,
+        columnOfState,
       };
     }
     return labelMaps;
@@ -422,6 +447,15 @@ export function itsaplanStore({
       const r = await listIssueRows(filter);
       if (r === null) return { nodes: [] as ItsaplanNode[], complete: true };
       return { nodes: r.rows.map((row) => toNode(row, r.labels)), complete: r.complete };
+    },
+
+    /** Moves a node to the column of a contract state. The store's state is its column, so this is how a state is written. */
+    async setState(id: Id, state: string): Promise<void> {
+      const labels = await labelsOf();
+      const columnId = labels.columnOfState.get(state);
+      if (!columnId) throw new StoreError(`project ${projectKey} has no column for the state ${state}`);
+      if (!labels.projectId) throw new StoreError(`project ${projectKey} has no id, so a node cannot be moved`);
+      await restWrite("POST", `/issues/${pathId(id, "the node")}/move`, { columnId: Number(columnId), projectId: Number(labels.projectId) });
     },
 
     async readNode(id: Id) {

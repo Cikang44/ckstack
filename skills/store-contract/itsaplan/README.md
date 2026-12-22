@@ -96,3 +96,7 @@ substantively correct paraphrase) is recorded on the fact as `- **Quote check:**
 The adapter-specific behaviours that corrupt a ledger if assumed away (for itsaplan, the 100-row cap and
 the stuck feed cursor), and the helper scripts, are in this file.
 `skills/evidence-study/scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.
+
+## Column writes
+
+`setState(id, state)` moves a node to the column of its contract state through `POST /issues/{issueId}/move`, with the project's id. The column map is read from the project's columns once per store. Unknown states and bad ids are refused before any request. The inbox calls it on route, promote and cancel. Live use is not verified: no itsaplan key is configured on this machine.

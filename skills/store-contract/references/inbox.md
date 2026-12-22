@@ -20,6 +20,8 @@ Called through the study store's MCP server, or from a shell through `inbox.ts`.
 The shell command `inbox.ts` offers `tasks`, `list`, `wait`, `read`, `ack`, `archive` and `restore`. It has no
 route, promote or return, so a worker's return goes through the MCP tool.
 
+On itsaplan, a route, a promotion and a cancel also move the task's board column: in-progress when it starts, todo when it is queued, canceled when it is canceled. A return leaves the column unchanged, because Done waits for an observed merge. A files store has no columns, so it skips the move.
+
 ## The lead's loop
 
 The lead's procedure is the task-lead skill (`skills/task-lead/SKILL.md`). The tools above are what it calls.

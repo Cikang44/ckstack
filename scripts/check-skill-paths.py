@@ -18,7 +18,8 @@ import sys
 from pathlib import Path
 
 # A path preceded by ':' is a git revision citation (HEAD:skills/..., a history reference), not a working-tree path.
-PATH_RE = re.compile(r"(?<![\w/.~:-])((?:skills|scripts)/[A-Za-z0-9_./-]+\.(?:md|ts|js|mjs|py|sh|json))")
+# The extension is matched whole: json is listed before js, and a word character may not follow it, so config.json is never read as config.js.
+PATH_RE = re.compile(r"(?<![\w/.~:-])((?:skills|scripts)/[A-Za-z0-9_./-]+\.(?:md|ts|mjs|json|js|py|sh)(?![\w]))")
 INSTALL_RE = re.compile(r"~/\.agents/skills/[A-Za-z0-9_./-]+")
 SKIP_CHARS = ("*", "<", "{", "$", "...")
 

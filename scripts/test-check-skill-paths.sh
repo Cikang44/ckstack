@@ -35,6 +35,17 @@ mkdir -p "$tmp/cite/skills/demo"
 printf 'Cited at HEAD:skills/gone/SKILL.md and a pattern skills/*/scripts/test-*.sh.\n' > "$tmp/cite/skills/demo/SKILL.md"
 check "HEAD: citations and wildcards are skipped" 0 python3 "$checker" --root "$tmp/cite"
 
+# A .json path is checked as .json. The extension alternation listed js before json, so a live config.json was read as
+# config.js and reported missing, and a dead gone.json was named as gone.js.
+mkdir -p "$tmp/json/skills/demo"
+echo '{}' > "$tmp/json/skills/demo/config.json"
+printf 'The contract is `skills/demo/config.json`.\n' > "$tmp/json/skills/demo/SKILL.md"
+check "a live .json path passes (not read as .js)" 0 python3 "$checker" --root "$tmp/json"
+printf 'See `skills/demo/config.json` and `skills/demo/gone.json`.\n' > "$tmp/json/skills/demo/SKILL.md"
+out="$(python3 "$checker" --root "$tmp/json" 2>&1)"
+case "$out" in *"skills/demo/gone.json"*) echo "ok   a dead .json path is named in full";;
+  *) echo "FAIL a dead .json path is not named in full: $out"; fail=1;; esac
+
 # The repo itself.
 check "the repository has no dead skill path" 0 python3 "$checker" --root "$root"
 

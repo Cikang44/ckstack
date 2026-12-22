@@ -82,6 +82,18 @@ type LabelMaps = {
  * against it. Searches use the server's own search, and the adapter checks each hit's text, so `partial` is decided
  * by the same rule the files adapter uses.
  */
+/** An id that goes into an upstream URL path: letters, digits, dashes and underscores, at most 64 characters. Anything else,
+ * such as a slash, a dot or a percent sign, is refused before a request is made, so it cannot reach another path on the
+ * origin with the project key attached. The message does not echo the value. */
+const PATH_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export function pathId(value: unknown, what: string): string {
+  const text = String(value);
+  if (!PATH_ID.test(text)) {
+    throw new StoreError(`${what} is not an itsaplan id: it must be letters, digits, dashes or underscores, at most 64 characters`);
+  }
+  return text;
+}
+
 export function itsaplanStore({
   base,
   scope,
@@ -262,7 +274,7 @@ export function itsaplanStore({
     const qs = Object.entries(query)
       .map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`)
       .join("&");
-    return `/issues/${nodeId}/feed?${qs}`;
+    return `/issues/${pathId(nodeId, "the node")}/feed?${qs}`;
   };
 
   /** Every row of a node's feed, paged. `complete` is false if the cursor stops before the last page. */
@@ -352,7 +364,7 @@ export function itsaplanStore({
       const text = [issue.identifier ?? "", issue.title ?? "", issue.description ?? "", ...comments.notes.map((c) => c.body)].join("\n");
       return { text, complete: comments.complete };
     }
-    const doc = await rest<DocumentRow>(`/projects/${projectKey}/documents/${id}`);
+    const doc = await rest<DocumentRow>(`/projects/${projectKey}/documents/${pathId(id, "the document")}`);
     return { text: `${doc.title ?? ""}\n${doc.content ?? ""}`, complete: true };
   }
 
@@ -413,7 +425,7 @@ export function itsaplanStore({
     },
 
     async readNode(id: Id) {
-      const row = await rest<IssueRow>(`/issues/${id}`);
+      const row = await rest<IssueRow>(`/issues/${pathId(id, "the node")}`);
       return { id: idOf(row.id), title: row.title ?? "", parent: idOf(row.parentId), body: String(row.description ?? "") };
     },
 
@@ -509,7 +521,7 @@ export function itsaplanStore({
     },
 
     async readDocument(id: Id) {
-      const row = await rest<DocumentRow>(`/projects/${projectKey}/documents/${id}`);
+      const row = await rest<DocumentRow>(`/projects/${projectKey}/documents/${pathId(id, "the document")}`);
       return {
         id: idOf(row.id),
         title: row.title ?? "",

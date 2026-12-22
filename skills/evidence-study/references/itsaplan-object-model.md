@@ -5,7 +5,8 @@ does an agent create or update in It's a Plan (or Linear, Jira, GitHub Issues), 
 
 **Status.** Normative for `evidence-study` v2. Verified against the live itsaplan instance
 (origin in `ITSAPLAN_BASE`) (2026-12-10). Everything below was exercised through its MCP
-toolset or its REST API, not inferred from the UI.
+toolset or its REST API, not inferred from the UI. The project-list facts (§2c) and the
+item read-back and link facts (§2d) were verified live on 2026-12-18.
 
 **Role.** This is the *itsaplan adapter* of the store contract. The concepts (node, note, fact,
 document, register) are defined without any product in [`store-contract.md`](../../store-contract/references/store-contract.md);
@@ -19,6 +20,8 @@ page, not an edit here.
 - The rule behind every mapping
 - The mapping — which platform object each kind of data becomes
 - One parent per run (normative)
+- The project issue list: child filter, no exclusion, paging
+- Reading items back, and linking them
 - Why facts are comments and decisions are items
 - Naming grammar
 - Labels — the vocabulary
@@ -39,7 +42,7 @@ Three constraints drive all of it, and none are preferences:
 |---|---|
 | **An issue's body is mutable history.** Updating `description` leaves no trace of the old text. | Anything that changes during a run must be a **comment**, not an edit. Only the issue's *column* and *labels* carry mutable status. |
 | **The board shows issues, not comments.** Every issue is a board card. | Objects created at volume must not look like work. 186 facts are not 186 cards. |
-| **Parent filtering is not honoured.** The project issue list returns every issue flat, children included; there is no parent filter. | "It's a sub-issue, it won't clutter the board" is **false**. Do not rely on hierarchy for noise control. |
+| **The project list has a child filter, and nothing excludes children from it.** `parentId` returns one item's children (§2c). Without it, the list returns every issue flat, children included. | "It's a sub-issue, it won't clutter the board" is **false**. Do not rely on hierarchy for noise control; a top-level view is built by the reader. |
 
 ---
 
@@ -95,9 +98,10 @@ Why one root:
 
 ### The caveat, measured
 
-The project issue list has **no parent filter**: `GET /projects/<key>/issues` returns every
-issue flat, children included. So a tree does **not** de-clutter the board — the tree is for
-ownership and lifecycle, not for hiding.
+The project issue list has a child filter (`parentId`) but **nothing excludes children from it**:
+`GET /projects/<key>/issues` without `parentId` returns every issue flat, children included (§2c).
+So a tree does **not** de-clutter the board — the tree is for ownership and lifecycle, not for
+hiding.
 
 Consequence: a 186-child tree is still 186 cards unless the viewer filters. This is why
 facts are comments (§3) rather than children. With the mapping in this standard, one run's
@@ -113,7 +117,35 @@ task-under-workstream detail in the task's name prefix (`[T2.1]`), not a third l
 1. Create the root first; everything else needs its id.
 2. Pass `parentId: <root id>` on every subsequent `create_issue`.
 3. Verify one child came back with `parentId` set before creating the rest — a silent drop
-   leaves orphans that are invisible until audit.
+   leaves orphans that are invisible until audit. Check it with `get_issue`: the create reply
+   omits `parentId` (§2d).
+
+## 2c. The project issue list
+
+Verified live against itsaplan on 2026-12-18. The contract's list operation,
+`GET /projects/{projectKey}/issues` (MCP `list_issues`), takes `parentId`, `limit` (1–500),
+`sort`, `dir` and `createdTo`. It has no cursor and no option that leaves children out.
+
+- **With no `parentId`, the list is flat and includes sub-items.** Of the newest 500 APIPE
+  rows, 451 have a parent.
+- **`parentId` returns one item's children.** The list then holds only that item's children.
+  This is the child filter.
+- **Nothing excludes children from a list.** A top-level-only view has to be built by the
+  reader: keep the rows whose `parentId` is null.
+- **Paging.** `list_issues` returns at most 500 rows and has no cursor. The adapter pages with
+  `sort=created` and `dir=desc`, and sets `createdTo` to one millisecond past the oldest
+  `createdAt` read so far (`createdTo` is exclusive). Rows that share that millisecond are
+  de-duplicated by ID.
+
+## 2d. Reading items back, and linking them
+
+- **`create_issue` does not return `parentId`.** Its reply omits it; `get_issue` returns it.
+  Read the item back with `get_issue` and check `parentId` before relying on the item being a
+  child. The itsaplan adapter does this for every child it creates (`createChildNode`).
+- **`link_issues` kinds.** The request takes five kinds: `blocks`, `blocked_by`, `relates`,
+  `duplicates`, `duplicated_by`. The reply reports one of `blocks`, `relates` or `duplicates`,
+  with `direction` `outward` or `inward`. The fact writer makes one `relates` link from a
+  fact's item to each issue its `Cites` field names.
 
 ## 3. Why facts are comments and decisions are items
 
@@ -270,7 +302,7 @@ charter's status comment. Everything else is append-only.
 
 | Anti-pattern | What it costs | Instead |
 |---|---|---|
-| One issue per fact | 186 cards; board unusable; there is no parent filter to hide them | facts as comments on `[LEDGER]` |
+| One issue per fact | 186 cards; board unusable; nothing excludes children from the list | facts as comments on `[LEDGER]` |
 | One issue per workstream | duplicates `[WSn]` prefixes already in names | labels `ws:n` |
 | Editing a fact to correct it | audit trail lost; indistinguishable from always-wrong | supersession comment + back-reference reply |
 | Creating labels per run | label zoo; nothing filterable | one label set at project setup |
@@ -334,7 +366,10 @@ real mistake — right instinct (facts are items), wrong platform for the volume
 - `add_comment` (`201`) and `update_comment` both work; `delete_comment` removes a comment
   (measured: four scratch comments deleted, feed confirmed empty of them).
 - `get_project` returns `columns`, `labels`, `labelGroups`, `customFields`, `permissions`.
-- The project issue list returns every issue **flat** — no parent filter exists.
+- The project issue list returns every issue **flat** when no `parentId` is given. The 2026-12-10
+  note that no parent filter exists is **superseded**: `parentId` filters (verified 2026-12-18, §2c).
+- Verified 2026-12-18: of the newest 500 APIPE rows, 451 have a parent; `create_issue`'s reply
+  omits `parentId` and `get_issue` returns it; `link_issues` takes five kinds (§2c, §2d).
 - The issue list carries `snippet`, **not** `description`; the body needs `get_issue`.
 - `list_issue_activity` has an **unmeasured** row cap above 100, newest first, with a `nextCursor`
   object (`{ts, id}`) that **does not advance when re-sent**.

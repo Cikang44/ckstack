@@ -8,13 +8,16 @@ Loaded on demand from `SKILL.md`. Read this when publishing a run, when a write 
 
 If the store is a project-management platform, the object mapping is **normative** and lives
 in `references/itsaplan-object-model.md`: one `[STUDY]` root, `[CHARTER]`/`[LEDGER]`/`[REPORT]`
-as children, decisions and tasks as children, and **every fact as an append-only comment on
-`[LEDGER]`** — never an issue, never a file on the orchestrator's disk.
+as children, decisions and tasks as children, and **every fact as a child item of `[LEDGER]`**, linked to
+each issue its `Cites` field names. A legacy run holds its facts as append-only comments on `[LEDGER]`. A fact is
+never a file on the orchestrator's disk.
 
 Two facts that decide the shape, both measured:
 
-- itsaplan returns a project's issues flat, with no parent filter; a 186-item tree still shows
-  186 cards. The tree is for ownership, not for de-cluttering. This is why facts are comments.
+- itsaplan returns a project's issues flat. A `parentId` filter returns one item's children, but nothing excludes
+  children from the list: a ledger of 186 facts adds 186 cards beside the work. The tree is for ownership, not for
+  de-cluttering. The fact items accept that cost (DEC-001), for the `relates` links and the keyed citations they give
+  (see the object model, §3).
 - Label creation is gated by the **`labels.create` permission row** in `get_project` permissions,
   not by a role number. Check that row in Phase 0, not after the first fact. Evidence: the
   itsaplan ledger, F3.5.
@@ -23,7 +26,7 @@ Two facts that decide the shape, both measured:
 
 Findings written to the orchestrator's filesystem satisfy "the store is the memory" and fail
 the reason the study exists: a human cannot read the evidence without repo access. If you
-must keep files, say so in the charter **and** link them from `[REPORT]`. Default: comments.
+must keep files, say so in the charter **and** link them from `[REPORT]`. Default: items and comments in the store.
 
 ### Validate before calling the run complete
 
@@ -34,7 +37,7 @@ bun skills/evidence-study/scripts/validate-run.js --project <projectKey> --root 
 
 Exit `1` means the run is **not deliverable** — it prints `DEFECT:` lines. It checks: exactly
 one root with no parent; one each of `[CHARTER]`/`[LEDGER]`/`[REPORT]`; no duplicate fact IDs;
-**every fact the report cites exists as a ledger comment**; every `[Dk]` carries a `[LEDGER]`
+**every fact the report cites exists as a ledger comment or child item**; a keyed `F16 [KEY]` names the item that holds it, and a bare `F16` is a defect for an item-held fact; every `[Dk]` carries a `[LEDGER]`
 pointer comment. The fourth check is the one that catches findings-in-files. With `--map-doc`, the map and its
 decision register are checked, and the report is read from Docs; the `[REPORT]` issue is then
 only a pointer. The map's register must match the `[Dk]` issues one for one.
@@ -46,7 +49,7 @@ its evidence.
 
 | Script | Purpose |
 |---|---|
-| `skills/evidence-study/scripts/post-facts.js` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly) and append each fact as a note through the store contract. Itsaplan: an MCP `add_comment`. Idempotent: reads every note on the ledger first and posts only what is absent. Stops if that read is incomplete. |
+| `skills/evidence-study/scripts/post-facts.js` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly). With `--as-items` (itsaplan only): each fact is a child item of `[LEDGER]` titled `F1.7 — claim`, created with `createChildNode`, with one `relates` link through `linkNodes` to each `Cites` key; a key that is not an item refuses that fact, and the command exits 1. Without the flag (legacy): each fact is appended as a comment through `appendNote` (an MCP `add_comment`). Both forms are idempotent: they read the ledger first and write only what is absent, and stop if that read is incomplete. |
 | `skills/evidence-study/scripts/validate-run.js` | The completeness check above, through the store contract. Runs under bun (`bun`, not `node`: its store imports are TypeScript). |
 | `skills/store-contract/scripts/study-store.ts` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `../../store-contract/references/store-contract.md`. `--self-test` runs the files adapter. `--init <dir>` and `--seed <dir> <seed.json>` create a files store. The files adapter keeps Markdown bodies with frontmatter, and a SQLite FTS5 index derived from them (`index.sqlite`). |
 | `skills/evidence-study/scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
@@ -76,7 +79,7 @@ four traps that make a correct run look broken — is `references/runbook.md`.
 The tools read and write through the store contract (`skills/store-contract/scripts/study-store.ts`). Pick the store with
 `--store itsaplan` or `--store files --store-dir <dir>`. For itsaplan, the object mapping
 is in `references/itsaplan-object-model.md` and commands are in `references/runbook.md`. Two facts
-decide the shape of an itsaplan run: issues come back flat with no parent filter, so a tree does not de-clutter; and label
+decide the shape of an itsaplan run: issues come back flat, and nothing excludes children from the list, so a tree does not de-clutter; and label
 creation is gated by the `labels.create` row in `get_project`, checked in Phase 0.
 
 Validate before the report is final. Two checks, both dependency-free:

@@ -122,7 +122,7 @@ Feature: FR-119 (frame). Source: the PRD in this folder. Tier 3.
 
 - **DEC-001** Which form do fact items take?
   - options: one child item per fact under the ledger, linked to what it affects; a comment per fact on the ledger, with text citations; a row per fact in a ledger document
-  - decided: 2026-12-18, by the owner: each fact is a child item of its ledger, linked to what it affects (option c for where a fact lives, option d for how it links).
+  - decided: 2026-12-18, by the owner: each fact is a child item of its ledger, linked to the issues its Cites field names, with a relates link (FR-121) (option c for where a fact lives, option d for how it links).
   - owner: the owner
   - affects: FR-120, FR-121
   - disposition: human

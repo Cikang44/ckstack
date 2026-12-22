@@ -73,8 +73,7 @@ If any of the four items is missing or empty, stop: the study did not store its 
 
 ## Phase 1 — Grade the claims, don't restate them
 
-Sample by **decision weight**: the facts a decision moves most if wrong. For each, open the actual
-comment, not the report's paraphrase.
+Sample by **decision weight**: the facts a decision moves most if wrong. For each, open the fact itself: its child item, or its comment in the legacy form. Never open the report's paraphrase instead.
 
 Checks, in the order that catches the most:
 
@@ -91,7 +90,11 @@ Checks, in the order that catches the most:
 | **Centre without spread** | A merged figure with no range, over inputs that disagree | Ask for the range; absent means it was dropped |
 | **Vote-count settlement** | "Three studies against one, so the three win" | Counting may weight, never decide |
 | **Ghost conflict** | "The studies disagree" where one study is the whole input | A corpus of one cannot conflict |
-| **Map holds a fact** | The map or register states a claim that cites no ledger comment | Every fact the map names resolves to a comment on `[LEDGER]` (F6); `validate-run.js --map-doc` checks this |
+| **Map holds a fact** | The map or register states a claim that cites no fact on the ledger | Every fact the map names resolves to a fact on `[LEDGER]` (F6): a legacy comment, or a child item cited by its key; `validate-run.js --map-doc` checks this |
+
+**Items have no Falsifiers or Volatile line.** The writer does not write either for an item (not built). So an
+item-held fact with no falsifier, or with no re-verify date, is not a finding under *Phase 2* or *Volatile rot*: say
+so in `Not checked`, and judge the fact by its sources.
 
 **The single highest-yield check: does the executive summary cite?** In the origin study, the report
 cited 107 of 186 facts and **zero** in its summary, while complying with the protocol's text. An
@@ -103,7 +106,7 @@ A study is only as good as the check that would have caught it being wrong. Ask,
 a whole:
 
 1. **What would have falsified this?** If the report cannot name it, the conclusion is unfalsifiable
-   and the grade is fiction. `Falsifiers` fields exist for this; their absence on load-bearing facts
+   and the grade is fiction. `Falsifiers` fields exist for this; their absence on load-bearing legacy facts (the item form writes none: see the note after the Phase 1 table)
    is a finding.
 2. **Was the instrument re-checked?** Count how many times a checker disagreed with an artefact and
    was mistaken. In the origin study, checkers were wrong more often than artefacts — a study that

@@ -20,6 +20,8 @@ skills/
   ck-ship/            framed issue -> merged oracle-verified commit
   ck-deliver/         prompt -> merged commit, hands off, human final decision
   factory-router/     reads artefacts, names the next skill
+  task-lead/          lead side of routed tasks: route, promote, wait, read, ack
+  task-worker/        worker side of a routed task: profile, work, one return
 ```
 
 ## Scope

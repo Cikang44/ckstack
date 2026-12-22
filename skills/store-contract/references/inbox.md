@@ -22,18 +22,7 @@ route, promote or return, so a worker's return goes through the MCP tool.
 
 ## The lead's loop
 
-1. **Route.** For each task, call `inbox_route`. On `started`, start the worker now with its brief. On `queued`,
-   do not start it. Keep its workerId, specialty and brief inputs until `inbox_promote` returns its taskId.
-2. **Promote when a slot frees.** After each `inbox_wait` result, call `inbox_promote` until it returns null. A
-   return or a held return can free a slot, and the wait result does not say which one did. Start the worker of
-   each taskId that promote returns, with the inputs kept at step 1.
-3. **Wait.** Call `inbox_wait` with the leadId, the taskIds of the tasks started and not yet seen returned, and a
-   `timeoutMs` of at most 45000. Call it again while the result carries `next`. A pending task with a hold reason is
-   reported with that reason, and it stays pending.
-4. **Read, record, ack.** For each returned file: `inbox_read` and save the text; record the result as a store note
-   on the task; then `inbox_ack` with that note's id. Acknowledging before the note is recorded is refused.
-5. **Correct.** To correct a running task, append a note to its task node whose body begins `for: <workerId>`. A
-   correction is not a route, a start or a cancel. The worker applies it before its next step.
+The lead's procedure is the task-lead skill (`skills/task-lead/SKILL.md`). The tools above are what it calls.
 
 ## Held, repeated and replied returns
 
@@ -47,19 +36,7 @@ route, promote or return, so a worker's return goes through the MCP tool.
 
 ## The worker's brief
 
-The brief states, in this order:
-
-- `access: worker`, its specialty, its workerId, its taskId and its leadId.
-- The profile to load: `skills/store-contract/profiles/<specialty>.md`. A profile says what the specialty does. It
-  does not widen what the worker may call.
-- That it reads the notes on its taskId between steps. A note beginning `for: <workerId>` is a correction, and the
-  worker applies it before the next step.
-- That it returns with `inbox_return` when it is done, has failed, or is held, and with which reason.
-- The task itself: its item, its spec and plan step, and its declared files.
-
-`access: worker` is a request, not a guarantee. Until the daemon refuses a worker's writes other than
-`inbox_return` by its token, a worker that omits the access argument is treated as a lead. Do not rely on the
-declared access for safety.
+The worker's protocol and what its brief holds are the task-worker skill (`skills/task-worker/SKILL.md`).
 
 ## Status
 

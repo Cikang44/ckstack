@@ -105,7 +105,7 @@ PY
   mcp create_issue "$(cat /tmp/mk.json)" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'
 }
 
-LEDGER=$(mk "[LEDGER] Facts" "$ROOT" "Append-only. One comment per fact.")
+LEDGER=$(mk "[LEDGER] Facts" "$ROOT" "Append-only. One child item per fact.")
 REPORT=$(mk "[REPORT] <study title>" "$ROOT" "Body is the report.")
 CHARTER=$(mk "[CHARTER] <question>" "$ROOT" "Assumptions, budget, status.")
 ```
@@ -131,22 +131,22 @@ bun skills/store-contract/scripts/inbox.ts wait --lead "$LEAD" --tasks "$TASK_ID
 bun skills/store-contract/scripts/inbox.ts read --lead "$LEAD" --file "$FILE" --to <repo>/WS1.md --project "$ITSAPLAN_PROJECT"
 ```
 
-Then post the facts with the script below. Without `--as-items` this is the **legacy form**: each
-fact is an append-only comment on `[LEDGER]`. The item form, where each fact is a child item, is
-described after the record-and-acknowledge steps at the end of this section.
+Then post the facts with the script below. Pass `--as-items` for a new run: each fact becomes a
+**child item** of `[LEDGER]`, described in the item form below. Without the flag the same command writes
+the **legacy form**: each fact is an append-only comment on `[LEDGER]`.
 
 ```bash
 scripts/post-facts.js \
   --ledger <repo>/LEDGER.md \
   --extra <repo>/WS1.md \
   --extra <repo>/WS2.md \
-  --issue "$LEDGER" --pace 500
+  --node "$LEDGER" --store itsaplan --project "$ITSAPLAN_PROJECT" --as-items
 ```
 
-Handles `### F12 Title` and compound `### F1.7/F1.8 Title`. Idempotent: it reads the ledger
-feed first and posts only facts whose ID is absent, so re-running after a timeout is safe.
+Handles `### F12 Title` and compound `### F1.7/F1.8 Title`. Idempotent in both forms: it reads the ledger
+first and writes only the facts that are absent, so re-running after a timeout is safe.
 
-**Fact comment shape** (markdown — the body is markdown, not HTML):
+**Legacy form: fact comment shape** (markdown — the body is markdown, not HTML. The item form's body is listed under *Item form* below):
 
 ```
 **F1.1** <the claim, in full>
@@ -241,7 +241,7 @@ PY
 mcp update_issue "$(cat /tmp/rep.json)"
 
 for D in $DECISION_IDS; do
-  mcp add_comment "{\"issueId\":$D,\"body\":\"Evidence: facts are comments on **[LEDGER] Facts**.\"}"
+  mcp add_comment "{\"issueId\":$D,\"body\":\"Evidence: facts are child items of **[LEDGER] Facts** (a legacy run holds them as comments).\"}"
 done
 ```
 
@@ -297,8 +297,9 @@ reports success while doing the wrong thing.
 - **Project issues are returned flat unless filtered.** `parentId` returns one item's children, but
   nothing excludes children from a list: a 500-issue project reports 500 rows regardless of nesting.
   A top-level view is built by the reader ([object model](itsaplan-object-model.md) §2c). The tree
-  is for ownership and lifecycle, **not** for de-cluttering a board. This is the reason the legacy form keeps facts as
-  comments, not children.
+  is for ownership and lifecycle, **not** for de-cluttering a board. The item form makes each fact a child, so a
+  ledger of 186 facts is 186 rows beside the work. The legacy form kept facts as comments, which are not issues and
+  do not appear in the list.
 - **The issue list's cap above 100 rows is unmeasured, and it cannot be paged** (see trap 2). The
   only cap test covered `list_issues_all_projects` (500 rows at `limit=500`). The per-project and
   feed caps were not measured above 100, so a project with more than 100 issues may under-report

@@ -136,6 +136,8 @@ it. A decision's status changes by adding a register row, never by editing one; 
 names its replacement (`replaced by D4`). Across the project, keep one study index page that lists
 each study's root, ledger and map, so that no study has to be found by scanning node titles.
 
+**Every decision points to the ledger.** Each `[Dk]` item carries a note whose body contains `[LEDGER]`, which links it to the facts it draws on. `validate-run` reports a decision with no such note as a defect (`has no [LEDGER] pointer comment`), so the run is not deliverable until one is added.
+
 **Which store object each of these becomes is not a judgement call.** The store contract
 (`../store-contract/references/store-contract.md`) says it in product-neutral terms: a fact is a child node of the
 `[LEDGER]` node, linked to the nodes its `Cites` field names; in the legacy form it is a note on `[LEDGER]`. The itsaplan

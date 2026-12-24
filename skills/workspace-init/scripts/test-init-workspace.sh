@@ -5,7 +5,7 @@
 # path is set only when the repo has a pre-commit hook; a missing contract is reported; a contract whose sha256 matches the
 # lock is reported as ok.
 set -u
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
 . "$here/../../../scripts/lib/testenv.sh"
 script="$here/init-workspace.sh"
 tmp="$(tmpdir)"

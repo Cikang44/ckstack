@@ -5,8 +5,9 @@
 # is a known reader whose owner step, S-006, is outside this slice. (2) The sentinel check, scripts/test-key-not-printed.sh,
 # passes. This script reads no key file.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
-tmp="$(mktemp -d)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }

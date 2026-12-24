@@ -4,9 +4,10 @@
 # refuses a tool with no access entry, issues no session id, and exits naming the port when it is in use. The peer rule is
 # tested by a second daemon on this machine's non-loopback address (--test-bind), called from there with a good token.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
@@ -49,8 +50,8 @@ port="$(port_of "$tmp/d1.log")"
 base="http://127.0.0.1:$port/mcp"
 ct=(-H "Content-Type: application/json")
 auth=(-H "Authorization: Bearer $(cat "$home/token")" "${ct[@]}")
-expect "the token file is mode 600" [ "$(stat -c %a "$home/token")" = 600 ]
-modes_600() { [ "$(stat -c %a "$1")" = 600 ] && [ "$(stat -c %a "$2")" = 600 ]; }
+expect "the token file is mode 600" private_as "$home/token" 600
+modes_600() { private_as "$1" 600 && private_as "$2" 600; }
 expect "the lead token file and the worker token file are mode 600 (FR-118)" modes_600 "$home/lead-token" "$home/worker-token"
 expect "port 0 is written back to config.json" json_is "$home/config.json" "d['port'] == $port"
 post "$base" "$tmp/init.json" "$init" "${auth[@]}" -D "$tmp/init.headers"
@@ -69,7 +70,7 @@ S="$(curl -s -o /dev/null -w '%{http_code}' "${auth[@]}" "$base")"
 expect "GET /mcp gets HTTP 405" [ "$S" = 405 ]
 refused "no token" 401 "$base" "${ct[@]}"
 refused "wrong token" 401 "$base" "${ct[@]}" -H "Authorization: Bearer not-the-owner-token"
-refused "a token issued to no role" 401 "$base" "${ct[@]}" -H "Authorization: Bearer $(python3 -I -c 'import secrets; print(secrets.token_hex(32))')"
+refused "a token issued to no role" 401 "$base" "${ct[@]}" -H "Authorization: Bearer $(python3 -I -c 'import secrets, sys; sys.stdout.buffer.write((secrets.token_hex(32) + "\n").encode())')"
 post "$base" "$tmp/worker-ping.json" "$ping" -H "Content-Type: application/json" -H "Authorization: Bearer $(cat "$home/worker-token")"
 expect "the worker token is accepted (a ping is answered)" json_is "$tmp/worker-ping.json" "'result' in d"
 refused "Host evil.example" 403 "$base" "${auth[@]}" -H "Host: evil.example:$port"
@@ -82,7 +83,7 @@ expect "a tool with no access entry is refused with a JSON-RPC error" json_is "$
 
 # Daemon 2 is bound to this machine's non-loopback IPv4 address. The caller uses that address with a good token and Host,
 # so the peer rule is the only check that can refuse.
-lan="$(hostname -I | tr ' ' '\n' | grep -E '^[0-9]+(\.[0-9]+){3}$' | grep -v '^127\.' | head -n 1)"
+lan="$(lan_ipv4)"
 home2="$tmp/home2"; mkdir -p "$home2"; echo '{"port": 0}' > "$home2/config.json"
 if [ -n "$lan" ] && start "$home2" "$tmp/d2.log" --test-bind "$lan"; then
   auth2=(-H "Authorization: Bearer $(cat "$home2/token")" "${ct[@]}" -H "Host: 127.0.0.1:$(port_of "$tmp/d2.log")")

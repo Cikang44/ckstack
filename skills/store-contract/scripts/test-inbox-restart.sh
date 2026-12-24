@@ -3,10 +3,11 @@
 # The lead reads it with inbox.ts read --to, which saves the text and acknowledges nothing. inbox.ts ack acknowledges it only
 # with the id of a note in the store that recorded it: a note that is not in the store is refused, and the return stays unread.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
 cli_script="$here/skills/store-contract/scripts/inbox.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }

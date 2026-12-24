@@ -4,10 +4,11 @@
 # with its latest hold reason, and next. A held return does not end the wait. inbox_list pages the lead's returns, 100 to a page,
 # and shows each reply's replyTo. The inbox.ts command line (tasks, list, wait) calls the same tools through the daemon.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
 inboxts="$here/skills/store-contract/scripts/inbox.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }

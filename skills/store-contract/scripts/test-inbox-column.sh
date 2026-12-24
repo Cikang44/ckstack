@@ -3,8 +3,9 @@
 # promoted task to in-progress, and a cancel moves the task to canceled. A return leaves the column unchanged. A store that
 # cannot move a node (a files store) still routes, so the column write is skipped there. The store is in memory.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
-tmp="$(mktemp -d)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 echo '{"leadTaskLimit": 1}' > "$tmp/config.json"
 cat > "$tmp/column.mjs" <<'JS'

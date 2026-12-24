@@ -3,11 +3,12 @@
 # study and 0 on a complete one, and evidence-study's Phase 1 requires the gate to pass before the study root is
 # created.
 set -u
-here="$(cd "$(dirname "$0")/.." && pwd)"
+here="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 store="$here/skills/store-contract/scripts/study-store.ts"
 gate="$here/skills/store-contract/scripts/check-study.ts"
 skill="$here/skills/evidence-study/SKILL.md"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 
 clean='{"nodes":[
@@ -31,7 +32,7 @@ gate_run() {
 }
 
 gate_run "a complete study opens the gate" 0 "$clean"
-gate_run "a study with no index row keeps the gate shut" 1 "$(bun -e 'const s=JSON.parse(process.argv[1]); s.documents[1].text="| Study | Root |\n|---|---|\n"; process.stdout.write(JSON.stringify(s))' "$clean")"
+gate_run "a study with no index row keeps the gate shut" 1 "$(bun_eval 'const s=JSON.parse(argv[0]); s.documents[1].text="| Study | Root |\n|---|---|\n"; process.stdout.write(JSON.stringify(s))' "$clean")"
 
 # The skill must make the gate part of Phase 1: named, run before the root is created, and a failure stops it.
 phase1="$(awk '/^## Phase 1 /{f=1;next} /^## /{f=0} f' "$skill")"

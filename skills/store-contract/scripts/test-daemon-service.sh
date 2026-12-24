@@ -6,11 +6,12 @@
 # message names the daemon home and the start command. It installs nothing and calls no systemctl.
 set -u
 here="$(cd "$(dirname "$0")/../../.." && pwd -P)"
+. "$here/scripts/lib/testenv.sh"
 scripts="$here/skills/store-contract/scripts"
 unit="$scripts/store-daemon.service"
 daemon="$scripts/store-daemon.ts"
 shim="$scripts/store-mcp.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
@@ -39,10 +40,13 @@ fi
 echo "== shim with no daemon running"
 home="$tmp/home"; mkdir -p "$home"
 request='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"store_list_nodes","arguments":{"store":{"kind":"files","dir":"'"$tmp/store"'"}}}}'
+# The shim prints the command as a Windows user would type it (backslashes on Windows), inside a JSON string, so each
+# backslash is escaped in the reply.
+daemon_as_shown="$daemon"; is_windows && daemon_as_shown="$(cygpath -w "$daemon" | sed 's/\\/\\\\/g')"
 shim_refuses() {
   printf '%s\n' "$request" | CKSTACK_DAEMON_HOME="$home" timeout 60 bun "$shim" > "$tmp/shim.out" 2>"$tmp/shim.err"
   grep -qF '"error"' "$tmp/shim.out" && ! grep -qF '"result"' "$tmp/shim.out" \
-    && grep -qF "Its home is $home; start it with: CKSTACK_DAEMON_HOME=$home bun $daemon" "$tmp/shim.out"
+    && grep -qF "Its home is $home; start it with: CKSTACK_DAEMON_HOME=$home bun $daemon_as_shown" "$tmp/shim.out"
 }
 expect "a call through the shim fails, and its message names the daemon home and the start command" shim_refuses
 

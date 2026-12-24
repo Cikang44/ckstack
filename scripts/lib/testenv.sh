@@ -82,6 +82,14 @@ unlink_dir() { # unlink_dir <link>: removes the link only; a junction's contents
   fi
 }
 
+lan_ipv4() { # lan_ipv4: a non-loopback IPv4 address of this machine (empty when there is none)
+  if is_windows; then
+    powershell.exe -NoProfile -NonInteractive -Command 'Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } | Select-Object -ExpandProperty IPAddress' 2>/dev/null | tr -d '\r' | head -n 1
+  else
+    hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+(\.[0-9]+){3}$' | grep -v '^127\.' | head -n 1
+  fi
+}
+
 loosen() { # loosen <path>: open it beyond its owner; chmod 644 on POSIX, a read grant to Everyone on Windows
   if is_windows; then
     MSYS_NO_PATHCONV=1 icacls.exe "$(cygpath -w "$1")" /grant "*S-1-1-0:R" >/dev/null
@@ -105,4 +113,9 @@ restrict() { # restrict <path> <octal-mode>
   else
     chmod "$2" "$1"
   fi
+}
+
+bun_eval() { # bun_eval <code> <arg>...: runs code with bun -e; its arguments are argv (argv[0] is the first one). Bun on Windows
+  # drops the first argument after -e, so the arguments travel as JSON in an environment variable instead.
+  ARGV_JSON="$(python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${@:2}")" bun -e "const argv = JSON.parse(process.env.ARGV_JSON); $1"
 }

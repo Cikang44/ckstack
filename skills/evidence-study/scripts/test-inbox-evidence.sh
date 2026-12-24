@@ -5,10 +5,11 @@
 # the wait ends, the text is saved to a WS file, the store note that records the return is appended to the task node, and the
 # return is acknowledged with that note's id. The return is unread until the ack, and read after it.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 inboxts="$here/skills/store-contract/scripts/inbox.ts"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }

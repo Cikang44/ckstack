@@ -3,11 +3,12 @@
 # roots and their maps, refuses an index with no markers, keeps hand text outside the markers, and leaves a
 # checker-clean index that check-study.ts accepts.
 set -u
-here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/store-contract/scripts/study-store.js"
+here="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
+store="$here/skills/store-contract/scripts/study-store.ts"
 check="$here/skills/store-contract/scripts/check-study.ts"
 build="$here/skills/store-contract/scripts/build-index.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 
 # Two complete studies (charter with body, ledger, map naming the root) and a hand-written index that still holds a
@@ -25,7 +26,7 @@ base='{"nodes":[
  {"id":"11","title":"Study index — fixture","parent":null,"text":"Hand intro: kept.\n\n<!-- index:start -->\n| Study | Root | Ledger | Map | State |\n|---|---|---|---|---|\n| old | APIPE-23 | not found | not found | stale |\n<!-- index:end -->\n\nHand footer: kept.\n"}],
  "notes":[]}'
 
-mutate() { bun -e 'const s=JSON.parse(process.argv[1]); eval(process.argv[2]); process.stdout.write(JSON.stringify(s));' "$base" "$1"; }
+mutate() { bun_eval 'const s=JSON.parse(argv[0]); eval(argv[1]); process.stdout.write(JSON.stringify(s));' "$base" "$1"; }
 
 # seed <name> <study-json> -> prints the store directory
 seed() {
@@ -38,7 +39,7 @@ seed() {
 # doc_text <dir> <doc id> -> the text of the document, read through the store
 doc_text() {
   bun --input-type=module -e "
-    import { openStore } from '$here/skills/store-contract/scripts/study-store.js';
+    import { openStore } from '$here/skills/store-contract/scripts/study-store.ts';
     const s = await openStore({ kind: 'files', dir: '$1' });
     process.stdout.write((await s.readDocument('$2')).text);"
 }

@@ -2,7 +2,7 @@
 # Oracle for FR-013 slice A: the contract has a machine-readable vocabulary of statuses and labels, and it
 # carries every label the itsaplan object model lists.
 set -u
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
 contract="$root/skills/store-contract/references/store-contract.md"
 vocab="$root/skills/store-contract/scripts/vocabulary.ts"
 [ -f "$vocab" ] || { echo "missing skills/store-contract/scripts/vocabulary.ts"; exit 1; }

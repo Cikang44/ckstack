@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 # Oracle for FR-011 slice 3: a study-review that finishes without its [REVIEW] node or its verdict fails the boundary check.
 set -u
-here="$(cd "$(dirname "$0")/.." && pwd)"
+here="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 store="$here/skills/store-contract/scripts/study-store.ts"
 check="$here/skills/evidence-study/scripts/check-review.js"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 seed() { # seed <out.json> <with-review:0|1>
-  bun -e '
+  bun_eval '
     const fs = require("fs");
-    const withReview = process.argv[2] === "1";
+    const withReview = argv[1] === "1";
     const nodes = [
       {id: "1", title: "[STUDY] fixture", parent: null, labels: [], body: ""},
       {id: "3", title: "[LEDGER] Facts", parent: "1", labels: [], body: ""},
     ];
     if (withReview) nodes.push({id: "6", title: "[REVIEW] fixture", parent: "1", labels: [], body: ""});
     const notes = withReview ? [{nodeId: "6", id: "6-1", body: "Verdict: accept\nBasis: F1.1 checked\nNot checked: the quote gate", replyTo: null}] : [];
-    fs.writeFileSync(process.argv[1], JSON.stringify({nodes, notes, documents: []}));
+    fs.writeFileSync(argv[0], JSON.stringify({nodes, notes, documents: []}));
   ' "$1" "$2"
 }
 seed "$tmp/without.json" 0

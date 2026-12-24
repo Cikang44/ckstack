@@ -175,7 +175,8 @@ export function hasProfile(specialty: string): boolean {
   if (!/^[a-z-]+$/.test(specialty)) return false;
   const file = path.join(PROFILES_DIR, `${specialty}.md`);
   if (!fs.existsSync(file)) return false;
-  return fs.readFileSync(file, "utf8").split("\n", 1)[0] === `# Profile: ${specialty}`;
+  // \r?\n: with core.autocrlf the profile files have CRLF on Windows, and the first line would keep a \r.
+  return fs.readFileSync(file, "utf8").split(/\r?\n/, 1)[0] === `# Profile: ${specialty}`;
 }
 
 /** Moves a task's board column to its state's column. Only a store that can move a node does; a files store has no columns, so it skips this. */

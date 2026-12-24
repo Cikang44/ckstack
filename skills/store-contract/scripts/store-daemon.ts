@@ -16,8 +16,10 @@
  * it back; `projects`: each project's `base` and `keyFile`; `leadTaskLimit`, default 4, the most tasks a lead runs at once). A port in use exits, naming it. `--test-bind <address>` (access
  * test only) binds that address.
  */
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import * as v from "valibot";
 import { createStore, filesStoreInitialised, openStore, StoreError, type Store } from "./study-store.js";
@@ -100,11 +102,60 @@ function readConfig(home: string) {
 
 const randomToken = (): string => crypto.randomBytes(32).toString("hex");
 
-/** A token file: a regular file, mode 600, holding one non-empty token. An error names the file and the rule, never the token. */
+/**
+ * Windows has no mode 600, so there the rule is read from the ACL: only the file's owner, SYSTEM and Administrators may have
+ * access. Returns the first principal that breaks the rule, or null when the file is private. A failed icacls read throws,
+ * which refuses the token (fail closed).
+ */
+function readAclBreach(file: string): string | null {
+  const me = os.userInfo().username.toLowerCase();
+  const allowed = (principal: string): boolean => {
+    const p = principal.toLowerCase();
+    return p === "nt authority\\system" || p === "builtin\\administrators" || p === me || p.endsWith(`\\${me}`);
+  };
+  const out = execFileSync("icacls.exe", [file], { encoding: "utf8" });
+  let entries = 0;
+  for (const line of out.split(/\r?\n/)) {
+    const at = line.indexOf(":(");
+    if (at < 0) continue; // the path line and the summary carry no access entry, but the first line starts with the path
+    let principal = line.slice(0, at);
+    if (principal.toLowerCase().startsWith(file.toLowerCase())) principal = principal.slice(file.length);
+    principal = principal.trim();
+    if (!principal) continue;
+    entries += 1;
+    if (!allowed(principal)) return principal;
+  }
+  if (entries === 0) throw new Error(`${file}: icacls listed no access entries, so its ACL cannot be checked`);
+  return null;
+}
+
+/** ACL verdicts per file, kept 60 seconds: roleTokens reads on every request, and icacls is a process spawn. A loosened ACL is seen within a minute. */
+const ACL_TTL_MS = 60_000;
+const aclSeen = new Map<string, { at: number; breach: string | null }>();
+function windowsAclBreach(file: string): string | null {
+  const key = path.resolve(file);
+  const seen = aclSeen.get(key);
+  if (seen && Date.now() - seen.at < ACL_TTL_MS) return seen.breach;
+  let breach: string | null;
+  try {
+    breach = readAclBreach(key);
+  } catch (err) {
+    throw new Error(`${file}: its ACL cannot be read (${(err as Error).message.split("\n")[0]})`);
+  }
+  aclSeen.set(key, { at: Date.now(), breach });
+  return breach;
+}
+
+/** A token file: a regular file, private to its owner (mode 600, or on Windows an owner-only ACL), holding one non-empty token. An error names the file and the rule, never the token. */
 function readSecret(file: string): string {
   const info = fs.lstatSync(file);
   if (!info.isFile()) throw new Error(`${file} must be a regular file, not a link`);
-  if ((info.mode & 0o077) !== 0) throw new Error(`${file} must be mode 600`);
+  if (process.platform === "win32") {
+    const breach = windowsAclBreach(file);
+    if (breach !== null) throw new Error(`${file} must be readable only by its owner; its ACL grants ${breach}`);
+  } else if ((info.mode & 0o077) !== 0) {
+    throw new Error(`${file} must be mode 600`);
+  }
   const token = fs.readFileSync(file, "utf8").trim();
   if (!token) throw new Error(`${file} is empty`);
   return token;

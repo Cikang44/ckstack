@@ -125,7 +125,7 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
     - Then it writes a lead token and a worker token, each in a mode 600 file, and a call that presents the worker token is refused a lead tool whatever access the call declares
 
 - **Reliability:** FR-105, FR-106, FR-110 and FR-112 cover concurrent writes, reads during writes, failed writes and restarts.
-- **Security:** FR-108 covers which code reads the key, and FR-109 who may connect. FR-115 depends on the token a session presents (DEC-006, FR-118). Known limit, pending the owner's acceptance: FR-115 binds only a session that presents the worker token. No worker is registered with that token yet, and a worker with shell access can read both token files, since they belong to the same user. Until both are closed, a worker's keeping to the no-lead-calls rule is by convention (the task-worker skill), not enforced by the daemon.
+- **Security:** FR-108 covers which code reads the key, and FR-109 who may connect. FR-115 depends on the token a session presents (DEC-006, FR-118). Known limit, accepted by the owner on 2026-12-24: FR-115 binds only a session that presents the worker token. No worker is registered with that token yet, and a worker with shell access can read both token files, since they belong to the same user. Until both are closed, a worker's keeping to the no-lead-calls rule is by convention (the task-worker skill), not enforced by the daemon.
 - **Maintainability:** FR-116 keeps existing callers unchanged.
 - **Performance efficiency:** not applicable yet. Measure 2 in the PRD has no band until a baseline run exists.
 

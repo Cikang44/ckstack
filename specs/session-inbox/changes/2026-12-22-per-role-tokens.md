@@ -100,4 +100,5 @@ that the requirements changed (spec-evolution, step 7).
 - **Correction:** the DEC-006 `decided:` line in `spec.md` said "accepted ... in writing". The acceptance above is oral, in
   chat, so the line now says that.
 - **Task-worker skill:** the Access section now tells a worker not to read the token files under the daemon's home.
-- **Re-lock:** not yet run. It waits for the owner's go-ahead.
+- **Re-lock:** not needed for this text. The lock was refreshed in 79db9c9 (2026-12-22, `--accept-change`), and the
+  Security bullet is not one of the lock's covered fields.

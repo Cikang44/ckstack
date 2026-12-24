@@ -112,7 +112,9 @@ console.error(`store: ${store.describe()}`);
 const FACT_ID = /^\s*(?:<p>)?\s*(?:\*\*|__(?:<(?:strong|b)>)?)?\s*((?:[A-Z][A-Z0-9]+-\d+\/)?[FS]\d+(?:\.\d+)?)/u;
 // Fact ids come in three shapes and all three must be extractable, or the "every cited fact exists"
 // check passes vacuously: bare F12, dotted F1.7, and qualified PROJ-26/F12 (a synthesis citing another ledger).
-const CITED = /\b(?:[A-Z][A-Z0-9]+-\d+\/)?[FS]\d+(?:\.\d+)?\b/gu;
+// Only F is a citation. An S and digits in prose (a spike label such as S3, or a product name) is not a fact, and
+// counting it produced false "cites a fact with no ledger comment" defects.
+const CITED = /\b(?:[A-Z][A-Z0-9]+-\d+\/)?F\d+(?:\.\d+)?\b/gu;
 // A fact can also be an item under the ledger, not a comment. Its title opens with its ID, bracketed or not:
 // `F16 — claim` or `[F16] claim`. Only F-IDs count: a `[Sn]` spike item under the ledger is not a fact.
 const FACT_ITEM = /^\s*\[?(F\d+(?:\.\d+)?)\]?(?=[\s:—–-]|$)/u;

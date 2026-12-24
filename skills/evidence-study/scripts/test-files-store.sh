@@ -6,7 +6,7 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 validator="$here/validate-run.js"
-store="$here/../../store-contract/scripts/study-store.js"
+store="$here/../../store-contract/scripts/study-store.ts"
 work="$(mktemp -d)"
 SERVER_PID=""
 trap '[ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null; rm -rf "$work"' EXIT
@@ -67,6 +67,10 @@ expect "clean fixture passes" 0 "$clean"
 
 cite="$work/cite"; build "$cite" '{"doc11":"The validator needs no service (F1.2) and F9.9 settles it.\n"}'
 expect "report citing an absent fact is caught" 1 "$cite"
+
+# Only fact IDs (F) are citations. A spike label or a product name with an S and digits is not a fact citation.
+spike="$work/spike"; build "$spike" '{"doc11":"The validator needs no service (F1.2). The spike S3 and the product S1 are not facts.\n"}'
+expect "a spike or product label with an S and digits is not a citation" 0 "$spike"
 
 reg="$work/register"; build "$reg" '{"doc10":"# Study map\n\nFacts F1.1 and F1.2 are on the ledger.\n\n## Decision register\n\n| ID | Question | Outcome | Status | Basis |\n|---|---|---|---|---|\n"}'
 expect "decision missing from the register is caught" 1 "$reg"

@@ -3,7 +3,7 @@
 # and writes nothing to the store it reads.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/store-contract/scripts/study-store.js"
+store="$here/skills/store-contract/scripts/study-store.ts"
 check="$here/skills/store-contract/scripts/check-study.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -19,7 +19,8 @@ base='{"nodes":[
  "notes":[]}'
 
 # mutate <js statements>: the clean study, changed by the statements (s is the parsed study).
-mutate() { bun -e 'const s=JSON.parse(process.argv[1]); eval(process.argv[2]); process.stdout.write(JSON.stringify(s));' "$base" "$1"; }
+# Passed in the environment: on Windows, bun -e replaces the first argument with its [eval] path.
+mutate() { MUT_BASE="$base" MUT_CODE="$1" bun -e 'const s=JSON.parse(process.env.MUT_BASE); eval(process.env.MUT_CODE); process.stdout.write(JSON.stringify(s));'; }
 
 # run <label> <want-exit> <study-json> [expected text in output]
 run() {

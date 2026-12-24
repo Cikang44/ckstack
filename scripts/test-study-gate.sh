@@ -4,7 +4,7 @@
 # created.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/store-contract/scripts/study-store.js"
+store="$here/skills/store-contract/scripts/study-store.ts"
 gate="$here/skills/store-contract/scripts/check-study.ts"
 skill="$here/skills/evidence-study/SKILL.md"
 tmp="$(mktemp -d)"

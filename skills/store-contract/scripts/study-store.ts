@@ -83,7 +83,7 @@ export async function openStore(options: StoreOptions, { ask = askLocation }: { 
       if (!filesStoreInitialised(dir)) initFilesStore(dir);
     } else {
       throw new StoreError(
-        `no study store at ${dir}. Pass --create-store to create it there, or --store-dir to point at an existing one.`,
+        `no study store at ${dir}. Create it with: bun study-store.ts --init ${dir}, or point --store-dir at an existing one.`,
       );
     }
   }

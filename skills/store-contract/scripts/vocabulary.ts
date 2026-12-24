@@ -17,7 +17,8 @@ interface VocabularyBlock {
 }
 
 export function loadVocabulary(contractPath: string): Vocabulary {
-  const text = fs.readFileSync(contractPath, "utf8");
+  // CRLF first: with core.autocrlf the checkout on Windows has CRLF line ends, and the block pattern is written for LF.
+  const text = fs.readFileSync(contractPath, "utf8").replace(/\r\n/g, "\n");
   const m = text.match(/```vocabulary\n([\s\S]*?)\n```/);
   if (!m) throw new Error(`no vocabulary block in ${contractPath}`);
   const v = JSON.parse(m[1]!) as VocabularyBlock;

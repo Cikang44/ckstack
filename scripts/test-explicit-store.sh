@@ -6,7 +6,9 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 s="$root/skills/evidence-study/scripts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-bun "$root/skills/store-contract/scripts/study-store.ts" --seed "$tmp/store" <(echo '{"nodes":[{"id":"1","title":"[STUDY] fixture","parent":null,"labels":[],"body":""}],"notes":[],"documents":[]}') >/dev/null || { echo "seed failed"; exit 1; }
+# A seed file, not <(...): process substitution is /dev/fd, which Windows does not have.
+echo '{"nodes":[{"id":"1","title":"[STUDY] fixture","parent":null,"labels":[],"body":""}],"notes":[],"documents":[]}' > "$tmp/seed.json"
+bun "$root/skills/store-contract/scripts/study-store.ts" --seed "$tmp/store" "$tmp/seed.json" >/dev/null || { echo "seed failed"; exit 1; }
 expect() { # expect <label> <want-exit> <stderr-substring-or-empty> <cmd...>
   local label="$1" want="$2" needle="$3"; shift 3
   "$@" >"$tmp/out" 2>"$tmp/err"; local got=$?

@@ -2,12 +2,13 @@
 # Oracle for FR-011 slice 6: each store-writing skill's boundary check fails its defect and passes its complete case.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/store-contract/scripts/study-store.js"
+store="$here/skills/store-contract/scripts/study-store.ts"
 check="$here/skills/store-contract/scripts/check-boundary.ts"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # seed <out.json> <json-of-nodes-and-notes>
-mkseed() { bun -e 'require("fs").writeFileSync(process.argv[1], process.argv[2])' "$1" "$2"; }
+# Arguments in the environment: on Windows, bun -e replaces the first argument with its [eval] path.
+mkseed() { MK_PATH="$1" MK_BODY="$2" bun -e 'require("fs").writeFileSync(process.env.MK_PATH, process.env.MK_BODY)'; }
 run() { # run <label> <want-exit> <skill> <seed-json-text> <item-id>
   local label="$1" want="$2" skill="$3" body="$4" item="$5" dir="$tmp/s-$RANDOM"
   mkseed "$tmp/seed.json" "$body"

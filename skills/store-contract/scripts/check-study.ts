@@ -7,7 +7,7 @@
  *   check-study.ts --store itsaplan --project <key> --base <origin>
  *
  * Checks, for every study root (a parentless node titled [STUDY]):
- *   1. a [LEDGER] child exists, and a "Study map" document names the root;
+ *   1. a [LEDGER] child exists, and a study map exists: a document under the study index titled exactly the study's name (check 3b);
  *   2. a [CHARTER] child exists, and its body is non-empty or it has a note;
  *   3. the "Study index" document has a row for the root, and every root row in the index names a real root.
  * Across the project:
@@ -188,7 +188,7 @@ for (const root of roots) {
     }
   }
 
-  if (!mapsFor(root).length) defects.push(`no map for ${name}`);
+  if (!mapsFor(root).length) defects.push(`no map for ${name}: a study map is a document under the study index titled exactly "${name}"`);
 
   if (indexDocs.length && !indexCells.some((cell) => tokensOf(root).includes(cell))) {
     defects.push(`no index row for ${name}`);

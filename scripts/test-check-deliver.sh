@@ -57,7 +57,7 @@ echo "ok   done with the branch merged passes (exit 0)"
 seedtrack() { # seedtrack <dir> <notes-json-array>
   printf '%s' "[{\"id\":\"1\",\"identifier\":\"APIPE-282\",\"title\":\"[FR-025] fixture\",\"parent\":null,\"labels\":[\"fr\"],\"body\":\"\"}]" > "$1.nodes.json"
   printf '{"nodes":%s,"documents":[],"notes":%s}' "$(cat "$1.nodes.json")" "$2" > "$1.seed.json"
-  bun "$here/skills/store-contract/scripts/study-store.js" --seed "$1" "$1.seed.json" >/dev/null
+  bun "$here/skills/store-contract/scripts/study-store.ts" --seed "$1" "$1.seed.json" >/dev/null
 }
 seedtrack "$tmp/track-none" '[]'
 bun "$check" --skill ck-deliver --feature-dir "$tmp/ok" --item 1 --store files --store-dir "$tmp/track-none" >"$tmp/out" 2>&1

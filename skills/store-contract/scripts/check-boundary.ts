@@ -76,7 +76,8 @@ function daemonStore(project: string, base: string | undefined) {
   };
 }
 
-const CONTRACT = new URL("../references/store-contract.md", import.meta.url).pathname;
+// fileURLToPath, not .pathname: on Windows .pathname is "/C:/...", which the file system cannot open.
+const CONTRACT = fileURLToPath(new URL("../references/store-contract.md", import.meta.url));
 
 const args = process.argv.slice(2);
 const arg = (name: string): string | undefined => {

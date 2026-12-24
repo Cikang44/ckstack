@@ -587,6 +587,9 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
     },
 
     close(): void {
+      // Drizzle prepares one statement per query and never finalizes it. On Windows an open statement keeps the
+      // database file locked after close(), so the index cannot be deleted or rebuilt. Collect them before closing.
+      Bun.gc(true);
       client.close();
     },
   };

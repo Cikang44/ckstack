@@ -227,7 +227,8 @@ async function selfTest(): Promise<void> {
 
 // ---------------------------------------------------------------- command line
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+// import.meta.main, not a path comparison: new URL(import.meta.url).pathname is /C:/... on Windows, so the comparison never held there.
+const isMain = import.meta.main;
 if (isMain) {
   const args = process.argv.slice(2);
   const fail = (error: Error) => {

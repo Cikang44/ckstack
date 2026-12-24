@@ -549,5 +549,6 @@ async function main(argv: string[]): Promise<void> {
   console.log(`saved the return's text to ${to}`);
 }
 
-const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+// import.meta.main, not a path comparison: new URL(import.meta.url).pathname is /C:/... on Windows, so the comparison never held there.
+const isMain = import.meta.main;
 if (isMain) main(process.argv.slice(2)).catch((error: Error) => { console.error(error.message); process.exit(1); });

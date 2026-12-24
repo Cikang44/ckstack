@@ -50,6 +50,8 @@ base="http://127.0.0.1:$port/mcp"
 ct=(-H "Content-Type: application/json")
 auth=(-H "Authorization: Bearer $(cat "$home/token")" "${ct[@]}")
 expect "the token file is mode 600" [ "$(stat -c %a "$home/token")" = 600 ]
+modes_600() { [ "$(stat -c %a "$1")" = 600 ] && [ "$(stat -c %a "$2")" = 600 ]; }
+expect "the lead token file and the worker token file are mode 600 (FR-118)" modes_600 "$home/lead-token" "$home/worker-token"
 expect "port 0 is written back to config.json" json_is "$home/config.json" "d['port'] == $port"
 post "$base" "$tmp/init.json" "$init" "${auth[@]}" -D "$tmp/init.headers"
 expect "a loopback call with the token is answered: initialize gives protocol 2025-03-26" json_is "$tmp/init.json" "d['result']['protocolVersion'] == '2025-03-26'"
@@ -67,6 +69,9 @@ S="$(curl -s -o /dev/null -w '%{http_code}' "${auth[@]}" "$base")"
 expect "GET /mcp gets HTTP 405" [ "$S" = 405 ]
 refused "no token" 401 "$base" "${ct[@]}"
 refused "wrong token" 401 "$base" "${ct[@]}" -H "Authorization: Bearer not-the-owner-token"
+refused "a token issued to no role" 401 "$base" "${ct[@]}" -H "Authorization: Bearer $(python3 -I -c 'import secrets; print(secrets.token_hex(32))')"
+post "$base" "$tmp/worker-ping.json" "$ping" -H "Content-Type: application/json" -H "Authorization: Bearer $(cat "$home/worker-token")"
+expect "the worker token is accepted (a ping is answered)" json_is "$tmp/worker-ping.json" "'result' in d"
 refused "Host evil.example" 403 "$base" "${auth[@]}" -H "Host: evil.example:$port"
 refused "Host without a port" 403 "$base" "${auth[@]}" -H "Host: 127.0.0.1"
 refused "an Origin header" 403 "$base" "${auth[@]}" -H "Origin: http://evil.example"

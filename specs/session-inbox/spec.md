@@ -125,7 +125,7 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
     - Then it writes a lead token and a worker token, each in a mode 600 file, and a call that presents the worker token is refused a lead tool whatever access the call declares
 
 - **Reliability:** FR-105, FR-106, FR-110 and FR-112 cover concurrent writes, reads during writes, failed writes and restarts.
-- **Security:** FR-108 covers which code reads the key, and FR-109 who may connect. FR-115 depends on the access a session declares (DEC-006).
+- **Security:** FR-108 covers which code reads the key, and FR-109 who may connect. FR-115 depends on the token a session presents (DEC-006, FR-118). Known limit, pending the owner's acceptance: FR-115 binds only a session that presents the worker token. No worker is registered with that token yet, and a worker with shell access can read both token files, since they belong to the same user. Until both are closed, a worker's keeping to the no-lead-calls rule is by convention (the task-worker skill), not enforced by the daemon.
 - **Maintainability:** FR-116 keeps existing callers unchanged.
 - **Performance efficiency:** not applicable yet. Measure 2 in the PRD has no band until a baseline run exists.
 
@@ -173,7 +173,7 @@ Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PR
   - owner: owner (jingglang)
   - affects: FR-111, FR-114, FR-115
   - disposition: human
-  - decided: per-role tokens, one for the lead and one for the worker. The token a call presents decides its role, and the access a call declares is no longer trusted. Owner's direction on 2026-12-22 (in chat, "Yes, via spec-evolution"). The text of FR-109, FR-115 and FR-118 is pending written acceptance (changes/2026-12-22-per-role-tokens.md). The cost: each token is a secret to keep, and a lost worker token is a rotation.
+  - decided: per-role tokens, one for the lead and one for the worker. The token a call presents decides its role, and the access a call declares is no longer trusted. Owner's direction on 2026-12-22 (in chat, "Yes, via spec-evolution"). The owner accepted the text of FR-109, FR-115 and FR-118 in chat on 2026-12-22, orally (changes/2026-12-22-per-role-tokens.md). The cost: each token is a secret to keep, and a lost worker token is a rotation.
 
 - **DEC-007** Which identity is recorded as the author of a tracker write?
   - options: the owner's key for every write; the declared name in the note body; an itsaplan agent per declared name, for leads and workers

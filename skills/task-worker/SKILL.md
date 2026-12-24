@@ -11,9 +11,11 @@ file layout are in the [inbox reference](../store-contract/references/inbox.md).
 
 ## Access
 
-Your brief says `access: worker`. That is a request, not a guarantee. The daemon records the access a call declares and
-does not yet check it by token, so a call that omits the argument is treated as a lead's. Keep to the rule anyway, because
-the lead and the review rely on it.
+Your brief says `access: worker`. That label is not a guarantee. The daemon decides a call's role from the token its store
+server holds (FR-118): a server holding the worker token is refused every lead tool, whatever `access` a call declares. If
+your session's store server holds the lead token, the daemon cannot tell you from a lead. Keep to the rule anyway, and say
+in your return that your store server held the lead token. Do not read the token files under the store daemon's home, even
+though your shell can reach them: reading one to call the daemon directly is outside the rule.
 
 ## Steps
 

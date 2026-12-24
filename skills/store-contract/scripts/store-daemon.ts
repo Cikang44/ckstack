@@ -2,15 +2,17 @@
 /**
  * The store daemon (S-004, FR-109; S-006, FR-108): the study store's tools over MCP (protocol 2025-03-26) on 127.0.0.1, and
  * each configured itsaplan project's tools over MCP at /itsaplan/<project>/mcp. A refused request runs nothing. Checked in
- * order: peer is loopback; Host is 127.0.0.1 or localhost with the port; no Origin header; bearer token equals the token
- * file; the path is /mcp or a configured project's; POST; MCP-Protocol-Version, if sent, is 2025-03-26. Every message and
- * tool argument is checked with Valibot before it runs (-32602); a tool with no access entry is refused. A call that declares
- * access "worker" is refused a lead tool, and a forwarded itsaplan tool that ITSAPLAN_ACCESS does not mark read, before
- * anything runs (S-010, FR-115). Writes (access
+ * order: peer is loopback; Host is 127.0.0.1 or localhost with the port; no Origin header; bearer token is one of the two role
+ * tokens, which gives the call its role (FR-118); the path is /mcp or a configured project's; POST; MCP-Protocol-Version, if
+ * sent, is 2025-03-26. Every message and tool argument is checked with Valibot before it runs (-32602); a tool with no access
+ * entry is refused. The role decides, not the access a call declares: a call that presents the worker token is refused a lead
+ * tool, and a forwarded itsaplan tool that ITSAPLAN_ACCESS does not mark read, before anything runs (S-010, FR-115, FR-118). Writes (access
  * "lead") run in order per store, and a write and its wait share 30 s. A project's key is read from its key file at start and
  * kept here: it goes only to that project's origin, and never into a response or a log. A key file a caller names is not
  * read, and a caller's base must be the project's configured base. Home: CKSTACK_DAEMON_HOME (default
- * ~/.ckstack/store-daemon) holds `token` (mode 600) and `config.json` (`port`, default 47964; 0 picks a free port and writes
+ * ~/.ckstack/store-daemon) holds `lead-token` and `worker-token` (mode 600; made at first start, and read on each request, so a
+ * rotation takes effect at once), `token` (mode 600, kept equal to the lead token, so a lead registration is unchanged), and
+ * `config.json` (`port`, default 47964; 0 picks a free port and writes
  * it back; `projects`: each project's `base` and `keyFile`; `leadTaskLimit`, default 4, the most tasks a lead runs at once). A port in use exits, naming it. `--test-bind <address>` (access
  * test only) binds that address.
  */
@@ -70,10 +72,23 @@ function isLoopback(address: string | undefined): boolean {
   return bare === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(bare);
 }
 
-function tokenMatches(header: string | null, token: string): boolean {
+/** A role decides what a call may do (FR-118). Each role's token is in its own file. */
+type Role = "lead" | "worker";
+const ROLE_FILES: Record<Role, string> = { lead: "lead-token", worker: "worker-token" };
+/** The lead token, kept equal to the lead token file, so a registration that names `token` is unchanged (FR-118). */
+const LEAD_ALIAS = "token";
+
+/**
+ * The role whose token the header presents, or undefined. Both tokens are compared, so the time does not show which matched.
+ * A token that matches both roles (two role files holding one value) gives no role: the call is refused, not given the lead's.
+ */
+function roleOf(header: string | null, tokens: Record<Role, string>): Role | undefined {
   const given = Buffer.from(header?.match(/^Bearer (.+)$/)?.[1] ?? "");
-  const want = Buffer.from(token);
-  return given.length === want.length && crypto.timingSafeEqual(given, want);
+  const matched = (Object.keys(tokens) as Role[]).filter((role) => {
+    const want = Buffer.from(tokens[role]);
+    return given.length === want.length && crypto.timingSafeEqual(given, want);
+  });
+  return matched.length === 1 ? matched[0] : undefined;
 }
 
 function readConfig(home: string) {
@@ -83,16 +98,64 @@ function readConfig(home: string) {
   return { file, raw, port: config.port, projects: config.projects };
 }
 
-/** Made on first start by an exclusive create (flag wx, which does not follow a link), mode 600. */
-function loadToken(home: string): string {
-  const file = path.join(home, "token");
-  if (!fs.existsSync(file)) fs.writeFileSync(file, `${crypto.randomBytes(32).toString("hex")}\n`, { mode: 0o600, flag: "wx" });
+const randomToken = (): string => crypto.randomBytes(32).toString("hex");
+
+/** A token file: a regular file, mode 600, holding one non-empty token. An error names the file and the rule, never the token. */
+function readSecret(file: string): string {
   const info = fs.lstatSync(file);
   if (!info.isFile()) throw new Error(`${file} must be a regular file, not a link`);
   if ((info.mode & 0o077) !== 0) throw new Error(`${file} must be mode 600`);
   const token = fs.readFileSync(file, "utf8").trim();
   if (!token) throw new Error(`${file} is empty`);
   return token;
+}
+
+/** Writes a token to a new mode 600 file and renames it over `file`, so a reader sees the old token or the new one, never part of one. */
+function writeToken(file: string, token: string): void {
+  const temp = `${file}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+  fs.writeFileSync(temp, `${token}\n`, { mode: 0o600, flag: "wx" });
+  fs.renameSync(temp, file);
+}
+
+function holds(file: string, token: string): boolean {
+  try {
+    return readSecret(file) === token;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * At start, each role's token file exists, or is made here (FR-118). When the lead token file is first made, it takes the
+ * value of an existing `token` file, so a daemon upgraded from one token keeps the registrations that name it. `token` is
+ * then kept equal to the lead token.
+ */
+function ensureTokens(home: string): void {
+  const lead = path.join(home, ROLE_FILES.lead);
+  if (!fs.existsSync(lead)) {
+    const legacy = path.join(home, LEAD_ALIAS);
+    writeToken(lead, fs.existsSync(legacy) ? readSecret(legacy) : randomToken());
+  }
+  const worker = path.join(home, ROLE_FILES.worker);
+  if (!fs.existsSync(worker)) writeToken(worker, randomToken());
+  const leadToken = readSecret(lead);
+  readSecret(worker); // a worker token file that is not mode 600 stops the daemon at start
+  if (!holds(path.join(home, LEAD_ALIAS), leadToken)) writeToken(path.join(home, LEAD_ALIAS), leadToken);
+}
+
+/** Both role tokens, read from their files now. A rotation is seen on the next request, so a replaced token is refused from then on. */
+function roleTokens(home: string): Record<Role, string> {
+  return { lead: readSecret(path.join(home, ROLE_FILES.lead)), worker: readSecret(path.join(home, ROLE_FILES.worker)) };
+}
+
+/** `rotate lead|worker`: replaces one role's token and leaves the other alone. Rotating the lead also rewrites `token`. Prints the file, never a token. */
+function rotate(home: string, role: Role): void {
+  const file = path.join(home, ROLE_FILES[role]);
+  if (!fs.existsSync(file)) throw new Error(`there is no ${ROLE_FILES[role]} in ${home}: start the daemon once to make the tokens`);
+  const token = randomToken();
+  writeToken(file, token);
+  if (role === "lead") writeToken(path.join(home, LEAD_ALIAS), token);
+  console.log(`rotated the ${role} token in ${file}; the old one is refused from the next request`);
 }
 
 /** Each project's key is read from its key file once, at start. A key file that cannot be read stops the daemon, and the message names the project and the reason only. */
@@ -162,12 +225,13 @@ export function upstreamFetch(input: string | URL | Request, init: RequestInit =
   return fetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
 }
 
-async function callTool(params: Record<string, unknown>): Promise<unknown> {
+async function callTool(params: Record<string, unknown>, role: Role): Promise<unknown> {
   const { name, arguments: given } = check(toolCallParams, params, "tools/call");
   const tool = SERVED.get(name);
   if (!tool) throw new RpcError(INVALID_PARAMS, `unknown tool ${name}: it has no access entry, so it is refused`);
-  const { store: spec, access = "lead", ...args } = check(tool.input, given ?? {}, `arguments of ${name}`) as { store: StoreSpec; access?: CallerAccess } & Record<string, unknown>;
-  if (access === "worker" && tool.access === "lead") throw new RpcError(CALLER_REFUSED, workerRefusal(name)); // before any code runs (S-010)
+  // The access a call declares is checked by its schema and then not used: the token's role decides (FR-118).
+  const { store: spec, access: _declared, ...args } = check(tool.input, given ?? {}, `arguments of ${name}`) as { store: StoreSpec; access?: CallerAccess } & Record<string, unknown>;
+  if (role === "worker" && tool.access === "lead") throw new RpcError(CALLER_REFUSED, workerRefusal(name)); // before any code runs (S-010, FR-115)
   try {
     const { queue, store } = await storeOf(spec);
     const value = tool.access === "lead" ? await queueWrite(queue, () => tool.run(store, args)) : await tool.run(store, args);
@@ -178,14 +242,14 @@ async function callTool(params: Record<string, unknown>): Promise<unknown> {
   }
 }
 
-async function dispatch(method: string, params: Record<string, unknown>): Promise<unknown> {
+async function dispatch(method: string, params: Record<string, unknown>, role: Role): Promise<unknown> {
   switch (method) {
     case "initialize":
       check(initializeParams, params, "initialize params");
       return { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: "study-store-daemon", version: "1" } };
     case "ping": return {};
     case "tools/list": return { tools: storeToolList.filter((t) => SERVED.has(t.name)) };
-    case "tools/call": return callTool(params);
+    case "tools/call": return callTool(params, role);
     default: throw new RpcError(-32601, `method not found: ${method}`);
   }
 }
@@ -202,7 +266,7 @@ async function bodyOf(req: Request): Promise<{ raw: unknown } | { refusal: Respo
   try { return { raw: JSON.parse(text) }; } catch { return { refusal: rpcError(400, null, -32700, "parse error: the body is not JSON") }; }
 }
 
-async function handleMessage(req: Request): Promise<Response> {
+async function handleMessage(req: Request, role: Role): Promise<Response> {
   const body = await bodyOf(req);
   if ("refusal" in body) return body.refusal;
   const raw = body.raw;
@@ -211,7 +275,7 @@ async function handleMessage(req: Request): Promise<Response> {
   try {
     const message = check(envelope, raw, "JSON-RPC message");
     if (!isRequest) return new Response(null, { status: 202 }); // a notification takes no reply
-    return Response.json({ jsonrpc: "2.0", id, result: await dispatch(message.method, message.params ?? {}) });
+    return Response.json({ jsonrpc: "2.0", id, result: await dispatch(message.method, message.params ?? {}, role) });
   } catch (error) {
     if (error instanceof RpcError) return rpcError(200, id, error.code, error.message);
     console.error(`store daemon: ${(error as Error).stack ?? error}`);
@@ -220,28 +284,32 @@ async function handleMessage(req: Request): Promise<Response> {
 }
 
 /**
- * A forwarded call that declares its access (S-010): a worker may call only a tool ITSAPLAN_ACCESS marks read, and the access
- * argument is taken out, so upstream gets the call as an existing caller sends it. A call with no access argument is
- * forwarded unchanged, as before (FR-116).
+ * A forwarded call (S-010, FR-115, FR-118): a call that presents the worker token may call only a tool ITSAPLAN_ACCESS marks
+ * read, and none is so marked, so a worker's tools/call is refused before upstream sees it. A declared access argument is
+ * checked and then taken out, so upstream gets the call as an existing caller sends it. A message that is not a tools/call,
+ * and a tools/call with no access argument, is forwarded unchanged, as before (FR-116).
  */
-function proxiedAccess(message: Record<string, unknown>): Record<string, unknown> {
-  const params = message.params as Record<string, unknown> | undefined;
-  const given = params?.arguments as Record<string, unknown> | undefined;
-  if (message.method !== "tools/call" || typeof given !== "object" || given === null || !("access" in given)) return message;
-  const { name } = check(toolCallParams, params, "tools/call");
-  const access = check(callerAccess, given.access, `access of ${name}`);
-  if (access === "worker" && ITSAPLAN_ACCESS.get(name) !== "read") throw new RpcError(CALLER_REFUSED, workerRefusal(name));
+function proxied(message: Record<string, unknown>, role: Role): Record<string, unknown> {
+  if (message.method !== "tools/call") return message;
+  const params = (message.params ?? {}) as Record<string, unknown>;
+  if (role === "worker") {
+    const { name } = check(toolCallParams, params, "tools/call");
+    if (ITSAPLAN_ACCESS.get(name) !== "read") throw new RpcError(CALLER_REFUSED, workerRefusal(name));
+  }
+  const given = params.arguments as Record<string, unknown> | undefined;
+  if (typeof given !== "object" || given === null || !("access" in given)) return message;
+  check(callerAccess, given.access, "access");
   const { access: _declared, ...args } = given;
   return { ...message, params: { ...params, arguments: args } };
 }
 
 /** The itsaplan route: the message goes to the project's endpoint with the daemon's key, and its reply comes back. */
-async function handleUpstream(req: Request, project: Project): Promise<Response> {
+async function handleUpstream(req: Request, project: Project, role: Role): Promise<Response> {
   const body = await bodyOf(req);
   if ("refusal" in body) return body.refusal;
   try {
     check(envelope, body.raw, "JSON-RPC message");
-    const reply = await forward(project.upstream, proxiedAccess(body.raw as Record<string, unknown>));
+    const reply = await forward(project.upstream, proxied(body.raw as Record<string, unknown>, role));
     return reply === null ? new Response(null, { status: 202 }) : Response.json(reply);
   } catch (error) {
     if (error instanceof RpcError) return rpcError(200, idOf(body.raw), error.code, error.message);
@@ -250,12 +318,20 @@ async function handleUpstream(req: Request, project: Project): Promise<Response>
   }
 }
 
-async function handle(req: Request, server: { port: number | undefined; requestIP(r: Request): { address: string } | null }, token: string) {
+async function handle(req: Request, server: { port: number | undefined; requestIP(r: Request): { address: string } | null }, home: string) {
   if (!isLoopback(server.requestIP(req)?.address)) return refused(403, "the caller is not on loopback");
   const host = req.headers.get("host");
   if (host !== `127.0.0.1:${server.port}` && host !== `localhost:${server.port}`) return refused(403, `the Host header must be 127.0.0.1:${server.port} or localhost:${server.port}`);
   if (req.headers.has("origin")) return refused(403, "a request with an Origin header is not accepted");
-  if (!tokenMatches(req.headers.get("authorization"), token)) return refused(401, "the bearer token is missing or wrong", { "www-authenticate": "Bearer" });
+  let tokens: Record<Role, string>;
+  try {
+    tokens = roleTokens(home); // read on each request, so a rotation takes effect at once
+  } catch (error) {
+    console.error(`store daemon: ${(error as Error).message}`);
+    return rpcError(500, null, -32603, "internal error: the role token files cannot be read");
+  }
+  const role = roleOf(req.headers.get("authorization"), tokens);
+  if (!role) return refused(401, "the bearer token is missing, wrong, or issued to no role", { "www-authenticate": "Bearer" });
   const { pathname } = new URL(req.url);
   const project = /^\/itsaplan\/([^/]+)\/mcp$/.exec(pathname)?.[1];
   if (pathname !== "/mcp" && project === undefined) return rpcError(404, null, -32600, "not found: the daemon serves /mcp and /itsaplan/<project>/mcp");
@@ -264,13 +340,13 @@ async function handle(req: Request, server: { port: number | undefined; requestI
   const version = req.headers.get("mcp-protocol-version");
   if (version !== null && version !== PROTOCOL_VERSION) return rpcError(400, null, -32600, `unsupported MCP-Protocol-Version ${version}; the daemon speaks ${PROTOCOL_VERSION}`);
   const configured = project === undefined ? undefined : projects.get(project);
-  return configured ? handleUpstream(req, configured) : handleMessage(req);
+  return configured ? handleUpstream(req, configured, role) : handleMessage(req, role);
 }
 
-function listen(address: string, port: number, token: string) {
+function listen(address: string, port: number, home: string) {
   try {
     // inbox_wait holds its reply for up to 45 s, so the idle timeout is the longest Bun allows (its default is 10 s).
-    return Bun.serve({ hostname: address, port, idleTimeout: 255, fetch: (req, server) => handle(req, server, token) });
+    return Bun.serve({ hostname: address, port, idleTimeout: 255, fetch: (req, server) => handle(req, server, home) });
   } catch (error) {
     if ((error as { code?: string }).code !== "EADDRINUSE") throw error;
     console.error(`store daemon: port ${port} is in use, so the daemon is exiting. It never picks another port.`);
@@ -280,6 +356,12 @@ function listen(address: string, port: number, token: string) {
 
 function main(): void {
   const home = daemonHome();
+  if (process.argv[2] === "rotate") {
+    const role = process.argv[3];
+    if (role !== "lead" && role !== "worker") throw new Error("usage: store-daemon.ts rotate lead|worker");
+    rotate(home, role);
+    return;
+  }
   const at = process.argv.indexOf("--test-bind");
   const testBind = at < 0 ? undefined : process.argv[at + 1];
   if (at >= 0 && !testBind) throw new Error("--test-bind needs an address");
@@ -287,8 +369,9 @@ function main(): void {
   const config = readConfig(home);
   leadTaskLimit(); // a bad leadTaskLimit stops the daemon at start, as a bad port does
   projects = loadProjects(config.projects);
+  ensureTokens(home);
   const address = testBind ?? "127.0.0.1";
-  const server = listen(address, config.port, loadToken(home));
+  const server = listen(address, config.port, home);
   if (config.port === 0 && server.port !== undefined) {
     fs.writeFileSync(config.file, `${JSON.stringify({ ...config.raw, port: server.port }, null, 2)}\n`, { mode: 0o600 });
   }

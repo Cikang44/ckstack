@@ -87,3 +87,17 @@ that the requirements changed (spec-evolution, step 7).
   over-invalidation: the cost is one re-run.
 - **Stale until implemented:** T-004, T-005, T-011.
 - **Re-lock:** run after this section, with the accepted text.
+
+## Known limit accepted (2026-12-24)
+
+- **Accepted** by the owner on 2026-12-24, in chat, in answer to the question on this wording. Recorded here, as the
+  2026-12-22 acceptance is:
+  > FR-115 binds only a session that presents the worker token. No worker is registered with that token yet, and a
+  > worker with shell access can read both token files, since they belong to the same user. Until both are closed, a
+  > worker's keeping to the no-lead-calls rule is by convention (the task-worker skill), not enforced by the daemon.
+- **Where it sits:** the Security bullet in `spec.md`. No requirement statement or check line changed, so the lock
+  digests (which cover requirement statements, check lines and dispositions) are not affected by this section.
+- **Correction:** the DEC-006 `decided:` line in `spec.md` said "accepted ... in writing". The acceptance above is oral, in
+  chat, so the line now says that.
+- **Task-worker skill:** the Access section now tells a worker not to read the token files under the daemon's home.
+- **Re-lock:** not yet run. It waits for the owner's go-ahead.

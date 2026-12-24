@@ -3,9 +3,9 @@
  * handler. store-mcp.ts serves this table over stdio, and the daemon serves the same table.
  *
  * `access` says what a tool does to the store: "read" tools only read it, and "lead" tools write it. The daemon refuses a
- * call that declares access "worker" (the caller's `access` argument, `callerAccess`) a "lead" tool, before anything runs
- * (S-010). The input schema is the source of the JSON Schema that tools/list returns. Calls are not validated against it
- * here, so an existing call runs as it did before.
+ * call that presents the worker token a "lead" tool, before anything runs (S-010, FR-118). The caller's `access` argument
+ * (`callerAccess`) is checked and not used to decide the role. The input schema is the source of the JSON Schema that
+ * tools/list returns. Calls are not validated against it here, so an existing call runs as it did before.
  */
 import * as v from "valibot";
 import { toJsonSchema } from "@valibot/to-json-schema";
@@ -232,14 +232,14 @@ export const STORE_TOOLS: readonly StoreTool[] = [
 
 /**
  * The itsaplan tools the daemon forwards, by access (S-010). The repo names these two writes, so both are lead-only. A call
- * that declares access "worker" may name a forwarded tool only if this table marks it "read", and none is marked so: a
+ * that presents the worker token may name a forwarded tool only if this table marks it "read", and none is marked so: a
  * worker is refused every forwarded tool, including a write this table does not name.
  */
 export const ITSAPLAN_ACCESS: ReadonlyMap<string, Access> = new Map<string, Access>([["add_comment", "lead"], ["update_document", "lead"]]);
 
 /** The refusal of a worker's call to a lead tool or to a forwarded tool. It names inbox_return, where a worker's result goes. */
 export const workerRefusal = (tool: string): string =>
-  `refused: ${tool} is lead-only, and a call that declares access worker cannot run it; return the result through inbox_return`;
+  `refused: ${tool} is lead-only, and the worker token cannot run it; return the result through inbox_return`;
 
 /** The JSON Schema of a tool's input. The draft marker is left out, as tools/list never carried one. */
 function inputJsonSchema(input: v.GenericSchema): Record<string, unknown> {

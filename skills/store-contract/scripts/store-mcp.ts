@@ -2,9 +2,12 @@
 /**
  * The study store as an MCP server over stdio (JSON-RPC 2.0): a shim in front of the store daemon (S-005, FR-105).
  * It opens no store and reads no key. Each line is checked with the Valibot schemas the daemon uses (store-tools.ts),
- * then sent to the daemon as one POST /mcp with the owner's bearer token, and the daemon's reply is written back as one
- * line. The daemon's home is CKSTACK_DAEMON_HOME (default ~/.ckstack/store-daemon): config.json gives the port, and the
- * token file gives the token. Both are read on each request, so a daemon started after this shim is still found.
+ * then sent to the daemon as one POST /mcp with the bearer token of its token file, and the daemon's reply is written back as
+ * one line. The daemon's home is CKSTACK_DAEMON_HOME (default ~/.ckstack/store-daemon): config.json gives the port. The token
+ * file is `--token-file <path>` from the registration (FR-118): a lead registration names the lead token file, a worker
+ * registration the worker token file. Without the flag it is the home's `token` file, which holds the lead token. The port
+ * and the token are read on each request, so a daemon started after this shim is still found, and a rotated token is used
+ * at once. The shim sends only the token it was given; the daemon decides the role from that token.
  *
  * The shim answers `initialize` itself, as "study-store", because the daemon refuses an initialize with no protocol
  * version. A call with no usable store is a tool error that says how to choose one, as before. Any other argument that
@@ -27,6 +30,17 @@ const DAEMON_UNREACHABLE = -32000;
 const STORE_HINT = "choose a store for this call: store {kind:'files', dir} or {kind:'itsaplan', project, base}";
 const home = process.env.CKSTACK_DAEMON_HOME ?? path.join(os.homedir(), ".ckstack", "store-daemon");
 const startCommand = `CKSTACK_DAEMON_HOME=${home} bun ${path.join(import.meta.dir, "store-daemon.ts")}`;
+/** The token file this registration names (`--token-file <path>`), or the home's `token` file (the lead token) when none is named. */
+const tokenFile = (() => {
+  const at = process.argv.indexOf("--token-file");
+  if (at < 0) return path.join(home, "token");
+  const given = process.argv[at + 1];
+  if (!given) {
+    process.stderr.write("store shim: --token-file needs a path\n");
+    process.exit(1);
+  }
+  return path.resolve(given);
+})();
 
 const idSchema = v.union([v.string(), v.number()]);
 /** The envelope the daemon checks: a request has an id, a notification has none. */
@@ -45,14 +59,13 @@ function issues(result: { issues: readonly v.BaseIssue<unknown>[] }): string {
 const unreachable = (reason: string) =>
   new ShimError(DAEMON_UNREACHABLE, `the store daemon is not reachable: ${reason}. Its home is ${home}; start it with: ${startCommand}`);
 
-/** The daemon's port and token, read now. Nothing is cached, so a daemon started later is found. */
+/** The daemon's port and this registration's token, read now. Nothing is cached, so a daemon started later is found. */
 function daemonAt(): { port: number; token: string } {
   const configPath = path.join(home, "config.json");
   const config = v.safeParse(configFile, fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : {});
   if (!config.success) throw new ShimError(DAEMON_UNREACHABLE, `${configPath} is not a valid daemon config: ${issues(config)}`);
-  const tokenPath = path.join(home, "token");
-  if (!fs.existsSync(tokenPath)) throw unreachable(`there is no token file at ${tokenPath}`);
-  return { port: config.output.port, token: fs.readFileSync(tokenPath, "utf8").trim() };
+  if (!fs.existsSync(tokenFile)) throw unreachable(`there is no token file at ${tokenFile}`);
+  return { port: config.output.port, token: fs.readFileSync(tokenFile, "utf8").trim() };
 }
 
 /** One POST /mcp with the owner's token. A notification is taken with a 202 and no body, so it has no reply. */

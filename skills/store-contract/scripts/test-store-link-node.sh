@@ -129,7 +129,7 @@ for _ in $(seq 200); do grep -q "listening on" "$tmp/d.log" && break; kill -0 $!
 port="$(sed -n 's/.*listening on [0-9.]*:\([0-9]*\).*/\1/p' "$tmp/d.log")"
 [ -n "$port" ] || { echo "FAIL: the daemon did not start on port 0"; cat "$tmp/d.log"; exit 1; }
 body='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"store_link_nodes","arguments":{"store":{"kind":"files","dir":"/nonexistent"},"access":"worker","source":"966","target":"967"}}}'
-curl -s --max-time 15 -o "$tmp/worker.json" -X POST -H "Authorization: Bearer $(cat "$home/token")" -H "Content-Type: application/json" --data-binary "$body" "http://127.0.0.1:$port/mcp"
+curl -s --max-time 15 -o "$tmp/worker.json" -X POST -H "Authorization: Bearer $(cat "$home/worker-token")" -H "Content-Type: application/json" --data-binary "$body" "http://127.0.0.1:$port/mcp"
 python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if "result" not in d and d.get("error", {}).get("code") == -32001 and "inbox_return" in d["error"]["message"] else 1)' "$tmp/worker.json" 2>/dev/null \
   || { echo "FAIL: a worker's store_link_nodes was not refused with -32001 naming inbox_return"; cat "$tmp/worker.json"; exit 1; }
 

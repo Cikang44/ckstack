@@ -136,48 +136,101 @@ fi
 # The store daemon: its home, token, config and listener. A token and a key file are checked by mode and presence, never
 # opened. config.json is read for the port and the project key-file paths only. --apply makes the home and the token and
 # config modes right; it never writes a key, never changes a key file's mode, and never starts the daemon.
-stat_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+# Private modes. On POSIX these are chmod and stat. Windows has no mode 600 or 700, so there the rule is the ACL, as in
+# the store daemon: only the owner, SYSTEM and Administrators may have access. Same helpers as scripts/lib/testenv.sh.
+is_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac; return 1; }
+acl_principals() { # the principals with an access entry on a Windows path, in the case icacls prints them
+  local w out line p
+  w="$(cygpath -w "$1")"
+  out="$(icacls.exe "$w" 2>/dev/null)" || return 1
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    case "$line" in *":("*) ;; *) continue ;; esac
+    p="${line%%:(*}"
+    p="${p#"$w"}"
+    p="$(printf '%s' "$p" | sed 's/^ *//; s/ *$//')"
+    [ -n "$p" ] && printf '%s\n' "$p"
+  done <<EOF
+$out
+EOF
+}
+owner_only_principal() {
+  local p me
+  p="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+  me="$(id -un | tr 'A-Z' 'a-z')"
+  case "$p" in
+    "nt authority\\system"|"builtin\\administrators"|*"\\$me") return 0 ;;
+  esac
+  return 1
+}
+private_as() { # private_as <path> <octal>: exactly that mode on POSIX; owner-only ACL on Windows
+  if is_windows; then
+    local p n=0
+    while IFS= read -r p; do
+      owner_only_principal "$p" || return 1
+      n=$((n + 1))
+    done < <(acl_principals "$1")
+    [ "$n" -gt 0 ]   # an empty ACL shuts out the owner too, so it is not private
+    return
+  fi
+  [ "$(stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1")" = "$2" ]
+}
+restrict() { # restrict <path> <octal>: chmod on POSIX; on Windows, owner, SYSTEM and Administrators only
+  if is_windows; then
+    local w me p rights
+    w="$(cygpath -w "$1")"
+    me="$(id -un)"
+    # Inheritance flags are valid only on a directory: on a file, (OI)(CI) empties the ACL.
+    if [ -d "$1" ]; then rights="(OI)(CI)F"; else rights="(F)"; fi
+    MSYS_NO_PATHCONV=1 icacls.exe "$w" /inheritance:r /grant:r "$me:$rights" "*S-1-5-18:$rights" "*S-1-5-32-544:$rights" >/dev/null || return 1
+    while IFS= read -r p; do
+      owner_only_principal "$p" || MSYS_NO_PATHCONV=1 icacls.exe "$w" /remove:g "$p" >/dev/null || return 1
+    done < <(acl_principals "$1")
+  else
+    chmod "$2" "$1"
+  fi
+}
 daemon_home="${CKSTACK_DAEMON_HOME:-$HOME/.ckstack/store-daemon}"
 if [ -d "$daemon_home" ]; then
-  if [ "$(stat_mode "$daemon_home")" = 700 ]; then
-    ok "daemon home $daemon_home (mode 700)"
+  if private_as "$daemon_home" 700; then
+    ok "daemon home $daemon_home (private to its owner)"
   elif [ "$mode" = apply ]; then
-    chmod 700 "$daemon_home"
-    echo "set: daemon home $daemon_home to mode 700"
+    restrict "$daemon_home" 700
+    echo "set: daemon home $daemon_home private to its owner"
   else
-    todo "daemon home $daemon_home is not mode 700: chmod 700 $daemon_home (run with --apply)"
+    todo "daemon home $daemon_home is not private to its owner: chmod 700 $daemon_home, or on Windows an owner-only ACL (run with --apply)"
   fi
 elif [ "$mode" = apply ]; then
-  mkdir -p "$daemon_home" && chmod 700 "$daemon_home"
-  echo "created: daemon home $daemon_home (mode 700)"
+  mkdir -p "$daemon_home" && restrict "$daemon_home" 700
+  echo "created: daemon home $daemon_home (private to its owner)"
 else
-  todo "create the daemon home: mkdir -m 700 $daemon_home (run with --apply)"
+  todo "create the daemon home: mkdir -m 700 $daemon_home, private to its owner (run with --apply)"
 fi
 
 token="$daemon_home/token"
 if [ -f "$token" ]; then
-  if [ "$(stat_mode "$token")" = 600 ]; then
-    ok "daemon token present (mode 600; not read)"
+  if private_as "$token" 600; then
+    ok "daemon token present (private to its owner; not read)"
   elif [ "$mode" = apply ]; then
-    chmod 600 "$token"
-    echo "set: daemon token to mode 600"
+    restrict "$token" 600
+    echo "set: daemon token private to its owner"
   else
-    todo "daemon token is not mode 600: chmod 600 $token (run with --apply)"
+    todo "daemon token is not private to its owner: chmod 600 $token, or on Windows an owner-only ACL (run with --apply)"
   fi
 else
-  note "no daemon token yet: the daemon creates it, mode 600, on its first start"
+  note "no daemon token yet: the daemon creates it, private to its owner, on its first start"
 fi
 
 config="$daemon_home/config.json"
 if [ ! -f "$config" ]; then
   todo "daemon config missing at $config: write the port (47964) and each project's base and keyFile, see skills/store-contract/itsaplan/README.md"
 else
-  if [ "$(stat_mode "$config")" != 600 ]; then
+  if ! private_as "$config" 600; then
     if [ "$mode" = apply ]; then
-      chmod 600 "$config"
-      echo "set: daemon config to mode 600"
+      restrict "$config" 600
+      echo "set: daemon config private to its owner"
     else
-      todo "daemon config is not mode 600: chmod 600 $config (run with --apply)"
+      todo "daemon config is not private to its owner: chmod 600 $config, or on Windows an owner-only ACL (run with --apply)"
     fi
   fi
   report="$(python3 - "$config" <<'PY'
@@ -194,9 +247,10 @@ for name, p in sorted((c.get("projects") or {}).items()):
     if not os.path.isfile(kf):
         print("project", name, "key-missing", "-", kf or "-")
     else:
-        print("project", name, "key-mode", oct(stat.S_IMODE(os.stat(kf).st_mode))[2:], kf)
+        print("project", name, "key-present", "-", kf)  # its mode is checked in bash, where Windows ACLs are read
 PY
 )"
+  report="${report//$'\r'/}"   # Python on Windows prints CRLF; a \r would break the port and path fields
   if [ "$report" = invalid ]; then
     todo "daemon config is not valid JSON: $config"
   else
@@ -208,11 +262,11 @@ PY
           case "$status" in
             key-missing)
               todo "project $name: key file missing at $path; the daemon reads each key at start, so it cannot start for $name. The owner restores it. This skill never opens it" ;;
-            key-mode)
-              if [ "$mode_or_path" = 600 ]; then
-                ok "project $name key file present (mode 600; not read)"
+            key-present)
+              if private_as "$path" 600; then
+                ok "project $name key file present (private to its owner; not read)"
               else
-                todo "project $name key file is mode $mode_or_path: chmod 600 $path (the owner's file; this skill does not change key files)"
+                todo "project $name key file is not private to its owner: chmod 600 $path, or on Windows an owner-only ACL (the owner's file; this skill does not change key files)"
               fi ;;
           esac ;;
       esac

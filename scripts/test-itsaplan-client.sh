@@ -8,7 +8,8 @@
 # The contract is read here and is never copied into the repo.
 set -euo pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -W 2>/dev/null || pwd)"
+. "$root/scripts/lib/testenv.sh"
 itsaplan="$root/skills/store-contract/itsaplan"
 contract="${ITSAPLAN_CONTRACT:-}"
 lock="$itsaplan/openapi.lock.json"
@@ -16,7 +17,7 @@ config="$itsaplan/openapi.config.json"
 client="$itsaplan/client.generated.ts"
 generator="$root/scripts/generate-itsaplan-client.js"
 
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 
 fail() {
@@ -31,7 +32,7 @@ fail() {
 [ -f "$generator" ] || fail "generator missing: $generator"
 
 # 1. The contract must be the pinned one.
-lock_sha="$(bun -e 'process.stdout.write(JSON.parse(await Bun.file(process.argv[1]).text()).sha256)' "$lock")"
+lock_sha="$(bun_eval 'process.stdout.write(JSON.parse(await Bun.file(argv[0]).text()).sha256)' "$lock")"
 actual_sha="$(sha256sum "$contract" | cut -d' ' -f1)"
 [ "$actual_sha" = "$lock_sha" ] || fail "contract sha256 $actual_sha does not match lock $lock_sha"
 echo "ok: contract sha256 matches lock ($lock_sha)"

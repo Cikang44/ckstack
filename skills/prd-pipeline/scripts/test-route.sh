@@ -12,6 +12,15 @@ failures=0
 pass() { echo "ok   $1"; }
 fail() { echo "FAIL $1"; failures=$((failures + 1)); }
 
+# Windows has no FIFO files, and creating a symlink needs Developer Mode or admin. The POSIX-only states
+# are reported as SKIP there (never as ok) and run unchanged everywhere else.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) windows=1 ;; *) windows=0 ;; esac
+skipped=0
+posix_only() {
+  if [ "$windows" = 1 ]; then echo "SKIP $1 (POSIX-only: no FIFO files or symlinks on Windows)"; skipped=$((skipped + 1)); return 1; fi
+  return 0
+}
+
 # route <dir> <tier> → prints "<action> <skill>" from route.py's JSON, or "error".
 # Bounded: a router that hangs (on a FIFO, say) must fail the check, not stall the suite.
 route() {
@@ -273,8 +282,10 @@ valid_spec | sed 's/disposition: human/disposition: study/' | sed 's/^  - affect
 expect "a study request with no tier still asks about the study first" "$d" "" ask -
 
 # --- round 7: a dangling lock, a lock with no spec, an empty digest --------
-d="$work/dangling-lock"; mkdir -p "$d"; valid_spec > "$d/spec.md"; ln -s "$d/missing-target.lock" "$d/spec.lock"
-expect "a dangling spec.lock symlink → stop, not an unlocked spec" "$d" 3 stop -
+if posix_only "a dangling spec.lock symlink"; then
+  d="$work/dangling-lock"; mkdir -p "$d"; valid_spec > "$d/spec.md"; ln -s "$d/missing-target.lock" "$d/spec.lock"
+  expect "a dangling spec.lock symlink → stop, not an unlocked spec" "$d" 3 stop -
+fi
 
 d="$work/lock-no-spec"; mkdir -p "$d"; printf '%s' '{"requirements": {"FR-001": "abc"}}' > "$d/spec.lock"
 expect "a lock with no spec.md → stop, not prd-authoring" "$d" 3 stop -
@@ -302,18 +313,26 @@ d="$work/non-utf8-spec"; mkdir -p "$d"; printf '\xff\xfe\x00# FR-001\n' > "$d/sp
 expect "a non-UTF-8 spec → stop with a clear reason" "$d" 3 stop -
 
 # --- round 10: a file the router reads that is not a regular file stops, never hangs ---
-d="$work/fifo-lock"; mkdir -p "$d"; valid_spec > "$d/spec.md"; mkfifo "$d/spec.lock"
-expect "a spec.lock that is a FIFO → stop, not a hang" "$d" 3 stop -
-expect "a spec.lock that is a FIFO, tier 1 → stop, not ck-ship" "$d" 1 stop -
+if posix_only "a spec.lock that is a FIFO"; then
+  d="$work/fifo-lock"; mkdir -p "$d"; valid_spec > "$d/spec.md"; mkfifo "$d/spec.lock"
+  expect "a spec.lock that is a FIFO → stop, not a hang" "$d" 3 stop -
+  expect "a spec.lock that is a FIFO, tier 1 → stop, not ck-ship" "$d" 1 stop -
+fi
 
-d="$work/fifo-spec"; mkdir -p "$d"; mkfifo "$d/spec.md"
-expect "a spec.md that is a FIFO → stop, not a hang" "$d" 3 stop -
+if posix_only "a spec.md that is a FIFO"; then
+  d="$work/fifo-spec"; mkdir -p "$d"; mkfifo "$d/spec.md"
+  expect "a spec.md that is a FIFO → stop, not a hang" "$d" 3 stop -
+fi
 
-d="$work/fifo-plan"; mkdir -p "$d"; valid_spec > "$d/spec.md"; "$chain" lock "$d" > /dev/null 2>&1; mkfifo "$d/plan.md"
-expect "a plan.md that is a FIFO → stop, not a hang" "$d" 3 stop -
+if posix_only "a plan.md that is a FIFO"; then
+  d="$work/fifo-plan"; mkdir -p "$d"; valid_spec > "$d/spec.md"; "$chain" lock "$d" > /dev/null 2>&1; mkfifo "$d/plan.md"
+  expect "a plan.md that is a FIFO → stop, not a hang" "$d" 3 stop -
+fi
 
-d="$work/dangling-spec"; mkdir -p "$d"; ln -s "$d/missing-spec.md" "$d/spec.md"
-expect "a dangling spec.md symlink → stop, not prd-authoring" "$d" 3 stop -
+if posix_only "a dangling spec.md symlink"; then
+  d="$work/dangling-spec"; mkdir -p "$d"; ln -s "$d/missing-spec.md" "$d/spec.md"
+  expect "a dangling spec.md symlink → stop, not prd-authoring" "$d" 3 stop -
+fi
 
 # --- the router never names a study skill as its invocation ------------------
 for f in "$work"/*/; do
@@ -341,5 +360,5 @@ d="$work/open-study-options"; mkdir -p "$d"
 valid_spec | sed -e 's/options: account table; client local storage/options: account table; a study table/' > "$d/spec.md"
 expect "an open decision whose options name a study still asks" "$d" 3 ask -
 
-if [ "$failures" -eq 0 ]; then echo "route: all checks passed"; exit 0; fi
+if [ "$failures" -eq 0 ]; then echo "route: all checks passed${skipped:+ ($skipped skipped: POSIX-only)}"; exit 0; fi
 echo "route: $failures check(s) failed"; exit 1

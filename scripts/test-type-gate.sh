@@ -5,8 +5,9 @@
 # field must compile, so the failure comes from the omission and not from a broken fixture. Finally the repo's
 # own tsconfig project must type-check.
 set -u
-root="$(cd "$(dirname "$0")/.." && pwd)"
-tmp="$(mktemp -d)"
+root="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+. "$root/scripts/lib/testenv.sh"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 
 # The repo's pinned TypeScript, run from the repo root against the project given as the argument.

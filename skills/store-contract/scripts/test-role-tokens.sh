@@ -5,10 +5,11 @@
 # only the old `token` file keeps that token as the lead token. The shim takes its token file from --token-file. No token is
 # ever printed, and a token issued to no role is refused.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
 shim="$here/skills/store-contract/scripts/store-mcp.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
@@ -16,7 +17,7 @@ json_is() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); s
 ok_call() { json_is "$1" "'result' in d and not d['result'].get('isError')"; }
 refused_by_role() { json_is "$1" "'result' not in d and d.get('error', {}).get('code') == -32001 and 'inbox_return' in d['error']['message']"; }
 notes_are() { json_is "$1" "len(json.loads(d['result']['content'][0]['text'])['notes']) == $2"; }
-mode_600() { [ "$(stat -c %a "$1")" = 600 ]; }
+mode_600() { private_as "$1" 600; }   # private to the owner: mode 600 on POSIX, an owner-only ACL on Windows
 same_file() { cmp -s "$1" "$2"; }
 differs() { ! cmp -s "$1" "$2"; }
 clean() { ! leaks_to "$1"; } # clean <file>: no token, old or new, of either role, appears in it
@@ -40,7 +41,8 @@ post() { # post <token> <tool> <arguments JSON>: one tools/call to /mcp on $port
   local body; body="$(printf '{"jsonrpc":"2.0","id":%s,"method":"tools/call","params":{"name":"%s","arguments":%s}}' "$n" "$2" "$3")"
   S="$(curl -s --max-time 15 -o "$reply" -w '%{http_code}' -X POST -H "Authorization: Bearer $1" -H "Content-Type: application/json" --data-binary "$body" "http://127.0.0.1:$port/mcp")"
 }
-random_token() { python3 -I -c 'import secrets; print(secrets.token_hex(32))'; }
+# LF bytes: print() writes CRLF on Windows, and a token file compared byte for byte would differ.
+random_token() { python3 -I -c 'import secrets, sys; sys.stdout.buffer.write((secrets.token_hex(32) + "\n").encode())'; }
 
 # The fixture: node 3 holds one note, and the daemon serves it as a files store.
 store_dir="$tmp/store"
@@ -130,7 +132,7 @@ expect "rotate refuses a home with no lead token, and says to start the daemon" 
 
 # 5. A home that has only the old token file keeps that token as the lead token, and gains a worker token.
 legacy="$tmp/legacy"; mkdir -p "$legacy"; echo '{"port": 0}' > "$legacy/config.json"
-random_token > "$legacy/token"; chmod 600 "$legacy/token"; cp "$legacy/token" "$tmp/legacy-token"
+random_token > "$legacy/token"; restrict "$legacy/token" 600; cp "$legacy/token" "$tmp/legacy-token"
 start "$legacy" "$tmp/legacy.log" || { echo "FAIL: the daemon did not start on a home with only a token file"; cat "$tmp/legacy.log"; exit 1; }
 port="$(port_of "$tmp/legacy.log")"
 expect "a home with only the old token file: lead-token holds that token" same_file "$legacy/lead-token" "$tmp/legacy-token"

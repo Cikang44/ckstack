@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Oracle for FR-013 slice B: the boundary checker refuses a label or a state outside the contract's vocabulary.
 set -u
-here="$(cd "$(dirname "$0")/.." && pwd)"
-store="$here/skills/store-contract/scripts/study-store.js"
+here="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
+store="$here/skills/store-contract/scripts/study-store.ts"
 check="$here/skills/store-contract/scripts/check-boundary.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 run() { # run <label> <want-exit> <labels-json> <extra-args...>
   local label="$1" want="$2" labels="$3"; shift 3
   local dir="$tmp/s-$RANDOM"
-  bun -e 'const [out, labels] = process.argv.slice(1); require("fs").writeFileSync(out, JSON.stringify({nodes:[{id:"1",title:"[WORK] FR-013 item",parent:null,labels:JSON.parse(labels),body:""}],notes:[{nodeId:"1",id:"1-1",body:"Oracle: pass",replyTo:null}],documents:[]}))' "$tmp/seed.json" "$labels"
+  bun_eval 'const [out, labels] = argv; require("fs").writeFileSync(out, JSON.stringify({nodes:[{id:"1",title:"[WORK] FR-013 item",parent:null,labels:JSON.parse(labels),body:""}],notes:[{nodeId:"1",id:"1-1",body:"Oracle: pass",replyTo:null}],documents:[]}))' "$tmp/seed.json" "$labels"
   bun "$store" --seed "$dir" "$tmp/seed.json" >/dev/null || { echo "seed failed: $label"; exit 1; }
   bun "$check" --skill ck-ship --item 1 --store files --store-dir "$dir" "$@" >"$tmp/out" 2>&1
   local got=$?

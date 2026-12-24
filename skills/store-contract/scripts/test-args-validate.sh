@@ -3,9 +3,10 @@
 # before anything runs. A failing message or argument gets JSON-RPC error -32602 (text that is not JSON gets -32700, an
 # unknown method -32601), and nothing runs, so the rejected writes leave the store as it was. A valid write still runs.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }

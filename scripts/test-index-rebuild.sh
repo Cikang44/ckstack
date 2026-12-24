@@ -3,9 +3,10 @@
 # after a rebuild match those before it. Seeds a store, records the results of entries-by-parent, entries-by-label
 # and FTS trigram queries, deletes index.sqlite, reopens the store, and asserts the same results.
 set -u
-here="$(cd "$(dirname "$0")/.." && pwd)"
-facade="$here/skills/store-contract/scripts/study-store.js"
-tmp="$(mktemp -d)"
+here="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
+facade="$here/skills/store-contract/scripts/study-store.ts"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 store="$tmp/store"
 
@@ -56,9 +57,9 @@ query "$tmp/after.json"
 [ -e "$store/index.sqlite" ] || fail "index.sqlite rebuilt on reopen"
 
 # 5. The results are non-empty, so the comparison is not vacuous, and the rebuilt results equal the recorded ones.
-bun -e '
+bun_eval '
   const fs = require("node:fs");
-  const before = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  const before = JSON.parse(fs.readFileSync(argv[0], "utf8"));
   const ids = (rows) => rows.map((r) => r.id);
   const expect = (ok, what) => { if (!ok) { console.error(`FAIL ${what}`); process.exit(1); } };
   expect(ids(before.nodesByParent100.nodes).join() === "101,102", "entries by parent 100 are 101 and 102");

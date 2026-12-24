@@ -6,12 +6,13 @@
 # and the fake upstream must see it only as the x-api-key header. A temporary daemon home and a fake upstream stand in for the
 # tracker; nothing contacts a real one.
 set -u
-here="$(cd "$(dirname "$0")/.." && pwd)"
+here="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 validate="$here/skills/evidence-study/scripts/validate-quotes.js"
 review="$here/skills/evidence-study/scripts/check-review.js"
 fetcher="$here/scripts/fetch-itsaplan-openapi.js"
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }

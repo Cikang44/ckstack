@@ -7,7 +7,8 @@
 # note, and the fake upstream receives the sentinel only as x-api-key. (3) FR-129 item mode: post-facts.js --as-items, run
 # against a fake daemon that holds no key, creates its items and links through the daemon, and the key reaches no output or request.
 set -u
-here="$(cd "$(dirname "$0")/../../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 postfacts="$here/skills/evidence-study/scripts/post-facts.js"
 clis=(
   "$postfacts"
@@ -17,7 +18,7 @@ clis=(
   "$here/skills/store-contract/scripts/build-index.ts"
 )
 daemon="$here/skills/store-contract/scripts/store-daemon.ts"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
 fails=0
 expect() { if "${@:2}"; then echo "ok:   $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }

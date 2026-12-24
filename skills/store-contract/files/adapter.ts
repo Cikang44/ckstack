@@ -76,7 +76,8 @@ export function initFilesStore(dir: string): string {
 }
 
 function parseFront(text: string): { meta: Frontmatter; body: string } {
-  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  // A checkout with core.autocrlf=true puts CRLF in node files on Windows; read them as LF.
+  const m = text.replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!m) throw new StoreError("file has no frontmatter");
   const meta: Frontmatter = {};
   for (const line of m[1].split("\n")) {

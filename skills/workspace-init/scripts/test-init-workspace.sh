@@ -5,9 +5,10 @@
 # path is set only when the repo has a pre-commit hook; a missing contract is reported; a contract whose sha256 matches the
 # lock is reported as ok.
 set -u
-here="$(cd "$(dirname "$0")" && pwd)"
+here="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
+. "$here/../../../scripts/lib/testenv.sh"
 script="$here/init-workspace.sh"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 # Every run uses a temporary daemon home, never the owner's real one.
 export CKSTACK_DAEMON_HOME="$tmp/daemon-default"
@@ -91,16 +92,16 @@ ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d1.out" 
 home_todo_no_create() { grep -q "todo: create the daemon home: mkdir -m 700 $dh" "$tmp/d1.out" && [ ! -e "$dh" ]; }
 expect "--check reports a missing daemon home and creates nothing" home_todo_no_create
 ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --apply "$r5" > "$tmp/d2.out" 2>&1
-home_created() { [ "$(stat -c %a "$dh")" = 700 ] && grep -q "created: daemon home $dh" "$tmp/d2.out"; }
-expect "--apply creates the daemon home with mode 700" home_created
+home_created() { private_as "$dh" 700 && grep -q "created: daemon home $dh" "$tmp/d2.out"; }
+expect "--apply creates the daemon home private to its owner (mode 700 on POSIX)" home_created
 
-# 9. A token that is too open is set to mode 600, and its value reaches no output.
+# 9. A token that is too open is made private to its owner, and its value reaches no output.
 tok_value="token-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 printf '%s\n' "$tok_value" > "$dh/token"
-chmod 644 "$dh/token"
+loosen "$dh/token"
 ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --apply "$r5" > "$tmp/d3.out" 2>&1
-token_fixed() { [ "$(stat -c %a "$dh/token")" = 600 ] && grep -q "set: daemon token to mode 600" "$tmp/d3.out"; }
-expect "--apply sets the daemon token to mode 600" token_fixed
+token_fixed() { private_as "$dh/token" 600 && grep -q "set: daemon token private to its owner" "$tmp/d3.out"; }
+expect "--apply makes the daemon token private to its owner" token_fixed
 token_hidden() { ! grep -qF -- "$tok_value" "$tmp/d1.out" "$tmp/d2.out" "$tmp/d3.out"; }
 expect "the token value reaches no output" token_hidden
 
@@ -109,7 +110,7 @@ ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d4.out" 
 config_missing_reported() { grep -q "todo: daemon config missing at $dh/config.json" "$tmp/d4.out"; }
 expect "a missing daemon config is reported" config_missing_reported
 printf '{not json' > "$dh/config.json"
-chmod 600 "$dh/config.json"
+restrict "$dh/config.json" 600
 ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d5.out" 2>&1
 invalid_config_reported() { grep -q "todo: daemon config is not valid JSON" "$tmp/d5.out"; }
 expect "an invalid daemon config is reported" invalid_config_reported
@@ -120,11 +121,11 @@ mkdir -p "$tmp/keys"
 kf="$tmp/keys/apipe.key"
 secret="sentinel-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 printf '%s\n' "$secret" > "$kf"
-chmod 600 "$kf"
+restrict "$kf" 600
 python3 -c 'import json, sys; json.dump({"port": int(sys.argv[1]), "leadTaskLimit": 4, "projects": {"APIPE": {"base": "https://example.invalid", "keyFile": sys.argv[2]}}}, open(sys.argv[3], "w"))' "$port" "$kf" "$dh/config.json"
-chmod 600 "$dh/config.json"
+restrict "$dh/config.json" 600
 ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d6.out" 2>&1
-key_ok_not_printed() { grep -q "ok:   project APIPE key file present (mode 600; not read)" "$tmp/d6.out"; }
+key_ok_not_printed() { grep -q "ok:   project APIPE key file present (private to its owner; not read)" "$tmp/d6.out"; }
 expect "a project key file at mode 600 is present" key_ok_not_printed
 not_listening() { grep -q "todo: daemon not listening on 127.0.0.1:$port" "$tmp/d6.out"; }
 expect "a daemon that is not listening is reported" not_listening
@@ -140,9 +141,9 @@ listening() { grep -q "ok:   daemon listening on 127.0.0.1:$port" "$tmp/d7.out";
 expect "a daemon listening on its port is ok" listening
 
 # 13. A key file open to others is reported, and --apply leaves its mode alone.
-chmod 644 "$kf"
+loosen "$kf"
 ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --apply "$r5" > "$tmp/d8.out" 2>&1
-key_mode_untouched() { [ "$(stat -c %a "$kf")" = 644 ] && grep -q "todo: project APIPE key file is mode 644" "$tmp/d8.out"; }
+key_mode_untouched() { ! private_as "$kf" 600 && grep -q "todo: project APIPE key file is not private to its owner" "$tmp/d8.out"; }
 expect "--apply leaves a key file's mode alone and reports it" key_mode_untouched
 
 # 14. A key file that is missing is reported.
@@ -161,16 +162,16 @@ export CLAUDE_ROOT="$tmp/claude"; mkdir -p "$CLAUDE_ROOT/skills"
 ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$lr" > "$tmp/l1.out" 2>&1
 links_missing_todo() { grep -q "todo: 2 of 2 skills are not linked" "$tmp/l1.out"; }
 expect "missing skill links are a todo" links_missing_todo
-ln -s "$lr/skills/alpha" "$CLAUDE_ROOT/skills/alpha"
-ln -s "$lr/skills/beta" "$CLAUDE_ROOT/skills/beta"
+link_dir "$lr/skills/alpha" "$CLAUDE_ROOT/skills/alpha"
+link_dir "$lr/skills/beta" "$CLAUDE_ROOT/skills/beta"
 ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$lr" > "$tmp/l2.out" 2>&1
 links_here_ok() { grep -q "ok:   all 2 skills linked into $CLAUDE_ROOT/skills" "$tmp/l2.out" && ! grep -q "note: the links point at another checkout" "$tmp/l2.out"; }
 expect "skill links into this workspace are ok" links_here_ok
 mkdir -p "$tmp/other/skills/alpha" "$tmp/other/skills/beta"
 touch "$tmp/other/skills/alpha/SKILL.md" "$tmp/other/skills/beta/SKILL.md"
-rm -f "$CLAUDE_ROOT/skills/alpha" "$CLAUDE_ROOT/skills/beta"
-ln -s "$tmp/other/skills/alpha" "$CLAUDE_ROOT/skills/alpha"
-ln -s "$tmp/other/skills/beta" "$CLAUDE_ROOT/skills/beta"
+unlink_dir "$CLAUDE_ROOT/skills/alpha"; unlink_dir "$CLAUDE_ROOT/skills/beta"
+link_dir "$tmp/other/skills/alpha" "$CLAUDE_ROOT/skills/alpha"
+link_dir "$tmp/other/skills/beta" "$CLAUDE_ROOT/skills/beta"
 ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$lr" > "$tmp/l3.out" 2>&1
 links_elsewhere_noted() { grep -q "ok:   all 2 skills linked" "$tmp/l3.out" && grep -q "note: the links point at another checkout" "$tmp/l3.out"; }
 expect "links into another checkout are ok, with a note" links_elsewhere_noted

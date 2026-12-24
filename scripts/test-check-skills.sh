@@ -11,9 +11,10 @@
 #   plugins/installed_plugins.json). All four apply the same five frontmatter rules this test covers; the
 #   marketplace copy lacks only the nested-SKILL.md check, which is outside this task.
 set -u
-here="$(cd "$(dirname "$0")/.." && pwd)"
+here="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
+. "$here/scripts/lib/testenv.sh"
 check="$here/scripts/check-skills.py"
-tmp="$(mktemp -d)"
+tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
 
 rep() { head -c "$2" /dev/zero | tr '\0' "$1"; } # rep <char> <count>

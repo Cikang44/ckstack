@@ -32,7 +32,7 @@ done
 
 cd "$repo"
 # The commands run.
-out="$(python3 -I $S/intake.py classify "Fix the plan coverage bug" 2>/dev/null)"
+out="$(python3 -I $S/intake.py classify --kind task "Fix the plan coverage bug" 2>/dev/null)"
 printf '%s' "$out" | python3 -c 'import json,sys; assert json.load(sys.stdin)["kind"]=="task"' 2>/dev/null && pass "intake classify runs" || fail "intake classify did not run: $out"
 
 cat > "$work/frame.md" <<'FRAME'

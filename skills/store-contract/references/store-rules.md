@@ -6,12 +6,10 @@ The contract the stores implement is `store-contract.md`, next to this file.
 
 ## Choosing the store
 
-1. The project's own tracker, if it has one (on this project, itsaplan, the project's key).
-2. Otherwise a file store at `.ckstack/` in the project root. This is the default folder for a file store.
-3. A different folder only when the user names it. A missing store is created on the user's word, never
-   silently (`openStore` asks, or fails with the options when there is no terminal).
-
-No skill assumes a store. It reads the project's choice, then uses it.
+There is no default store. The user chooses one for each session with the `store-select` skill: itsaplan, with a project
+key, or a file store, with a folder (`.ckstack/` at the project root is the suggestion). A skill asks, then uses that
+choice for every call, and never picks a store for the user. A missing store is created on the user's word, never
+silently (`openStore` asks, or fails with the options when there is no terminal).
 
 ## Reading
 

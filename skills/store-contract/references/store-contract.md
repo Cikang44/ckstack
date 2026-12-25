@@ -11,7 +11,7 @@ Two adapters ship: **itsaplan** (a project tracker, see `itsaplan-object-model.m
 directory, the reference that needs no service). The protocol in `SKILL.md` does not change between
 them. Only the adapter does.
 
-**Store.** The project's store is itsaplan (store rules, "Choosing the store"). A directory store
+**Store.** The user chooses the store for each session (store rules, "Choosing the store"); there is no default. A directory store
 (`files`) is an opt-in: pass `--store files --store-dir <dir>` explicitly. It must meet the same
 contract, sections 1 to 3. The scripts require `--store` and do not pick one, because no skill
 assumes a store (store rules, "Choosing the store"). The protocol does not change between the two.

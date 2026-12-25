@@ -16,8 +16,7 @@ two local edits that are safe to repeat. Everything else is printed as a `todo` 
 |---|---|
 | store-select | A store chosen for the session. It asks; it has no default. |
 | store-contract, evidence-study, study-review, study-synthesis | The chosen store. For itsaplan: the pinned contract and a key file. No skill reads or prints the key. |
-| auto-deliver | Git worktrees and an integration branch. `node_modules/` in `.gitignore`, or the size gate fails. `bun install --frozen-lockfile` in each worktree. |
-| ck-deliver | `bun` for `check-boundary.ts`, and `specs/<feature>/`. |
+| ck-deliver | Git worktrees and an integration branch. `node_modules/` in `.gitignore`, or the size gate fails. `bun install --frozen-lockfile` in each worktree. `bun` for `check-boundary.ts`, and `specs/<feature>/`. |
 | prd-pipeline, prd-to-spec, spec-to-plan, plan-to-tasks, factory-router | `python3` for `chain.py` and `route.py`, and `specs/<feature>/`. |
 | The pre-commit gate (`.githooks/pre-commit`) | `core.hooksPath` set to `.githooks`, `bun`, and the contract at `ITSAPLAN_CONTRACT`. |
 | The inbox (`inbox_route`, `inbox_return`, `inbox_wait`) | The store daemon on `127.0.0.1`, at the port in its `config.json` (47964 by default), with its home, token file and config. Each itsaplan project it serves needs its key file, which the daemon reads at start. |
@@ -72,4 +71,4 @@ two local edits that are safe to repeat. Everything else is printed as a `todo` 
 
 - `store-select` chooses the store. This skill only reports whether one is set up.
 - `store-contract` holds the store rules, the itsaplan contract and the key-file rules.
-- `auto-deliver` relies on the ignored `node_modules/` and the frozen install in each worktree. Without them its gates fail.
+- `ck-deliver` relies on the ignored `node_modules/` and the frozen install in each worktree. Without them its gates fail.

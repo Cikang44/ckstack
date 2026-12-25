@@ -1,102 +1,170 @@
 ---
 name: ck-deliver
-description: Carry one request from a plain prompt to a finished, locally merged change with few human touches. Classifies the prompt, checks the frame, drives the factory router, runs the slice loop with a retry budget, and stops at the points that need a human. Use when a task should run end to end rather than step by step. A question or a study request is not a task.
+description: Carry one request from a plain prompt to a finished, locally merged change, end to end and without per-step steering. Classifies the prompt, writes the frame, plans slices, runs each one through scripted gates in its own worktree with a retry budget, and stops at the points that need a human. Use when a task should run end to end rather than step by step. A question or a study request is not a task.
 ---
 
 # ck-deliver
 
 `<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
 
-The hands-off workflow. It connects pieces that already exist and adds no judgement of its own: the
-router (`factory-router`) decides the next stage, the oracle and the gates decide whether a change
-passes, and you do the creative work between them. The plan is `plans/deliver-skill-plan.md`.
+The one runner for a code change. **The rules are [ck-ship](../ck-ship/SKILL.md)'s**: tiers, the oracle and who writes it,
+the gates, review and merge. This file says how to run them and does not restate or change them.
 
-Scripts: `<skills>/ck-deliver/scripts/`.
+The integration branch is `integration/<feature>`, cut from the default branch when the feature starts. Slices merge into
+it, never into the default branch.
 
-## The procedure
+## Roles
 
-1. **Intake.** `python3 <skills>/ck-deliver/scripts/intake.py classify "<prompt>"`.
-   - `task`: go on.
-   - `question`: answer it on the item (the `ask` or `research` command, factory-router, Run rules). Do not deliver it.
-   - `study`: ask a human. Never start a study from here.
-   - `unclear`: ask the requester one question.
-2. **Frame.** Draft the frame in a file: requirement id, problem, non-goals, one success measure, blast
-   radius naming a tier from 1 to 3. Then `python3 <skills>/ck-deliver/scripts/intake.py frame <file>`.
-   Everything except `Tier confirmed by:` is yours to write. Ask a human to confirm the tier and to write
-   that line. Exit 1 means the frame is not finished.
-3. **Drive.** `python3 <skills>/ck-deliver/scripts/drive.py --tier <1|2|3> specs/<feature>` is a dry run: it
-   names the next step and runs nothing. Act on its status, then run it again. It keeps no state; the
-   artefacts are the state.
-4. **Slice loop**, for tier 1 and 2, and for each task at tier 3, one slice at a time (under ~400 lines):
-   1. Write the oracle before any code, and put it first in the merge packet.
-   2. `python3 <skills>/ck-deliver/scripts/sliceloop.py red --repo . --oracle "<command>"` must exit 0. Exit 1
-      means the oracle already passes, so the slice is not ready. Exit 2 means the oracle did not run (a missing
-      command or script), which is not a failing test: fix the oracle. (A pure refactor has no failing test; say so.)
-   3. Make the change.
-   4. `python3 <skills>/ck-deliver/scripts/sliceloop.py gates --repo . --base <commit> --declare a,b --oracle "<command>" [--mutation "<command>"]`.
-      It checks scope, size, the oracle and mutation, in that order, and stops at the first failure.
-   5. On a failure, `python3 <skills>/ck-deliver/scripts/sliceloop.py attempt --state <feature>/attempts.json --failure "<what failed>"`,
-      then fix and go to step 4. Exit 1 means the budget of 3 is spent: stop and escalate with the reasons.
-5. **Merge packet.** Oracle first, then the gate results, the attempts, and what was not checked.
-   (Prose: no script checks the packet.)
-6. **Merge locally.** `python3 <skills>/ck-deliver/scripts/sliceloop.py merge --repo . --branch <branch> --into <integration branch>`.
-   It refuses the default branch (exit 2). The final merge to the default branch is a human decision.
-7. **Done.** Mark the item done only when the final merge is observed.
+| Role | Who | Does | Does not |
+|---|---|---|---|
+| Orchestrator | the session running this skill | intake, frame, slice plan, starts workers, settles each slice with the gates, resolves merge conflicts, merges locally | write code; approve work it did not check |
+| Oracle writer | a separate agent at tiers 2 and 3 | writes the oracle and shows it red | write the implementation |
+| Worker | one per slice, in its own worktree | implements, runs the gates it can run; at tier 1 also writes the oracle | merge; touch the default branch; edit an oracle after red; run the whole suite |
+| Reviewer | a separate agent at tiers 2 and 3 | runs `review-code` on the slice | change code; block a merge |
 
-## What the driver says
+A worker is a thread or subagent with its own git worktree. In T3 Code, start one with `t3_thread_launch`:
+`workspaceStrategy` `{ type: "worktree", branch: "ad/<feature>/<slice>", baseRef: "integration/<feature>", startFromOrigin: false }`
+and `runtimeMode` `auto-accept-edits`; wait with `t3_thread_wait` and read the result with `t3_thread_read`. Elsewhere,
+use the host's subagents with a worktree. At tier 1, with no way to start one, do the work in place. At tiers 2 and 3,
+with no way to start a separate oracle writer and reviewer, stop.
+
+## Open questions and human-only items
+
+Every open question this skill raises carries at least two options and one recommended option with a reason.
+
+In an orchestrated or unattended run, a question that is not human-only proceeds on its recommendation, and the item records it as "proceeding on recommendation". In a run with a person present, it waits for their answer.
+
+Human-only items stop in any mode and never proceed on a recommendation. The human-only items are confirming a tier 3 frame, the merge to the default branch, a study commission, and any change to a skill or its gates.
+
+## Procedure
+
+### 1. Intake
+
+`python3 <skills>/ck-deliver/scripts/intake.py classify "<prompt>"`.
+
+- `task`: go on.
+- `question`: answer it on the item (the `ask` or `research` command, factory-router, Run rules). Do not deliver it.
+- `study`: stop and ask a human. Never start a study from here.
+- `unclear`: ask the requester one question. In an unattended run, fill the frame from the prompt's own text; if a field
+  cannot be filled from it, stop with `stopped-unfinished` and name the field.
+
+### 2. Frame, tier and requirement id
+
+Write `specs/<feature>/frame.md`: requirement id (the next free `FR-nnn` in `specs/*/frame.md`), problem, non-goals,
+one success measure, blast radius.
+
+Set the tier by ck-ship's blast-radius rule and write the trigger on the frame (`Tier rule: <trigger> -> tier N`).
+At tiers 1 and 2 write `Tier confirmed by: agent (rule <trigger>), tier N`. At tier 3 ask a human to confirm and to
+write that line. Then `python3 <skills>/ck-deliver/scripts/intake.py frame <file>`. Exit 1 means the frame is not
+finished; it refuses a tier 3 frame that an agent confirmed.
+
+### 3. Drive and plan the slices
+
+`python3 <skills>/ck-deliver/scripts/drive.py --tier <1|2|3> specs/<feature>` is a dry run: it names the next step and
+runs nothing. Act on its status, then run it again. It keeps no state; the artefacts are the state.
 
 | status | meaning | what you do |
 |---|---|---|
-| `ask` | the router needs a human answer | post the question with its options and recommendation, then apply the open-question rule below |
+| `ask` | the router needs a human answer | post the question with its options and recommendation, then apply the open-question rule |
 | `stop` | the state cannot be trusted | report the reason, repair the artefact, run again |
 | `needs-human` | the next skill is `spec-evolution` | a human approves the change before it runs |
-| `handoff` | the next skill is the slice loop | go to step 4 |
+| `handoff` | the next skill is the slice loop | plan the slices |
 | `pending-invoke` | the next skill is named in the last step | load that skill and follow it, then run again |
 | `no-progress` | an invoked skill left the router at the same step | stop and report; do not loop |
 | `max-steps` | the step cap was reached | stop and report |
 
-## Open questions: options and recommendation
+Tiers 1 and 2 are one slice unless the frame names more; at tier 3 each task from `plan-to-tasks` is one slice. Check
+that `node_modules/` and other install output are in `.gitignore`, or they fail the size gate.
 
-Every open question this skill raises carries at least two options and one recommended option with a reason. That includes an `ask` from the driver, an `unclear` intake question, and a tier confirmation.
+Write `specs/<feature>/slices.json`: each slice's id, requirements, dependencies, **declared files as exact paths**, **base
+commit**, and **hot files** (configuration, lock files, manifests, shared modules). Slices that share a hot file or
+depend on each other run in sequence; the others may run in parallel.
 
-In an auto-deliver or orchestrated run, a question that is not human-only proceeds on its recommendation, and the item records it as "proceeding on recommendation". Human-only items stop in any mode and never proceed on a recommendation. The human-only items are tier confirmation, the final merge to the default branch, a study commission, and any change to a skill or its gates.
+### 4. Run a slice
 
-## Deliberate departures from `ck-ship`
+1. The oracle writer (tier 1: the worker) writes the oracle, and
+   `python3 <skills>/ck-deliver/scripts/sliceloop.py red --repo . --oracle "<command>"` must exit 0. Exit 1 means the
+   oracle already passes, so the slice is not ready. Exit 2 means it did not run (a missing command or script), which is
+   not a failing test: fix the oracle. A pure refactor has no failing test; say so. The oracle is committed on the slice
+   branch and its hash recorded in `specs/<feature>/oracle.sha`.
+2. The worker installs the project's dependencies in its worktree, implements within its declared files, commits, and
+   ends with one line: `DONE: ready` or `DONE: failed: <reason>`. A slice that needs more than 15 steps is split first.
 
-These are the owner's decisions, and they belong here, not in `ck-ship`.
+A check that runs the whole suite is the orchestrator's: it runs on the integration head after each merge, never in a
+worker's worktree.
 
-- **An agent merges, locally.** `ck-ship` says no agent merges. Here the agent merges a slice into a local
-  integration branch, and a human decides the final merge to the default branch. The script refuses
-  the default branch.
-- **The agent writes the oracle.** `ck-ship` says the author of the code must not author its oracle. Here it
-  does, at every tier, so the reader of the merge packet is the only independent check. Read the oracle first.
-  At tier 3 there is no second approval from a reviewer or a second human: the gates and the merge packet are the
-  approval. The final merge to the default branch stays with the human at every tier (owner decision, auto-deliver
-  cycle 1, APIPE-331).
+### 5. Settle it
+
+Use only your own gate runs, never the worker's word.
+
+1. Compare the oracle's hash with `oracle.sha`. A changed oracle fails the slice.
+2. `python3 <skills>/ck-deliver/scripts/sliceloop.py gates --repo <worktree> --tier <1|2|3> --base <slice base commit> --declare <exact files> --oracle "<command>" [--mutation "<command>"]`.
+   It checks scope, size, the oracle and mutation, in that order, and stops at the first failure. Read `ok` from its
+   output: a gate that did not run has not passed.
+3. At tiers 2 and 3, have the reviewer run `review-code` and attach its findings to the merge packet.
+4. On a failure, `python3 <skills>/ck-deliver/scripts/sliceloop.py attempt --state specs/<feature>/attempts.json --failure "<what failed>"`
+   and start a fresh worker with the failure in its brief. Exit 1 means the budget of 3 attempts is spent: stop with
+   `stopped-budget`.
+5. Rebase the branch on the current integration head, run the gates again, then
+   `python3 <skills>/ck-deliver/scripts/sliceloop.py merge --repo . --branch <branch> --into integration/<feature>`.
+   It refuses the default branch (exit 2).
+
+**Conflicts** are resolved by the orchestrator: a list file takes the union of both sides, lock files are regenerated
+with the install command, and the gates run again. **Scope amendments:** a worker may change an undeclared file only when
+its own check requires it; add the path to the declared list, give the reason in the commit, record it, and gate again.
+**Size exceptions:** only a generated file or an undetected rename may pass with `--limit N`; record the cause. A
+hand-written change that could be split is split.
+
+### 6. Done
+
+Write the merge packet: oracle first, then gate results, review findings, attempts, and what was not checked. (Prose: no
+script checks the packet.) Stop with `done-local`. The merge to the default branch is the human's. Mark the item done only
+when that merge is observed.
+
+## Stop reasons
+
+| Reason | Meaning |
+|---|---|
+| `done-local` | every slice is merged into `integration/<feature>`; the final merge is still open |
+| `stopped-human` | a human-only item is waiting |
+| `stopped-refused` | intake refused the prompt (a study, or not a task) |
+| `stopped-unfinished` | the frame could not be completed, or the step cap was reached |
+| `stopped-budget` | a slice spent its attempts |
+| `stopped-gate` | a gate failed and was not fixed in budget |
+| `stopped-merge` | a conflict could not be resolved with its gates passing |
+| `stopped-no-protocol` | a worker ended without its final line, after one reminder |
+| `stopped-limit` | the account's usage limit was reached |
 
 ## Never
 
-- Start a study skill. A study is an `ask`.
-- Pick the tier. A human confirms it.
+- Start a study, or ask a human to commission one unprompted.
+- Confirm a tier 3 frame, or merge to the default branch.
 - Count a gate that did not run as a pass.
+- Let a worker edit an oracle after red.
+- Print or log key files.
+
+## Record
+
+Each decision is noted on the item with its source: `rule`, `gate`, `orchestrator` or `human`. An answer taken from a
+recommendation carries the flag `proceeding on recommendation`.
 
 ## Not built yet
 
-Nothing calls this skill automatically. The runtime pieces (waiting with a deadline, stopping a run) are
-not built, so a run is not stopped by this skill; it stops when the retry budget is spent. There is no
-cost ceiling, because none has been set. The slice loop is `ck-ship` at tier 1 and 2 and `tasks-to-mvp` at tier 3.
+Nothing calls this skill automatically. Waiting with a deadline and stopping a run are not built, so a run stops on its
+budget, its step cap or a refusal. No script checks the oracle hash, or that the oracle writer was a different agent.
+There is no cost ceiling.
 
 ## Oracle
 
-`--oracle` and `--mutation` commands run without a shell. They are split into arguments, so pipes,
-`&&`, `$()` and redirects do not work in them; put such a check in a script and name the script.
+`--oracle` and `--mutation` commands run without a shell. They are split into arguments, so pipes, `&&`, `$()` and
+redirects do not work in them; put such a check in a script and name the script.
 
-`scripts/test-wiring.sh` runs every command written above. `test-drive.sh`, `test-slice.sh` and
-`test-intake.sh` cover the code.
+`scripts/test-wiring.sh` runs every command written above. `test-drive.sh`, `test-slice.sh` and `test-intake.sh` cover
+the code.
 
 ## Store
 
-The frame, the attempts and the merge packet are files in the repo (`specs/<feature>/`), and they are the driver's state. The item's status and merge result go to the tracker through the store. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
+The frame, the attempts and the merge packet are files in the repo (`specs/<feature>/`), and they are the run's state. The item's status and merge result go to the tracker through the store. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
 
 Boundary check, run before the feature is reported done: `bun <skills>/store-contract/scripts/check-boundary.ts --skill ck-deliver --feature-dir specs/<feature>`.
 

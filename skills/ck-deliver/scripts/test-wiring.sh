@@ -18,7 +18,7 @@ grep -q '^name: ck-deliver$' "$md" && pass "frontmatter names ck-deliver" || fai
 grep -q '^description: ' "$md" && pass "frontmatter has a description" || fail "frontmatter has no description"
 
 # Every script path the document names exists.
-for p in $(grep -oE 'skills/ck-deliver/scripts/[A-Za-z0-9_.-]+' "$md" | sort -u); do
+for p in $(grep -oE '<skills>/ck-deliver/scripts/[A-Za-z0-9_.-]+' "$md" | sed 's|^<skills>/|skills/|' | sort -u); do
   [ -f "$repo/$p" ] && pass "documented script exists: $p" || fail "documented script does not exist: $p"
 done
 
@@ -59,9 +59,9 @@ base="$(g rev-parse HEAD)"
 python3 -I $S/sliceloop.py red --repo "$r" --oracle "test -f missing.txt" >/dev/null 2>&1 && pass "red: an oracle that fails now is ready" || fail "red rejected an oracle that fails"
 python3 -I $S/sliceloop.py red --repo "$r" --oracle "true" >/dev/null 2>&1; [ $? -eq 1 ] && pass "red: an oracle that already passes is not ready (exit 1)" || fail "red accepted an oracle that already passes"
 echo two >> "$r/a.txt"
-python3 -I $S/sliceloop.py gates --repo "$r" --base "$base" --declare a.txt --oracle "true" >/dev/null 2>&1 && pass "gates pass for a declared change" || fail "gates failed a clean change"
+python3 -I $S/sliceloop.py gates --tier 1 --repo "$r" --base "$base" --declare a.txt --oracle "true" >/dev/null 2>&1 && pass "gates pass for a declared change" || fail "gates failed a clean change"
 echo x > "$r/stray.txt"
-python3 -I $S/sliceloop.py gates --repo "$r" --base "$base" --declare a.txt --oracle "true" >/dev/null 2>&1; [ $? -eq 1 ] && pass "gates fail an undeclared file (exit 1)" || fail "gates passed an undeclared file"
+python3 -I $S/sliceloop.py gates --tier 1 --repo "$r" --base "$base" --declare a.txt --oracle "true" >/dev/null 2>&1; [ $? -eq 1 ] && pass "gates fail an undeclared file (exit 1)" || fail "gates passed an undeclared file"
 rm "$r/stray.txt"
 
 st="$work/attempts.json"
@@ -86,7 +86,7 @@ if grep -iE '(invoke|load|run|follow|start|use|call)' "$md" | grep -iE 'evidence
 else
   pass "SKILL.md never tells the reader to run a study skill"
 fi
-grep -q '^## Deliberate departures' "$md" && pass "the departures from ck-ship are documented" || fail "the departures from ck-ship are not documented"
+grep -q '\.\./ck-ship/SKILL.md' "$md" && pass "the rules are ck-ship's" || fail "the skill does not point at ck-ship for its rules"
 
 echo
 if [ "$failures" -eq 0 ]; then echo "wiring: all checks passed"; exit 0; fi

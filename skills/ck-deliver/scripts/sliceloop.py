@@ -115,6 +115,15 @@ def command_gate(command: str, cwd, timeout: int = 600):
     return gate
 
 
+def mutation_gate(command, tier: str, cwd):
+    """Tiers 2 and 3 need a mutation command. Tier 1 may go without one, and the result says so."""
+    if command:
+        return command_gate(command, cwd)
+    if tier == "1":
+        return lambda: (True, "skipped: tier 1 with no --mutation command")
+    return lambda: (False, f"tier {tier} requires --mutation")
+
+
 def _git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
                           encoding="utf-8", errors="surrogateescape")
@@ -245,6 +254,7 @@ def main(argv: list) -> int:
     red.add_argument("--repo", required=True); red.add_argument("--oracle", required=True)
     gates = sub.add_parser("gates", help="run the scope, size, oracle and mutation gates, in order")
     gates.add_argument("--repo", required=True); gates.add_argument("--base", required=True)
+    gates.add_argument("--tier", required=True, choices=["1", "2", "3"], help="mutation is required at 2 and 3")
     gates.add_argument("--declare", required=True, help="comma-separated declared files")
     gates.add_argument("--oracle", required=True); gates.add_argument("--mutation")
     gates.add_argument("--limit", type=int, default=BATCH_LIMIT)
@@ -267,8 +277,7 @@ def main(argv: list) -> int:
         gate_list = [("scope", scope_gate(args.repo, args.base, [f for f in args.declare.split(",") if f])),
                      ("size", size_gate(args.repo, args.base, args.limit)),
                      ("oracle", command_gate(args.oracle, args.repo))]
-        if args.mutation:
-            gate_list.append(("mutation", command_gate(args.mutation, args.repo)))
+        gate_list.append(("mutation", mutation_gate(args.mutation, args.tier, args.repo)))
         results = []
         for name, gate in gate_list:
             ok, detail = _safe(gate)

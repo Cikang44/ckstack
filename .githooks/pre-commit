@@ -2,26 +2,35 @@
 # Pre-commit gate (APIPE-352). Runs the repo's own checks before any commit, so a broken skill cannot be committed by
 # accident. Enable once per clone:  git config core.hooksPath .githooks
 #
-# Needs `bun install` once (type gate and TypeScript tools). Full suite takes about 45 seconds.
+# Needs `bun install` once (type gate and TypeScript tools). Also needs python3 with PyYAML. The full suite takes a few minutes.
 # Bypass only deliberately: git commit --no-verify. A bypass is visible in the history and should be explained.
 set -u
 # Git exports these to hooks. Nested git calls in the suite would inherit a temporary index and fail
 # ("index file open failed"), so clear them before anything runs.
 unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX
 # The itsaplan client check needs the pinned contract (openapi-1.15.0.json, sha256 pinned in openapi.lock.json),
-# which lives outside the repo. Keep any value the caller set; otherwise use the owner's stable copy.
-export ITSAPLAN_CONTRACT="${ITSAPLAN_CONTRACT:-$HOME/.local/share/ckstack/itsaplan/openapi-1.15.0.json}"
+# which lives outside the repo. Keep any value the caller set; otherwise use the owner's stable copy. Where neither
+# exists the check is skipped, and says so.
+stable="$HOME/.local/share/ckstack/itsaplan/openapi-1.15.0.json"
+if [ -z "${ITSAPLAN_CONTRACT:-}" ]; then
+  if [ -f "$stable" ]; then export ITSAPLAN_CONTRACT="$stable"; else
+    export CKSTACK_SKIP_CONTRACT=1
+    echo "pre-commit skip: itsaplan client check (no contract at $stable)"
+  fi
+fi
 root="$(git rev-parse --show-toplevel)" || exit 2
 cd "$root" || exit 2
 
 fail=0
+log="$(mktemp)"
 run() { # run <label> <command...>
   local label="$1"; shift
-  if "$@" > /tmp/precommit.$$.log 2>&1; then
+  if "$@" > "$log" 2>&1; then
     echo "pre-commit ok:   $label"
   else
     echo "pre-commit FAIL: $label"
-    tail -n 30 /tmp/precommit.$$.log
+    grep -E "^(FAIL|--- FAILED|failing script)" "$log" | head -n 20
+    tail -n 15 "$log"
     fail=1
   fi
 }
@@ -29,7 +38,7 @@ run() { # run <label> <command...>
 run "skill frontmatter (check-skills.py)"   python3 scripts/check-skills.py
 run "skill paths exist (check-skill-paths.py)" python3 scripts/check-skill-paths.py
 run "test suite (run-all-tests.sh)"          bash scripts/run-all-tests.sh
-rm -f /tmp/precommit.$$.log
+rm -f "$log"
 
 if [ "$fail" -ne 0 ]; then
   echo "commit refused: a gate failed. Fix it, or commit with --no-verify and say why."

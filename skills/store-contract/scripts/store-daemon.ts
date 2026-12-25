@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as v from "valibot";
 import { aclBreach } from "./acl.js";
+import { createWriteQueue } from "./write-queue.js";
 import { createStore, filesStoreInitialised, openStore, StoreError, type Store } from "./study-store.js";
 import { ITSAPLAN_ACCESS, STORE_TOOLS, callerAccess, storeToolList, workerRefusal, type CallerAccess, type StoreTool } from "./store-tools.js";
 import { daemonHome, leadTaskLimit } from "./inbox.js";
@@ -28,6 +29,7 @@ import { forward, originOf, type Upstream } from "./itsaplan-mcp-bridge.js";
 export const PROTOCOL_VERSION = "2025-03-26";
 const DEFAULT_PORT = 47964;
 const WRITE_BOUND_MS = 30_000;
+const queueWrite = createWriteQueue(WRITE_BOUND_MS);
 const UPSTREAM_TIMEOUT_MS = 20_000;
 const MAX_BODY_BYTES = 1 << 20;
 const CALLER_REFUSED = -32001;
@@ -229,21 +231,6 @@ async function storeOf(spec: StoreSpec): Promise<{ queue: string; store: Store }
   if (!configured) throw new RpcError(INVALID_PARAMS, `refused: project ${spec.project} is not in the daemon's config`);
   if (spec.base !== undefined && originOf(spec.base) !== configured.upstream.origin) throw new RpcError(INVALID_PARAMS, `refused: the base is not the one configured for project ${spec.project}`);
   return { queue: `itsaplan:${spec.project}`, store: configured.store };
-}
-
-const writeQueues = new Map<string, Promise<void>>();
-/** Runs a write after the earlier writes to its store. The wait and the write share one 30 s bound. */
-function queueWrite<T>(key: string, write: () => T | Promise<T>): Promise<T> {
-  const deadline = Date.now() + WRITE_BOUND_MS;
-  const done = (writeQueues.get(key) ?? Promise.resolve()).then(() => {
-    const left = deadline - Date.now();
-    if (left <= 0) throw new Error(`the write was not run: it waited ${WRITE_BOUND_MS / 1000} s for earlier writes`);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`the write did not finish within ${WRITE_BOUND_MS / 1000} s`)), left); });
-    return Promise.race([Promise.resolve().then(write), expired]).finally(() => clearTimeout(timer));
-  });
-  writeQueues.set(key, done.then(() => undefined, () => undefined));
-  return done;
 }
 
 /** Every upstream call goes through this, so none runs without an abort timeout. */

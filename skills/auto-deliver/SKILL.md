@@ -102,7 +102,7 @@ must:
 1. install the project's dependencies in its worktree (`bun install --frozen-lockfile`, or the project's equivalent);
 2. write the oracle;
 3. run `python3 skills/ck-deliver/scripts/sliceloop.py red --repo . --oracle "<command>"` and get exit 0 (exit 1
-   means the oracle already passes, so the slice is not ready);
+   means the oracle already passes, so the slice is not ready; exit 2 means it did not run, so fix the oracle);
 4. implement, staying within its declared files;
 5. commit on its branch, with the commit message's trailer;
 6. end with one line: `DONE: ready` or `DONE: failed: <reason>`.

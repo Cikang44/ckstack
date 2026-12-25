@@ -29,7 +29,8 @@ Scripts, from the repo root: `skills/ck-deliver/scripts/`. When installed they a
 4. **Slice loop**, for tier 1 and 2, and for each task at tier 3, one slice at a time (under ~400 lines):
    1. Write the oracle before any code, and put it first in the merge packet.
    2. `python3 skills/ck-deliver/scripts/sliceloop.py red --repo . --oracle "<command>"` must exit 0. Exit 1
-      means the oracle already passes, so the slice is not ready. (A pure refactor has no failing test; say so.)
+      means the oracle already passes, so the slice is not ready. Exit 2 means the oracle did not run (a missing
+      command or script), which is not a failing test: fix the oracle. (A pure refactor has no failing test; say so.)
    3. Make the change.
    4. `python3 skills/ck-deliver/scripts/sliceloop.py gates --repo . --base <commit> --declare a,b --oracle "<command>" [--mutation "<command>"]`.
       It checks scope, size, the oracle and mutation, in that order, and stops at the first failure.

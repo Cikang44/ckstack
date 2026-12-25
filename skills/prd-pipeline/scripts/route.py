@@ -122,20 +122,10 @@ def unreadable_file(d: Path) -> str | None:
 
 def lock_problem(d: Path) -> str | None:
     """None when there is no lock or it is well formed; otherwise why it cannot be trusted."""
-    path = d / chain.LOCK_NAME
-    if not path.exists():
-        return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        return f"spec.lock is unreadable ({error})"
-    if not isinstance(data, dict):
-        return "spec.lock is not a mapping"
-    recorded = data.get("requirements")
-    if not isinstance(recorded, dict) or not recorded:
-        return "spec.lock records no requirements"
-    if any(not isinstance(v, str) or not v.strip() for v in recorded.values()):
-        return "spec.lock has a digest that is missing or not a string"
+        chain.read_lock(d)
+    except chain.LockError as error:
+        return str(error)
     return None
 
 

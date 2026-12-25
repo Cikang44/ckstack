@@ -139,28 +139,26 @@ fi
 # Private modes. On POSIX these are chmod and stat. Windows has no mode 600 or 700, so there the rule is the ACL, as in
 # the store daemon: only the owner, SYSTEM and Administrators may have access. Same helpers as scripts/lib/testenv.sh.
 is_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac; return 1; }
-acl_principals() { # the principals with an access entry on a Windows path, in the case icacls prints them
-  local w out line p
+acl_principals() { # the SID, or SDDL alias, of each allow entry on a Windows path. Names are never read: Windows translates them.
+  local w t
   w="$(cygpath -w "$1")"
-  out="$(icacls.exe "$w" 2>/dev/null)" || return 1
-  while IFS= read -r line; do
-    line="${line%$'\r'}"
-    case "$line" in *":("*) ;; *) continue ;; esac
-    p="${line%%:(*}"
-    p="${p#"$w"}"
-    p="$(printf '%s' "$p" | sed 's/^ *//; s/ *$//')"
-    [ -n "$p" ] && printf '%s\n' "$p"
-  done <<EOF
-$out
-EOF
+  t="$(mktemp)" || return 1
+  MSYS_NO_PATHCONV=1 icacls.exe "$w" /save "$(cygpath -w "$t")" /q >/dev/null 2>&1 || { rm -f "$t"; return 1; }
+  # The saved descriptor is UTF-16; its D: line holds one (type;flags;rights;;;sid) group per entry.
+  tr -d '\000\377\376\r' < "$t" | grep '^D:' | grep -o '([^)]*)' | awk -F';' '$1 !~ /^\((D|OD|XD)$/ { sub(/\)$/, "", $6); print $6 }'
+  rm -f "$t"
 }
-owner_only_principal() {
-  local p me
-  p="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
-  me="$(id -un | tr 'A-Z' 'a-z')"
-  case "$p" in
-    "nt authority\\system"|"builtin\\administrators"|*"\\$me") return 0 ;;
-  esac
+current_sid() { # the security ID of the current user
+  MSYS_NO_PATHCONV=1 "$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/whoami.exe" /user /fo csv /nh | grep -o 'S-1-[0-9-]*' | head -n 1
+}
+owner_only_principal() { # true for the SID or alias of the current user, SYSTEM or Administrators
+  local me
+  case "$1" in SY|BA|S-1-5-18|S-1-5-32-544) return 0 ;; esac
+  me="$(current_sid)"
+  [ -n "$me" ] || return 1
+  [ "$1" = "$me" ] && return 0
+  # SDDL writes the machine's built-in Administrator account (relative ID 500) as LA.
+  [ "$1" = LA ] && case "$me" in *-500) return 0 ;; esac
   return 1
 }
 private_as() { # private_as <path> <octal>: exactly that mode on POSIX; owner-only ACL on Windows
@@ -177,15 +175,15 @@ private_as() { # private_as <path> <octal>: exactly that mode on POSIX; owner-on
 }
 restrict() { # restrict <path> <octal>: chmod on POSIX; on Windows, owner, SYSTEM and Administrators only
   if is_windows; then
-    local w me p rights
+    local w me rights
     w="$(cygpath -w "$1")"
-    me="$(id -un)"
+    me="$(current_sid)"
+    [ -n "$me" ] || return 1
     # Inheritance flags are valid only on a directory: on a file, (OI)(CI) empties the ACL.
     if [ -d "$1" ]; then rights="(OI)(CI)F"; else rights="(F)"; fi
-    MSYS_NO_PATHCONV=1 icacls.exe "$w" /inheritance:r /grant:r "$me:$rights" "*S-1-5-18:$rights" "*S-1-5-32-544:$rights" >/dev/null || return 1
-    while IFS= read -r p; do
-      owner_only_principal "$p" || MSYS_NO_PATHCONV=1 icacls.exe "$w" /remove:g "$p" >/dev/null || return 1
-    done < <(acl_principals "$1")
+    # /reset drops every explicit grant, then /inheritance:r drops the inherited ones, leaving only these three.
+    MSYS_NO_PATHCONV=1 icacls.exe "$w" /reset >/dev/null || return 1
+    MSYS_NO_PATHCONV=1 icacls.exe "$w" /inheritance:r /grant:r "*$me:$rights" "*S-1-5-18:$rights" "*S-1-5-32-544:$rights" >/dev/null || return 1
   else
     chmod "$2" "$1"
   fi

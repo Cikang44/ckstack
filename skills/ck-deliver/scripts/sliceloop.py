@@ -59,37 +59,91 @@ def _safe(fn):
         return False, f"{type(error).__name__}: {error}"
 
 
+SCRIPT_RUNNERS = {"bash", "sh", "python", "python3", "node", "bun"}
+SCRIPT_SUFFIXES = (".sh", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx")
+
+
+def _missing_script(argv: list, cwd):
+    """The script an interpreter was asked to run, when it is not there. None otherwise."""
+    name = os.path.basename(argv[0]).lower()
+    name = name[:-4] if name.endswith(".exe") else name
+    if name not in SCRIPT_RUNNERS:
+        return None
+    for arg in argv[1:]:
+        if arg in {"-c", "-e", "-m", "--eval"}:
+            return None
+        if arg.startswith("-") or (name == "bun" and arg in {"run", "test"}):
+            continue
+        return arg if arg.lower().endswith(SCRIPT_SUFFIXES) and not (Path(cwd) / arg).exists() else None
+    return None
+
+
+def run_command(command: str, cwd, timeout: int = 600):
+    """Run `command` without a shell and return (status, detail). The status is "passed", "failed", or
+    "did-not-run" when no test verdict was produced: the command did not parse or start, timed out, named
+    a script that is not there, or exited 126 or 127 (a shell that could not run something)."""
+    try:
+        argv = shlex.split(command)
+    except ValueError as error:
+        return "did-not-run", f"could not parse the command: {error}"
+    if not argv:
+        return "did-not-run", "empty command"
+    missing = _missing_script(argv, cwd)
+    if missing is not None:
+        return "did-not-run", f"script not found: {missing}"
+    try:
+        p = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return "did-not-run", f"timed out after {timeout}s: {command}"
+    except OSError as error:
+        return "did-not-run", f"could not run {argv[0]}: {error}"
+    tail = (p.stdout + p.stderr).strip()[-600:] or f"exit {p.returncode}"
+    if p.returncode == 0:
+        return "passed", tail
+    if p.returncode in (126, 127) or ("pytest" in argv[:3] and p.returncode in (4, 5)):
+        return "did-not-run", f"exit {p.returncode}: {tail}"
+    return "failed", tail
+
+
 def command_gate(command: str, cwd, timeout: int = 600):
     """A gate that passes when the command exits 0. The command runs without a shell: it is split with
     shlex and executed directly, so a separator, a substitution or a redirect in it is an argument, not
     an instruction. A check that needs those belongs in a script the command names."""
     def gate():
-        try:
-            argv = shlex.split(command)
-        except ValueError as error:
-            return False, f"could not parse the command: {error}"
-        if not argv:
-            return False, "empty command"
-        try:
-            p = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            return False, f"timed out after {timeout}s: {command}"
-        except OSError as error:
-            return False, f"could not run {argv[0]}: {error}"
-        tail = (p.stdout + p.stderr).strip()[-600:]
-        return p.returncode == 0, tail or f"exit {p.returncode}"
+        status, detail = run_command(command, cwd, timeout)
+        return status == "passed", detail
     return gate
 
 
 def _git(repo, *args):
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                          encoding="utf-8", errors="surrogateescape")
+
+
+def _git_out(repo, *args) -> str:
+    """The output of a git command that must succeed. A gate that cannot read the repository fails."""
+    p = _git(repo, *args)
+    if p.returncode != 0:
+        lines = p.stderr.strip().splitlines()
+        raise RuntimeError(f"git {args[0]} failed (exit {p.returncode}): {lines[0] if lines else 'no message'}")
+    return p.stdout
+
+
+def _root(repo) -> str:
+    """The top of the working tree, so a --repo that is a subfolder still sees the whole change."""
+    return _git_out(repo, "rev-parse", "--show-toplevel").strip()
+
+
+def _untracked(root) -> list:
+    return [n for n in _git_out(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0") if n]
 
 
 def changed_files(repo, base: str) -> set:
-    """Tracked changes since `base` (committed, staged or not) plus untracked files."""
-    tracked = _git(repo, "diff", "--name-only", base).stdout.split()
-    untracked = _git(repo, "ls-files", "--others", "--exclude-standard").stdout.split()
-    return set(tracked) | set(untracked)
+    """Tracked changes since `base` (committed, staged or not) plus untracked files. A rename lists both
+    names, and names are NUL-separated, so a space in one stays part of it."""
+    root = _root(repo)
+    tracked = _git_out(root, "diff", "--name-only", "-z", "--no-renames", base, "--").split("\0")
+    return {n for n in tracked if n} | set(_untracked(root))
 
 
 def scope_gate(repo, base: str, declared):
@@ -103,17 +157,20 @@ def scope_gate(repo, base: str, declared):
 def size_gate(repo, base: str, limit: int = BATCH_LIMIT):
     """Passes when added plus deleted lines are within the batch bound."""
     def gate():
+        root = _root(repo)
         total = 0
-        for line in _git(repo, "diff", "--numstat", base).stdout.splitlines():
-            added, deleted, _ = line.split("\t", 2)
-            total += (0 if added == "-" else int(added)) + (0 if deleted == "-" else int(deleted))
+        # With -z a rename record is "added<TAB>deleted<TAB>" followed by the two names as their own fields.
+        for record in _git_out(root, "diff", "--numstat", "-z", base, "--").split("\0"):
+            fields = record.split("\t", 2)
+            if len(fields) == 3:
+                total += sum(0 if n == "-" else int(n) for n in fields[:2])
         # `git diff` cannot see untracked files, and a new file is new code: count its lines too (FR-026).
-        for name in _git(repo, "ls-files", "--others", "--exclude-standard").stdout.split():
+        for name in _untracked(root):
             try:
-                with open(os.path.join(str(repo), name), "rb") as handle:
+                with open(os.path.join(root, name), "rb") as handle:
                     data = handle.read()
-            except OSError:
-                continue
+            except OSError as error:
+                raise RuntimeError(f"cannot read the untracked file {name}: {error}")
             total += data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
         return total <= limit, f"{total} changed lines" + ("" if total <= limit else f", over the bound of {limit}")
     return gate
@@ -200,9 +257,12 @@ def main(argv: list) -> int:
     args = parser.parse_args(argv)
 
     if args.cmd == "red":
-        ok, detail = command_gate(args.oracle, args.repo)()
-        print(json.dumps({"ready": not ok, "reason": "the oracle already passes: there is no failing test for this change" if ok else "the oracle fails before the change", "detail": detail}))
-        return 1 if ok else 0
+        status, detail = run_command(args.oracle, args.repo)
+        reason = {"passed": "the oracle already passes: there is no failing test for this change",
+                  "failed": "the oracle fails before the change",
+                  "did-not-run": "the oracle did not run, so it is not a failing test"}[status]
+        print(json.dumps({"ready": status == "failed", "reason": reason, "detail": detail}))
+        return {"failed": 0, "passed": 1}.get(status, 2)
     if args.cmd == "gates":
         gate_list = [("scope", scope_gate(args.repo, args.base, [f for f in args.declare.split(",") if f])),
                      ("size", size_gate(args.repo, args.base, args.limit)),

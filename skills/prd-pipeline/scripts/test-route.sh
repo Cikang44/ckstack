@@ -360,5 +360,5 @@ d="$work/open-study-options"; mkdir -p "$d"
 valid_spec | sed -e 's/options: account table; client local storage/options: account table; a study table/' > "$d/spec.md"
 expect "an open decision whose options name a study still asks" "$d" 3 ask -
 
-if [ "$failures" -eq 0 ]; then echo "route: all checks passed${skipped:+ ($skipped skipped: POSIX-only)}"; exit 0; fi
+if [ "$failures" -eq 0 ]; then note=""; [ "$skipped" -gt 0 ] && note=" ($skipped skipped: POSIX-only)"; echo "route: all checks passed$note"; exit 0; fi
 echo "route: $failures check(s) failed"; exit 1

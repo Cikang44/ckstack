@@ -11,19 +11,11 @@ user-invocable: true
 Turn an open question into a decision-ready report where every material claim carries a
 provenance tag and a support tag, and nothing decision-relevant lives only in a context window.
 
-This skill exists because long research fails in three predictable ways: the context resets and
-the work is lost, plausible numbers get remembered as facts, and subagents produce prose that
-cannot be audited. The protocol below prevents all three by making an external store the memory
-and making every claim falsifiable.
-
 **Normative references.** `../store-contract/references/store-contract.md` (the concepts a study needs, with no product
 named: node, note, fact, document, register), `references/itsaplan-object-model.md` (the itsaplan
 adapter: which platform object each concept becomes there) and `references/runbook.md` (reproducible
 commands) are part of this skill, not commentary on it. On demand, [`references/protocol-notes.md`](references/protocol-notes.md) holds
 the v2 rationale, the failure modes, and the budget table.
-
-**v2.** Nine changes from an adversarial review of v1. The load-bearing addition is the
-**effort parameter**: the protocol is gated, not all-or-nothing, with a floor no level may reduce.
 
 ## When to use it
 
@@ -35,9 +27,6 @@ Use when all of these hold:
 
 Not for a single fact check, a code-reading task, or anything whose answer is one document —
 those are a handful of calls; this protocol is overhead.
-
-**This skill retrieves new evidence**, so two adjacent jobs are different skills: merging finished
-studies is `study-synthesis`, and judging whether one study holds up is `study-review`.
 
 **The discriminator, in one question: will you retrieve new evidence?**
 - Zero new sources, and the question is what the existing facts add up to → `study-synthesis`.
@@ -53,9 +42,6 @@ studies is `study-synthesis`, and judging whether one study holds up is `study-r
 Before any search: write the plan into the store. After every task: write the findings in as
 facts. If the context vanished right now, a stranger reading only the store must be able to
 continue the work. If they could not, the protocol was not followed.
-
-Everything below serves it: a lead agent's context is truncated past ~200k tokens, so the plan is
-externalised for the same reason the findings are.
 
 ## The effort parameter (set it before Phase 0)
 
@@ -95,10 +81,7 @@ what breaks if it is wrong. Then proceed — unless an assumption would invalida
 study, in which case ask one question, with at least two options, a recommended option and the reason for it.
 
 > **The two assumptions that matter most are scale and budget.** Almost every architecture
-> recommendation and every cost figure is downstream of them. Get them wrong and the study is
-> confidently useless. In this skill's origin study, a scale assumption of "commercial
-> deployment" produced a $612/month answer for what was actually a $3/month student project. The
-> methodology was sound; the assumption was not interrogated.
+> recommendation and every cost figure is downstream of them.
 
 **Assumptions are provisional.** Phase 5 re-tests every one of them against the evidence. An
 assumption written here is a hypothesis, not a setting.
@@ -274,14 +257,6 @@ a field on an item (see *What the item body holds*).
 two decisions separate — do not let a good-looking source drag `Support` up with it. The failure
 this prevents is documented: given a two-axis code, practitioners collapse it to the diagonal.
 
-Why two fields, not one letter:
-
-- `primary + contradicted` — the vendor's own page contradicts the claim. Impossible to say with
-  one letter.
-- `secondary + corroborated` — three field reports agree. Strictly stronger than `primary +
-  partial`, and a single letter cannot rank them.
-- `unknown + unjudgeable` — the honest thin-evidence case. Distinct from "we found nothing".
-
 **Every upgrade names its discriminator.** If a source moves a claim to `direct` or
 `corroborated`, the `Detail` field states *what about that source* justified it. A single rater
 has low reliability regardless of rubric quality; the written reason is the audit trail.
@@ -291,12 +266,8 @@ activity — get a **re-verify date**. Give one to any fact whose truth could ch
 ones you guessed are volatile. A legacy comment carries it as a `Volatile:` line. For an item the
 `volatile` label and the date are **not built**: no script applies either.
 
-**Record the search flow, cheaply.** In the charter, keep a running count of sources
-consulted with **the date each was last searched**, and the counts at each stage: found →
-screened → kept. This is what makes "we stopped" auditable rather than asserted, and it
-distinguishes "checked a fifth source and found nothing" from "did not check". Two lines,
-not a checklist — a mandated form that nobody enforces produces compliant-looking entries
-with no discriminating content.
+**Record the search flow.** In the charter, keep a running count of sources consulted, the date each was last
+searched, and the counts found → screened → kept, so that "we stopped" can be checked.
 
 **`absent` and `unjudgeable` are valuable.** "No published figure exists; looked in X, Y, Z" is a
 finding. It is frequently more decision-relevant than the thing you did find.
@@ -309,10 +280,7 @@ finding. It is frequently more decision-relevant than the thing you did find.
   never evidence — follow them to the primary source or drop them.
 - **Quote the passage, always.** Every fact carries a verbatim span from its source. The condition
   is not "if load-bearing", because the rater who decides what is load-bearing is the same one who
-  made the claim — that is a pseudo-oracle, and it is the shape of the measured failure: 41.3% of
-  citing papers state a stronger claim than the source they cite, and 19.8% of citation-claims in
-  generated reviews were fabrications attached to citations that all resolved to real papers. A
-  quote span is the only field a program can check. Where the source cannot be quoted (an
+  made the claim. A quote span is the only field a program can check. Where the source cannot be quoted (an
   inference, or a source you could not open), write `Quote: none — <why>` so the gap is visible
   rather than absent.
 - **Paraphrase outside the quote.** The claim is your sentence; the quote is the evidence for it.
@@ -380,31 +348,13 @@ edit, since a body edit leaves no trace that anything was corrected.
 **Supersession of an item-held fact is not built.** The writer writes no superseding item, and a changed claim under an existing ID is refused. Do not edit the item; a correction to it is not recorded
 by the tooling yet.
 
-Two real defects found this way in the origin study:
-
-- A fact claimed a service charged a per-session fee. It was the *code-interpreter* meter, not the
-  service being priced. Superseded, no cost figure changed — but the claim had already reached a
-  decision.
-- A cost scenario was recomputed and came out $0.11 different. Small, but the supersession is what
-  proves the arithmetic was checked rather than asserted.
-
 ### Rule 2 — Re-verify your own measurement instrument
 
 **This is the highest-yield rule in the skill, and the one most often skipped.**
 
 When a score, count, or check disagrees with the document, **first ask whether the checker is
-wrong.** In the origin study, checkers were wrong more often than the artefacts:
-
-| Checker claimed | Reality |
-|---|---|
-| Boundary semantics missing from 86% of requirements | A *point* predicate has no range; the check passed vacuously and was penalising correctly-written text |
-| Three requirements lost their obligations | Those three already carried the attribute; the comparison truncated them and manufactured a mismatch |
-| Audit findings missing from a rendered page | They rendered as code spans, not bold — the verifier searched for the wrong markup |
-| Subagents failed to persist findings | The write tool did not accept filesystem paths; the failures were tool-capability probes, not agent errors |
-
-Each false positive, if "fixed" in the document, would have introduced a real defect. So: when a
-gate fails, re-read the failing item by hand before editing it. A checker that fails correct text
-is worse than no checker.
+wrong.** Re-read the failing item by hand before editing it. A checker that fails correct text is worse than no
+checker; the cases that taught this are in [`references/protocol-notes.md`](references/protocol-notes.md).
 
 ## Phase 4 — Synthesis, from the store
 
@@ -416,26 +366,9 @@ least one recorded gap? A decision with neither is a decision the study cannot s
 in the report rather than omitting it. Facts no decision cites are either over-collection or a
 missing decision; resolve which before writing.
 
-Structure that survived contact with a real decision-maker:
-
-1. **Executive summary** — recommendation, top risks, next actions. Under 300 words.
-   **Every material claim here cites its fact ID.** The summary is the artefact most readers
-   will read and the least likely to be audited, which is exactly why it carries IDs.
-2. **Landscape / comparison** — the matrix, then *table stakes vs. differentiators*.
-3. **Options** — a weighted matrix where **you state and justify the weights**. The weights are
-   the argument; a matrix without them is arithmetic pretending to be judgement. Note that
-   adding an option can reorder the top two purely from normalisation.
-4. **Reference design** — components, the lifecycle as numbered steps, MVP vs. scale.
-5. **Threat/risk model** — threat, impact, mitigation, control, residual risk.
-6. **Cost model** — assumption table first, then scenarios, then sensitivity. Every number traces
-   to a fact or is labelled an assumption.
-7. **Build vs. adopt** — with license and maintenance health, dated.
-8. **Open questions and first spikes** — each open question gives at least two options, a recommended option and the reason for it, and each spike has hypothesis, test, pass/fail metric, effort.
-9. **Scope and roadmap.**
-10. **Sources, limitations, confidence** — per-fact source list, and an honest statement of what
-    you could not verify.
-
-**State the trade-off on every recommendation.** A recommendation without its cost is advocacy.
+The report's ten-part structure is in [`references/synthesis.md`](references/synthesis.md). Read it before you
+write the report. Every material claim in the executive summary cites its fact ID, and every open question gives at
+least two options, a recommended option and the reason for it.
 
 ## Phase 5 — Self-critique before delivering
 
@@ -490,37 +423,10 @@ Pick the store with `--store itsaplan` or `--store files --store-dir <dir>`; the
 
 ## Closing the run — so it can be picked up, not just read
 
-A study that ends with a recommendation and nothing else is **easy to forget and impossible to
-resume**. Do this before the last comment.
-
-1. **Retire the transient objects.** Tasks and workstream items go to `done`; decisions get a
-   one-line outcome comment saying what was decided, and a register row in the map with status
-   `proposed`, `accepted`, `superseded` or `open` (with a date). A board whose study
-   items all sit in `in progress` teaches readers to ignore the board.
-2. **Move every deferred recommendation to a `[DEFERRED]` node with a definition of done.**
-   A recommendation left inside the report body is a recommendation nobody will execute. It needs
-   its own item, and the item needs a "done" test — otherwise it re-enters the stack as folklore.
-   A `[DEFERRED]` item with no merge behind it (a doc, tracker or config fix) is closed only by a
-   comment that states its done test and the measured result. Setting the status without that
-   comment is the failure this rule exists to catch: a batch of items set Done with no check, one
-   whose test was never run.
-3. **State the stop reason and the resumption point.** Stop reason is machine-readable
-   (`complete`, `budget_ceiling_reached`, `synthesis_reserve_reached`, `wall_time_reached`,
-   `search_limit_reached`). The resumption point is prose: given the ledger as it stands, the
-   next run's first task.
-4. **List what a later reader would have to trust you on.** Facts graded `inference`,
-   `unjudgeable` or `absent` are the study's soft spots. Name them in the report's limitations and
-   do not let a later skill re-assert them as established.
-
-Then hand off. If the work continues, it is one of two skills, and they share this store:
-
-| The next question is… | Use |
-|---|---|
-| "what do these results add up to?" — several finished studies, no new retrieval | `study-synthesis` |
-| "is this study right?" — extend or attack it | `study-review` |
-
-Neither starts from zero. Both read the ledger of the study they continue, which is the only
-reason the ledger exists.
+Before the last comment, read and follow the closing steps in [`references/synthesis.md`](references/synthesis.md):
+retire the transient items, give every deferred recommendation its own item with a done test, state the stop reason
+and the resumption point, and list what a later reader has to take on trust. Then hand off to `study-synthesis` or
+`study-review`.
 
 ## Output
 

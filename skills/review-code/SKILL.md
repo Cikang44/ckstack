@@ -10,19 +10,17 @@ a named requirement, in the order the miss data justifies.
 
 ## What review is actually for
 
-Two numbers set the frame, and both are uncomfortable.
+A key such as `[R1]` names a source in [`references/evidence.md`](references/evidence.md).
 
-**Reviewers comment about far more than defects.** In Microsoft's CodeFlow: ~15% of comments
-indicate a possible defect, and at least 50% concern readability or style. Across four independent
-settings, the changes review produces split roughly **75:25 maintainability to functional**.
+**Reviewers comment about far more than defects.** At Microsoft about 15% of comments indicated a possible defect,
+and at least half concerned long-term maintainability [R1]. In a study of industrial and student reviews, about 75%
+of findings did not affect visible behaviour [R2].
 
-**Reviewers find a small share of what is wrong.** On 16,779 merged Apache-domain PRs, 187
-confirmed missed bugs = ~1.1% of PRs carried a defect review let through — but the misses were
-concentrated: **51% were semantic or logic errors**. You are most likely to miss the thing that
-matters most.
+**Review lets defects through.** On 16,779 merged Apache pull requests, 187 missed bugs were later found in 173 of
+them, and 51.34% of those bugs were semantic [R3]. You are most likely to miss the thing that matters most.
 
-So a reviewer should not imitate human comment distribution. Humans over-index on readability
-(46% of comments) and under-produce the classes that actually get acted on.
+So a reviewer should not imitate the human mix of comments. Readability was 46.0% of human comments on one company's
+projects and 24.5% on open-source ones [R4].
 
 ## Order of review
 
@@ -31,11 +29,11 @@ Order by measured miss rate and measured value, not by what is easy to see.
 | # | Look for | Why this position |
 |---|---|---|
 | 1 | **Intent fit** — does the diff do the requirement, and only the requirement? | Wrong-but-clean is the expensive failure; scope escapes pass every test |
-| 2 | **Semantic and logic errors, including exception paths** | 51% of missed defects; the class humans are worst at |
+| 2 | **Semantic and logic errors, including exception paths** | The largest class of missed bugs [R3] |
 | 3 | **Interface and resource lifetime** — contracts against callers, open/close pairing | Catchable by reading the diff, silently wrong at runtime |
 | 4 | **Validation and trust boundaries** — is untrusted input checked at the edge? | The security class review catches well; SAST does not replace it |
 | 5 | **Concurrency** — shared state, ordering, reentrancy | Rare, unbounded cost when wrong |
-| 6 | **Structure** — does this belong here, is it duplicated? | Maintainability is 75% of review's value; do it, but do not start here |
+| 6 | **Structure** — does this belong here, is it duplicated? | Most of what review finds [R2]; do it, but do not start here |
 | 7 | **Naming, comments, formatting** — **capped** | Lowest value per finding, and a linter's job |
 
 Read the requirement first. Then the diff. Then the surrounding call sites — but only the ones the
@@ -50,7 +48,7 @@ people to ignore findings.
 |---|---|
 | compile, typecheck, lint, format | decidable |
 | naming conventions, import order | decidable |
-| SAST: dangerous functions, injection sinks, hardcoded secrets | **CWE-676: zero escapes under review** — fully decidable, so review adds nothing |
+| SAST: dangerous functions, injection sinks, hardcoded secrets | Dangerous functions never escaped review in one project [R5]; a tool decides it anyway |
 | licence, dependency, SBOM checks | decidable |
 | missing null checks where nullability is expressible | decidable |
 | test existence | decidable |
@@ -64,12 +62,10 @@ people to ignore findings.
 | resource lifetime | requires cross-file reasoning |
 | interface contracts against real callers | requires call-site knowledge |
 
-Security review is **CWE-dependent** and the split is sharp: dangerous-function and resource-leak
-classes are near-fully caught by review, while some logic classes (`CWE-682` arithmetic, ~80%
-caught) are partly caught, and others escape review almost entirely. Do not claim review is a
-security control in general; claim it for the classes it covers and let SAST take the rest. Google's
-Tricorder runs exactly this way: an analyzer is admitted only under 10% effective false positives,
-and the platform-wide rate is under 5%.
+Security review is **CWE-dependent**: dangerous-function and resource-release weaknesses were nearly all caught,
+incorrect calculation about 80% of the time, and some classes almost never [R5]. Do not claim review is a security
+control in general. Google admits an analyzer at under 10% effective false positives, and its platform-wide rate is
+under 5% [R6].
 
 ## Precision is the whole game
 
@@ -77,25 +73,23 @@ An ignored reviewer is worse than no reviewer. Every number below is a reason to
 
 | Measure | Number | Source kind |
 |---|---|---|
-| Atlassian's reviewer, 12 months, ~2,000 repos | **38.7% code-resolution**; by class: readability 43.3%, functional 41.9%, bug 36.2%, style 28.6% | production |
-| ByteDance BitsAI-CR | 75.0% precision, but **26.7% of comments became outdated** as the code moved | production |
-| Human review comment resolution (reference point) | ~44% of commented lines | production |
-| Google's suggested-edit reviewer | calibrated to **50% precision** on purpose | production |
+| Atlassian's reviewer, 12 months, over 2,000 repositories | 38.7% of comments led to a code change [R7] | production |
+| Human comments, same deployment | 44.45% [R7] | production |
+| By class of generated comment | readability 43.3%, bug 41.9%, maintainability 36.2%, design 28.6% [R8] | production |
+| ByteDance BitsAI-CR | 75.0% precision; flagged lines later changed peaked at 26.7%, against 35% to 46% for human comments [R9] | production |
+| Google's suggested edits | tuned to a 50% precision target on purpose [R10] | production |
 
-**Aim at human parity (~44% resolution), not at 90% precision.** Chasing precision past that
-suppresses real findings faster than it removes noise.
+**Aim at human parity on comments acted on, not at 90% precision.** Chasing precision past that suppresses real
+findings.
 
-Four mechanisms make that achievable:
+Four mechanisms help:
 
-1. **Two-stage generation then filter.** Generate candidates, then decide "would the author change
-   this line?" — the stage that lifts resolution.
-2. **Per-class thresholds, never one global threshold.** Confidence is not calibrated across defect
-   classes; a single threshold was measured to be ineffective.
-3. **Cap findings by diff size.** Usefulness falls past ~400 changed lines, and reviewers report
-   that unfamiliar or large files take longer and get reviewed worse. Ten findings on a 50-line
-   diff is a review; ten on a 2,000-line diff is a scattergun.
-4. **Never comment on unmodified lines**, and never re-raise a finding already addressed. Findings
-   on untouched lines are the single most-cited practitioner complaint about automated review.
+1. **Two-stage generation then filter.** Generate candidates, then decide "would the author change this line?"
+2. **Thresholds per group, not one global threshold.** Google found one threshold across programming languages did
+   worse [R11]; expect the same across defect classes.
+3. **Cap findings by diff size.** Keep a review under about 400 changed lines [R12]; usefulness also falls as the
+   number of files grows [R1].
+4. **Never comment on unmodified lines**, and never re-raise a finding already addressed.
 
 Adopt the metric that matches the goal: **effective false positive = the developer took no positive
 action**. Not "was the finding technically wrong" — "did it cause work".
@@ -125,37 +119,34 @@ Rules:
 - **Three severities only.** `blocked` means it must be fixed to merge; `deferred` becomes a
   backlog item; `nit` is recorded and not raised. Collapsing out-of-scope findings into `deferred`
   is the anti-loop guard.
-- **No praise, no questions.** Those are ~19.5% of human review comments and they are conversation,
-  not review.
+- **No praise, no questions.** Together they were 19.5% of one set of human comments [R13], and they are
+  conversation, not review.
 - **Detection, not rewriting.** Name the defect and the smallest fix. A reviewer that produces a
   replacement cannot itself be reviewed.
 
 ## Agent-written code
 
-Measured difference: agent-authored PRs carry **~1.7× more findings per PR** and fewer still merge
-— 71.5% of 33,596 agent PRs merged, and the largest single reason a rejected one never merged was
-review. So agent PRs need *more* review capacity, not less, and they arrive in the volume that
-already bottlenecks human reviewers.
+Agent-authored pull requests carried about 1.7× more findings in one vendor's analysis [R14]. Of 33,596 agent pull
+requests, 71.48% merged, and the largest group among the rejected ones closed with no meaningful human review [R15].
+So agent work needs review capacity, and it arrives in the volume that already bottlenecks reviewers.
 
 Two consequences for this skill:
 
 - **Cap the diff, not the findings.** If the change is large, the answer is "split it", not "review
-  harder" — review quality degrades with size regardless of who wrote it.
+  harder", whoever wrote it.
 - **Check the tests before the code.** An agent that weakened a test to pass it has produced a
-  green build and no evidence. LLM-written tests carry a happy-path bias with weak oracles, so a
-  passing suite is not proof the change is right.
+  green build and no evidence. Generated tests leave most null, empty and negative cases
+  uncovered [R16], so a passing suite is not proof the change is right.
 
 ## Slop: name the definition, and do not review for it
 
-Review does not find slop. Review catches intent fit; slop is a measured property of the trajectory
-and the suite, and `ck-ship` owns that measurement (step 4 monitors it while the change grows; step 5
-gates on mutation). When a finding or a report says "slop", state which operationalisation it uses:
-the literature has three incompatible ones. This skill's definition is the one in `ck-ship`:
-unnecessary code volume, control-flow complexity, or maintainability debt beyond what the task
-requires.
+Review does not find slop. Review catches intent fit; slop is a measured property of the trajectory and the suite,
+and `ck-ship` owns that measurement (step 4 monitors it while the change grows; step 5 gates on mutation). This
+skill's definition is the one in `ck-ship`: unnecessary code volume, control-flow complexity, or maintainability debt
+beyond what the task requires. When a finding says "slop", say what was measured.
 
-Do not raise duplicated lines as slop. Human code has more duplicated lines than agent code (27.6%
-against 14.3%), so a duplication check penalises the humans it was meant to help.
+Do not raise duplicated lines as slop. Human code had more duplicated lines than agent code, 27.57% against 14.29%
+[R19].
 
 ## Context
 
@@ -164,28 +155,22 @@ call sites, and the project's vocabulary.
 
 Withhold: the author's rationale and the generating conversation.
 
-Note the evidence honestly — a 108-participant RCT found **no anchoring effect** in peer review,
-while adding project context to a review model *improved* precision (0.57 → 0.75) and cut false
-positives by 42%. Withholding context does not buy independence; withhold the argument, keep the
-context. Self-preference, not anchoring, is the reason to use a different model — and note that a
-same-vendor model is not a different reviewer.
-
-Giving the model the diff alongside the comment barely changes review-comment *classification*
-quality (F1 46.2 → 46.9 for a 405B model), which is a useful caution: the diff is necessary context
-but not sufficient. The model still has to reason.
+An existing comment primed reviewers only towards a kind of bug they did not normally look for [R17], so showing
+other findings is not a large risk. Self-preference is the reason to use a different model: a model scores its own
+output higher [R18].
 
 ## Anti-patterns
 
 | Anti-pattern | Why it fails |
 |---|---|
 | Reviewing style and naming | A linter's job; trains people to skim |
-| One global confidence threshold | Not calibrated across classes; measured ineffective |
-| Commenting on unmodified lines | Top practitioner complaint; kills adoption |
+| One global confidence threshold | Did worse than a threshold per group |
+| Commenting on unmodified lines | The author did not change them; kills adoption |
 | Re-raising an addressed finding | Reads as not having read the response |
 | "Consider extracting a helper" with no evidence | Not a defect; produces churn |
-| Reviewing a 2,000-line diff in one pass | Quality collapses past ~400 lines |
+| Reviewing a very large diff in one pass | Split it; see the size bound above |
 | Claiming review is a security control | CWE-dependent; some classes escape near-entirely |
-| Chasing 90% precision | Suppresses real findings; aim at human parity |
+| Chasing near-perfect precision | Suppresses real findings; aim at human parity |
 
 ## Run rules: how this stage runs
 

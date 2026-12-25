@@ -5,14 +5,16 @@ description: Choose the next factory skill for a tier-3 feature from its artefac
 
 # Factory router
 
-The entry point to the router. The logic lives in `skills/prd-pipeline/scripts/route.py` (FR-101).
+`<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
+
+The entry point to the router. The logic lives in `<skills>/prd-pipeline/scripts/route.py` (FR-101).
 This skill wires it into the factory (FR-102). It decides; you act.
 
 ## What to run
 
 From the repo root:
 
-    python3 skills/prd-pipeline/scripts/route.py --tier 3 specs/<feature>
+    python3 <skills>/prd-pipeline/scripts/route.py --tier 3 specs/<feature>
 
 When installed, the same script is at `~/.claude/skills/prd-pipeline/scripts/route.py`. The
 tier is the one written on the item. A tier of 1 or 2 goes to `ck-ship`, after the same study and lock checks; an undeclared tier is an ask.

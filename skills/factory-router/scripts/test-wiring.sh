@@ -44,12 +44,15 @@ SPEC
 
 # 2. The documented command runs, exactly as written, from the repo root, and prints one JSON action.
 # The path in the document is the one that must resolve: a documented path that does not exist fails here.
+# The grep below does not take "<" or ">", so "<skills>/x" arrives as "/x".
 cmd="$(grep -o 'route\.py --tier [^`]*' "$skill/SKILL.md" 2>/dev/null | head -1)"
 if [ -z "$cmd" ]; then
   fail "SKILL.md documents no route.py command"
 else
   documented="$(grep -o '[A-Za-z0-9_./~-]*route\.py --tier' "$skill/SKILL.md" | head -1 | sed 's/ --tier$//')"
-  if [ -f "$repo/$documented" ]; then pass "the documented path resolves from the repo root ($documented)"; else fail "the documented path does not resolve: $documented"; fi
+  # <skills> is the folder that holds the skills; in this repo that is skills/.
+  documented="$(printf '%s' "$documented" | sed 's|^/|skills/|')"
+  if [ -f "$repo/$documented" ]; then pass "the documented path resolves from the skills folder ($documented)"; else fail "the documented path does not resolve: $documented"; fi
   args="${cmd#route.py }"
   out="$(cd "$repo" && eval "python3 \"$documented\" ${args//specs\/<feature>/\"\$feature\"}" 2>/dev/null)"
   if printf '%s' "$out" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["action"] in ("invoke","ask","stop")' 2>/dev/null; then

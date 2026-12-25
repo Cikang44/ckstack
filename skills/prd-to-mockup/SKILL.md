@@ -5,6 +5,8 @@ description: Turn the UI requirements in a locked tier-3 spec into a single-file
 
 # PRD to mockup
 
+`<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
+
 **Ends with:** a mockup in `specs/<feature>/mockup/`, and a recorded review decision for each screen where
 one was reviewed. `mockup-check` reports on it; it is advisory and does not gate the next stage.
 
@@ -48,7 +50,7 @@ feature with no UI requirements skips it.
 ## Check
 
 ```bash
-python3 skills/prd-to-mockup/scripts/mockup_check.py specs/<feature>
+python3 <skills>/prd-to-mockup/scripts/mockup_check.py specs/<feature>
 ```
 
 It fails when a UI requirement has no screen, a section has no screen entry, a screen is not

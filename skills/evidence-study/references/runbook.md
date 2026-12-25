@@ -1,5 +1,7 @@
 # Runbook — publishing an `evidence-study` run to It's a Plan
 
+`<skills>` is the folder that holds the skills: the parent of the base directory of the skill that led here (`skills/` inside ckstack). Run commands from the project's root.
+
 Reproducible recipe. Every command is copy-pasteable. Verified 2026-12-10 against the live
 itsaplan instance (its origin is set in `ITSAPLAN_BASE`).
 
@@ -126,9 +128,9 @@ posting. `--project` is the project key in `ITSAPLAN_PROJECT`:
 
 ```bash
 # bounded: at most 45000 ms; a pending result means call it again
-bun skills/store-contract/scripts/inbox.ts wait --lead "$LEAD" --tasks "$TASK_IDS" --timeout-ms 30000 --project "$ITSAPLAN_PROJECT"
+bun <skills>/store-contract/scripts/inbox.ts wait --lead "$LEAD" --tasks "$TASK_IDS" --timeout-ms 30000 --project "$ITSAPLAN_PROJECT"
 # $FILE is a returned entry's file from that result; this saves its text and acknowledges nothing
-bun skills/store-contract/scripts/inbox.ts read --lead "$LEAD" --file "$FILE" --to <repo>/WS1.md --project "$ITSAPLAN_PROJECT"
+bun <skills>/store-contract/scripts/inbox.ts read --lead "$LEAD" --file "$FILE" --to <repo>/WS1.md --project "$ITSAPLAN_PROJECT"
 ```
 
 Then post the facts with the script below. Pass `--as-items` for a new run: each fact becomes a
@@ -177,7 +179,7 @@ the ack unless the note is on that node, so the return stays unread until this s
 #    {"nodeId":"<taskId>","body":"return <file> saved to WS1.md","store":{"kind":"itsaplan","project":"<project-key>"}}
 #    Its result's id is NOTE_ID.
 # 2. Acknowledge it, with that note's id:
-bun skills/store-contract/scripts/inbox.ts ack --lead "$LEAD" --file "$FILE" --note "$NOTE_ID" --project "$ITSAPLAN_PROJECT"
+bun <skills>/store-contract/scripts/inbox.ts ack --lead "$LEAD" --file "$FILE" --note "$NOTE_ID" --project "$ITSAPLAN_PROJECT"
 ```
 
 `inbox.ts list --lead "$LEAD"` shows each return as `unread` or `read`.
@@ -250,7 +252,7 @@ done
 ## 5. Validate before declaring it done
 
 ```bash
-bun skills/evidence-study/scripts/validate-run.js \
+bun <skills>/evidence-study/scripts/validate-run.js \
   --project "$ITSAPLAN_PROJECT" --root "$ROOT" \
   --map-doc "$MAP_DOC" --report-doc "$REPORT_DOC" \
   --base "$ITSAPLAN_BASE"

@@ -6,6 +6,8 @@ user-invocable: true
 
 # Evidence Study
 
+`<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
+
 Turn an open question into a decision-ready report where every material claim carries a
 provenance tag and a support tag, and nothing decision-relevant lives only in a context window.
 
@@ -104,7 +106,7 @@ assumption written here is a hypothesis, not a setting.
 ## Phase 1 — Plan in the store
 
 **The study gate comes first.** Before you create anything, run the structure checker on the store
-you will write to: `bun skills/store-contract/scripts/check-study.ts --store <kind> ...` (the store flags
+you will write to: `bun <skills>/store-contract/scripts/check-study.ts --store <kind> ...` (the store flags
 are in the store rules). On exit 1, refuse to create the study root: fix the defects it names, or ask
 the owner, and run it again. Exit 2 (the store could not be read) keeps the gate shut too.
 The gate is the checker's exit code (FR-019, APIPE-280). It does not block manual creation in the tracker.
@@ -484,7 +486,7 @@ wrong level, not exempt.
 
 ## Store
 
-Pick the store with `--store itsaplan` or `--store files --store-dir <dir>`; the contract is `../store-contract/references/store-contract.md`, and every write follows [store-rules](../store-contract/references/store-rules.md). Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`../store-contract/itsaplan/README.md`](../store-contract/itsaplan/README.md). Boundary check before the report is final: `bun skills/evidence-study/scripts/validate-run.js` with the store flags.
+Pick the store with `--store itsaplan` or `--store files --store-dir <dir>`; the contract is `../store-contract/references/store-contract.md`, and every write follows [store-rules](../store-contract/references/store-rules.md). Validate before the report is final: `scripts/validate-run.js` checks structure and citations, and `scripts/validate-quotes.js` checks each quoted span. The table of checks, the quote outcomes and the itsaplan traps are in [`../store-contract/itsaplan/README.md`](../store-contract/itsaplan/README.md). Boundary check before the report is final: `bun <skills>/evidence-study/scripts/validate-run.js` with the store flags.
 
 ## Closing the run — so it can be picked up, not just read
 

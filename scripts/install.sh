@@ -79,7 +79,7 @@ prune() { # prune <root> — remove links into this repo whose target is gone
 
 # Skills this repo removed or renamed, whose old copies are still ours to move out. Listed by hand: history also
 # holds skills that moved to another owner (paseo*), and their installed copies are not ours.
-RETIRED="conductor land"
+RETIRED="conductor land auto-deliver"
 is_retired() { [[ ! -e "$SKILLS/$1" ]] && [[ " $RETIRED " == *" $1 "* ]]; }
 is_ours() { [[ -f "$SKILLS/$1/SKILL.md" ]] || is_retired "$1"; }
 

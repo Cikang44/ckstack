@@ -17,20 +17,20 @@ printf 'one\ntwo\nthree\n' > "$r/a.txt"; printf 'keep\n' > "$r/old.txt"
 g add -A; g commit -q -m base; base="$(g rev-parse HEAD)"
 sl() { python3 -I "$S/sliceloop.py" "$@"; }
 
-want "gates: an unknown base fails" 1 sl gates --repo "$r" --base nosuchref --declare a.txt --oracle true
-want "gates: a folder that is not a repository fails" 1 sl gates --repo "$work/plain" --base HEAD --declare a.txt --oracle true
+want "gates: an unknown base fails" 1 sl gates --tier 1 --repo "$r" --base nosuchref --declare a.txt --oracle true
+want "gates: a folder that is not a repository fails" 1 sl gates --tier 1 --repo "$work/plain" --base HEAD --declare a.txt --oracle true
 
 printf 'x\n' > "$r/my file.txt"
-want "gates: a declared name with a space passes" 0 sl gates --repo "$r" --base "$base" --declare "my file.txt" --oracle true
+want "gates: a declared name with a space passes" 0 sl gates --tier 1 --repo "$r" --base "$base" --declare "my file.txt" --oracle true
 rm "$r/my file.txt"
 
 printf 'x\n' > "$r/outside.txt"
-want "gates: an undeclared file is seen from a subfolder" 1 sl gates --repo "$r/sub" --base "$base" --declare a.txt --oracle true
+want "gates: an undeclared file is seen from a subfolder" 1 sl gates --tier 1 --repo "$r/sub" --base "$base" --declare a.txt --oracle true
 rm "$r/outside.txt"
 
 g mv old.txt new.txt; g commit -q -m rename
-want "gates: renaming an undeclared file fails scope" 1 sl gates --repo "$r" --base "$base" --declare new.txt --oracle true
-want "gates: a declared rename passes" 0 sl gates --repo "$r" --base "$base" --declare new.txt,old.txt --oracle true
+want "gates: renaming an undeclared file fails scope" 1 sl gates --tier 1 --repo "$r" --base "$base" --declare new.txt --oracle true
+want "gates: a declared rename passes" 0 sl gates --tier 1 --repo "$r" --base "$base" --declare new.txt,old.txt --oracle true
 
 want "red: a command that does not exist is not a failing test" 2 sl red --repo "$r" --oracle "no-such-command-xyz"
 want "red: a missing script is not a failing test" 2 sl red --repo "$r" --oracle "bash scripts/typo.sh"

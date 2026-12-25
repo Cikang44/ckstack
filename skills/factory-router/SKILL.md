@@ -49,7 +49,7 @@ These are the router's current behaviour. The precedence rule below is not yet c
 
 Every `ask` carries at least two options and one recommended option with a reason. The router's `options` field holds the options; the recommendation and its reason are posted with the question, because the router's output has no field for them.
 
-In an auto-deliver or orchestrated run, an `ask` that is not human-only proceeds on its recommendation, and the item records it as "proceeding on recommendation". Human-only asks stop in any mode and never proceed on a recommendation. The human-only asks are a tier confirmation, a study commission (every study ask), and any change to a skill or its gates.
+In an orchestrated or unattended run, an `ask` that is not human-only proceeds on its recommendation, and the item records it as "proceeding on recommendation". Human-only asks stop in any mode and never proceed on a recommendation. The human-only asks are a tier confirmation, a study commission (every study ask), and any change to a skill or its gates.
 
 ## Run rules
 
@@ -86,7 +86,7 @@ finished step left its store record. It does not check how a run behaved.
 | `steer` | add guidance to a live run | a "steering queued" comment |
 | `cancel` | stop a live run | a state comment |
 
-The `run` command is carried out by auto-deliver, which has the runner for code changes. The other commands have no runner in this repo.
+The `run` command is carried out by ck-deliver, which has the runner for code changes. The other commands have no runner in this repo.
 
 Choose by cost. `ask` and `research` produce no diff and are cheap. `run` is the only command that writes code. Use
 `research` for "investigate", "compare" or "how does X work", and never answer those from your own context. The topic must

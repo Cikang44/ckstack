@@ -1,6 +1,6 @@
 ---
 name: task-lead
-description: Run the lead side of routed tasks. Hand each task to a named worker through the store daemon's inbox, start the worker when the route says started, promote queued tasks when a slot frees, wait for returns, read and record each one, acknowledge it, and correct a running task. Use when a lead agent has tasks to hand out and collect. Not for a study's fact collection (evidence-study does that) and not for code slices (auto-deliver does that).
+description: Run the lead side of routed tasks. Hand each task to a named worker through the store daemon's inbox, start the worker when the route says started, promote queued tasks when a slot frees, wait for returns, read and record each one, acknowledge it, and correct a running task. Use when a lead agent has tasks to hand out and collect. Not for a study's fact collection (evidence-study does that) and not for code slices (ck-deliver does that).
 ---
 
 # Task lead

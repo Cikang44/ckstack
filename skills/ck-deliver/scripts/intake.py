@@ -48,6 +48,7 @@ def classify(prompt: str) -> dict:
 FIELDS = [("requirement id", r"Requirement id"), ("problem", r"Problem"), ("non-goals", r"Non-goals"),
           ("success measure", r"Success measure"), ("blast radius", r"Blast radius"),
           ("tier confirmation", r"Tier confirmed by")]
+AGENT = re.compile(r"\b(agent|orchestrator|[a-z]+-deliver)\b", re.IGNORECASE)
 PLACEHOLDERS = {"", "none", "n/a", "na", "tbd", "todo", "-", "?", "unknown"}
 
 
@@ -75,6 +76,9 @@ def validate_frame(text: str) -> dict:
             tier = m.group(1)
         else:
             missing.append("blast radius: names no tier from 1 to 3")
+    # The code cannot tell who wrote the line, but it can refuse one that says an agent did.
+    if tier == "3" and AGENT.search(found.get("tier confirmation", "")):
+        missing.append("tier confirmation: a human confirms tier 3, not an agent")
     return {"ok": not missing, "missing": missing, "tier": tier}
 
 

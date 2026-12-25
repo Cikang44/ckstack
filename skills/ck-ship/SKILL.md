@@ -63,11 +63,15 @@ settled: there is **no canonical advocate** for shipping with no written intent 
 | Tier | Cadence | Change lands in | Artefacts | Gate |
 |---|---|---|---|---|
 | **1. Continuous** | hours | product code, tests, docs | issue, carrying its `FR-NNN` id | oracle |
-| **2. Batched** | days | shared libraries, config, schema-adjacent | issue + one-paragraph spec, carrying its `FR-NNN` id | oracle + review |
-| **3. Staged** | weeks | payments, auth, migrations, anything a regulator reads | full spec/plan, staged cascade | oracle + review + second human |
+| **2. Batched** | days | shared libraries, config, schema-adjacent | issue + one-paragraph spec, carrying its `FR-NNN` id | oracle + mutation + agent review |
+| **3. Staged** | weeks | payments, auth, migrations, anything a regulator reads | full spec/plan, staged cascade | oracle + mutation + agent review + your merge |
 
 Move up a tier by **blast radius**, never by ambition. Tier 3 is the `prd-pipeline` skills; use
 them there and do not feel bad about it — for a payment path, the ceremony is correct.
+
+The tier follows from the blast radius. Take the highest that applies: **tier 3** for bulk writes to a store, a
+migration, or a payment or auth path; **tier 2** for a new module or a change with callers outside it; **tier 1**
+otherwise. An agent may confirm tiers 1 and 2 and records the trigger. A human confirms tier 3.
 
 ## 2 — Slice to a batch
 
@@ -138,6 +142,10 @@ the same direction as the code. The independent check is that **you** can state 
 outcome before seeing the implementation. If the agent supplies both the change and the check that
 it passes, you have verified nothing.
 
+So at tiers 2 and 3 **a separate agent writes the oracle**. At tier 1 the author of the change may write it, after it
+is shown to fail before the change, and whoever merges reads it first. At every tier the oracle is not edited once it
+has failed.
+
 **This step is also your ambiguity review.** Writing the oracle is what surfaces ambiguity —
 building an executable model of a requirement exposed 3 major inconsistencies, 7 omissions and 20
 ambiguities in one automotive study, before any test ran. Test-case-driven reading of a
@@ -183,7 +191,7 @@ while weakening the assertions that made the tests mean anything.
 | Check | Gate? |
 |---|---|
 | declared oracle passes | **yes** |
-| mutation score on changed lines | **yes** |
+| mutation score on changed lines | **yes at tiers 2 and 3**; reported when run at tier 1 |
 | issue-derived tests fail-before/pass-after | **yes** |
 | diff scope (touched only declared files) | **yes** |
 | coverage percentage | **no** — report it, never gate on it |
@@ -214,7 +222,9 @@ three quarters of bad changes. Sampling belongs in step 8, not in the per-change
 
 ## 6 — Bounded review
 
-A human reads the diff, the oracle result, and the mutation score.
+A human reads the diff, the oracle result, and the mutation score. At tiers 2 and 3 a separate agent also reviews
+the change (`review-code`) and its findings go to that human; they are advice. At tier 3 the human's merge to the
+default branch is the approval.
 
 - **Keep the batch small enough to review.** That is the only lever that works.
 - Give the reviewer the **requirement and the check results**, not the author's rationale. The
@@ -227,7 +237,9 @@ A human reads the diff, the oracle result, and the mutation score.
 
 ## 7 — Merge, then hold the done claim
 
-No agent merges. `done` is written only when a merge is observed — not when a reviewer accepts.
+No agent merges into the default branch. A runner may merge a slice into a local integration branch once its gates
+pass. A slice gets 3 attempts; then the run stops and says why. `done` is written only when the merge to the default
+branch is observed — not when a reviewer accepts.
 A board that says Done for unmerged work is worse than no board.
 
 ## 8 — Sample the stream monthly (retrospective only)
@@ -360,7 +372,7 @@ Stage-specific, and only what differs at this stage: `done` is projected only wh
 observed. A merge you perform is the observation; an approval without a merge claims shipped work
 that is not shipped.
 
-Who runs the code change: auto-deliver carries a code change through T3 worker threads and the gates.
+Who runs the code change: ck-deliver carries a code change through worker threads and the gates.
 Use it for the run; this stage's record is still required.
 
 ## Trade-offs this accepts

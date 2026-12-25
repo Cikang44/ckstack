@@ -5,6 +5,8 @@ description: Execute one task through verification, an isolated review and a hum
 
 # tasks → MVP
 
+`<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
+
 Take one task from "ready" to "merged", with gates that a hostile agent cannot satisfy on its own.
 
 **Ends with:** a merged change whose criterion checks and scenarios pass, reviewed by someone
@@ -179,6 +181,6 @@ authority ends at a commit on its worktree branch.
 
 Reads the task item and its brief from the store. Writes the verification result and the isolated review outcome as a comment on the task. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
 
-Boundary check, run before the task is marked done: `bun skills/store-contract/scripts/check-boundary.ts --skill tasks-to-mvp --item <nodeId>`.
+Boundary check, run before the task is marked done: `bun <skills>/store-contract/scripts/check-boundary.ts --skill tasks-to-mvp --item <nodeId>`.
 
-Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `bun skills/store-contract/scripts/check-boundary.ts ... --state <state>` refuses one outside the vocabulary.
+Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `bun <skills>/store-contract/scripts/check-boundary.ts ... --state <state>` refuses one outside the vocabulary.

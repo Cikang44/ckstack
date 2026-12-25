@@ -32,6 +32,7 @@ life sciences and marketing.
 ## Install
 
 ```sh
+./scripts/install.sh --dry-run   # what would change
 ./scripts/install.sh
 ```
 
@@ -46,6 +47,12 @@ Both are symlinks, so editing here takes effect immediately. Run it again after 
 deleting a skill: adding gets the new Claude link, and deleting gets the stale one pruned.
 Pruning only removes links whose target is under this repo's `skills/`, so a dangling link
 into some other checkout is reported and left alone.
+
+The links follow whatever branch this checkout has out.
+
+An old copy of a ckstack skill, current or removed, is moved to `skills-backup/<time>/` beside the
+root's `skills/` folder and replaced by a link. Skills this repo does not own are not touched; if
+`~/.agents/skills` holds one, that folder stays a directory and gets one link per ckstack skill.
 
 Overrides: `AGENTS_ROOT`, `CLAUDE_ROOT`, `LINK_CLAUDE=0`.
 

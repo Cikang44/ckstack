@@ -1,8 +1,10 @@
 # Study store contract
 
+`<skills>` is the folder that holds the skills: the parent of the base directory of the skill that led here (`skills/` inside ckstack). Run commands from the project's root.
+
 The concepts a study needs, stated without any product's vocabulary. Every tool in this skill
 (`validate-run.js`, `post-facts.js`, `validate-quotes.js`) reads and writes a study through these
-concepts, and `skills/store-contract/scripts/study-store.ts` is the contract in code. A store is usable for studies when
+concepts, and `<skills>/store-contract/scripts/study-store.ts` is the contract in code. A store is usable for studies when
 it implements the operations in section 2 and keeps the invariants in section 3.
 
 Two adapters ship: **itsaplan** (a project tracker, see `itsaplan-object-model.md`) and **files** (a
@@ -104,9 +106,9 @@ filter by them (section 2).
 
 ## 6. Adding a store
 
-1. Implement the seven operations as a new `kind` in `skills/store-contract/scripts/study-store.ts`.
+1. Implement the seven operations as a new `kind` in `<skills>/store-contract/scripts/study-store.ts`.
 2. Keep the invariants in section 3. The `complete` flag is the one most often lost.
-3. Run `bun skills/store-contract/scripts/study-store.ts --self-test` and `skills/evidence-study/scripts/test-files-store.sh` against a fixture
+3. Run `bun <skills>/store-contract/scripts/study-store.ts --self-test` and `<skills>/evidence-study/scripts/test-files-store.sh` against a fixture
    of the new store. A store that passes the files fixture's three seeded defects is checking, not
    just reading.
 

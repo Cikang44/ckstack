@@ -5,6 +5,8 @@ description: Review a finished evidence study and decide whether to accept it, e
 
 # Study Review
 
+`<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
+
 A finished study is an argument, not a result. This skill checks the argument: are the claims
 supported at the grade recorded, is the method one that would have caught being wrong, and should
 the next move be **accept**, **extend**, or **antithesis**.
@@ -205,4 +207,4 @@ register row of the study's map. A review that ends in `accept` with an honest
 
 Reads the report, the `[LEDGER]`, the `[CHARTER]` and the map's register. Writes one `[REVIEW] <study id>` node with a note per phase, and a new register row for the verdict. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
 
-Boundary check, run before the review is final: `node skills/evidence-study/scripts/check-review.js --root <studyNodeId>`.
+Boundary check, run before the review is final: `node <skills>/evidence-study/scripts/check-review.js --root <studyNodeId>`.

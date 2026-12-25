@@ -6,6 +6,8 @@ user-invocable: true
 
 # ck-ship
 
+`<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
+
 Named `ck-ship` (the skill was called land before). Claude Code reserves `ship`, `ship-local` and `steward` and will not
 load a user skill by those names where its bundled `/ship` exists, and this stack prefixes its own
 skills with `ck-`. A rename costs nothing, and a reserved name fails silently.
@@ -383,6 +385,6 @@ Use it for the run; this stage's record is still required.
 
 Reads the framed issue and its FR id. Writes its oracle result and review outcome as comments on the issue, and marks the item done only after a merge is observed. The shared rule is [../store-contract/references/store-rules.md](../store-contract/references/store-rules.md).
 
-Boundary check, run before the item is marked done: `bun skills/store-contract/scripts/check-boundary.ts --skill ck-ship --item <nodeId>`.
+Boundary check, run before the item is marked done: `bun <skills>/store-contract/scripts/check-boundary.ts --skill ck-ship --item <nodeId>`.
 
-Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `bun skills/store-contract/scripts/check-boundary.ts ... --state <state>` refuses one outside the vocabulary.
+Vocabulary: a state is one of `backlog`, `todo`, `in-progress`, `done`, `canceled`, and a label is one listed in [store-contract section 6](../store-contract/references/store-contract.md#6-statuses-and-the-label-vocabulary). Check a state before reporting it: `bun <skills>/store-contract/scripts/check-boundary.ts ... --state <state>` refuses one outside the vocabulary.

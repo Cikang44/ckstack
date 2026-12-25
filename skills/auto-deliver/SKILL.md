@@ -5,6 +5,8 @@ description: Carry one task (tier 1, 2 or 3) to a locally merged change by runni
 
 # auto-deliver
 
+`<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
+
 An orchestrator that runs a task to a local merge. It decides with rules, scripts and artefacts. Workers do the
 creative work. The only items a human decides are the ones that change this skill or the default branch.
 
@@ -19,7 +21,7 @@ Design decisions: the **worker writes the oracle**; the agent **may merge locall
 |---|---|---|---|
 | Orchestrator | this skill, run by the parent thread | intake, tier and id, slice plan, launches workers, settles each slice with the gates, resolves merge conflicts, merges locally | write code or the oracle; approve work it did not check |
 | Worker | a T3 thread, one per slice, in its own worktree | writes the oracle first, makes it fail, implements, runs the gates it can run | merge; touch the default branch; edit its oracle after red; run the whole suite |
-| Gates | `skills/ck-deliver/scripts/sliceloop.py` and `skills/store-contract/scripts/check-boundary.ts` | decide pass or fail | judge |
+| Gates | `<skills>/ck-deliver/scripts/sliceloop.py` and `<skills>/store-contract/scripts/check-boundary.ts` | decide pass or fail | judge |
 
 ## Human-only items
 
@@ -41,7 +43,7 @@ run with a person present, a question waits for that person's answer.
 
 ### 1. Intake
 
-`python3 skills/ck-deliver/scripts/intake.py classify "<prompt>"`.
+`python3 <skills>/ck-deliver/scripts/intake.py classify "<prompt>"`.
 
 - `task`: continue.
 - `question`: answer it on the item; do not deliver it.
@@ -64,14 +66,14 @@ blast radius.
   Write the rule used on the frame (`Tier rule: <trigger> -> tier N`).
 - **`Tier confirmed by:`**: written by the orchestrator as `auto-deliver (rule <trigger>), tier N`.
 
-Run `python3 skills/ck-deliver/scripts/intake.py frame <file>`. Exit 1 means the frame is not finished: fix it and
+Run `python3 <skills>/ck-deliver/scripts/intake.py frame <file>`. Exit 1 means the frame is not finished: fix it and
 run again. The orchestrator does not stop for a human here.
 
 ### 3. Plan the slices
 
 - Tier 1 and 2: one slice, unless the frame names more. A slice is under about 400 changed lines.
 - Tier 3: the task list from `plan-to-tasks`, or the factory's split. Each task is one slice.
-  Before the first slice, `python3 skills/prd-pipeline/scripts/route.py --tier 3 specs/<feature>` names the next
+  Before the first slice, `python3 <skills>/prd-pipeline/scripts/route.py --tier 3 specs/<feature>` names the next
   step. Run what it names. Do not stop for it unless it is `stop`.
 
 Before the first slice, the orchestrator checks that `node_modules/` (and any other install output) is in
@@ -101,7 +103,7 @@ must:
 
 1. install the project's dependencies in its worktree (`bun install --frozen-lockfile`, or the project's equivalent);
 2. write the oracle;
-3. run `python3 skills/ck-deliver/scripts/sliceloop.py red --repo . --oracle "<command>"` and get exit 0 (exit 1
+3. run `python3 <skills>/ck-deliver/scripts/sliceloop.py red --repo . --oracle "<command>"` and get exit 0 (exit 1
    means the oracle already passes, so the slice is not ready; exit 2 means it did not run, so fix the oracle);
 4. implement, staying within its declared files;
 5. commit on its branch, with the commit message's trailer;
@@ -205,5 +207,5 @@ on it. An answer taken from a recommendation carries the flag `proceeding on rec
 - The tier rule and the `Tier confirmed by:` line are the orchestrator's by design. Whether the rule matches the
   factory's tier decisions is unchecked. It needs the tier study before it is trusted.
 - No cost ceiling is set.
-- `skills/prd-pipeline/scripts/route.py` returns options but no recommendation or reason field, so a router question
+- `<skills>/prd-pipeline/scripts/route.py` returns options but no recommendation or reason field, so a router question
   reaches the owner without one. The prose in `ck-deliver` and `factory-router` carries it until the field is added.

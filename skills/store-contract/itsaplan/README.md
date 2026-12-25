@@ -1,5 +1,7 @@
 # The itsaplan solution
 
+`<skills>` is the folder that holds the skills: the parent of the base directory of the skill that led here (`skills/` inside ckstack). Run commands from the project's root.
+
 The project's tracker. Choose it when the project has an itsaplan project and its studies or work items should live there. It needs a project key and an origin; the store daemon holds the project's key, so a session passes none (never printed).
 
 Code: `adapter.js` in this folder. Its operations are in [../references/store-contract.md](../references/store-contract.md), section 4.
@@ -31,7 +33,7 @@ must keep files, say so in the charter **and** link them from `[REPORT]`. Defaul
 ### Validate before calling the run complete
 
 ```bash
-bun skills/evidence-study/scripts/validate-run.js --project <projectKey> --root <issueId> \
+bun <skills>/evidence-study/scripts/validate-run.js --project <projectKey> --root <issueId> \
   --base <origin> [--map-doc <docId> --report-doc <docId>]
 ```
 
@@ -49,10 +51,10 @@ its evidence.
 
 | Script | Purpose |
 |---|---|
-| `skills/evidence-study/scripts/post-facts.js` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly). With `--as-items` (itsaplan only): each fact is a child item of `[LEDGER]` titled `F1.7 — claim`, created with `createChildNode`, with one `relates` link through `linkNodes` to each `Cites` key; a key that is not an item refuses that fact, and the command exits 1. Without the flag (legacy): each fact is appended as a comment through `appendNote` (an MCP `add_comment`). Both forms are idempotent: they read the ledger first and write only what is absent, and stop if that read is incomplete. |
-| `skills/evidence-study/scripts/validate-run.js` | The completeness check above, through the store contract. Runs under bun (`bun`, not `node`: its store imports are TypeScript). |
-| `skills/store-contract/scripts/study-store.ts` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `../../store-contract/references/store-contract.md`. `--self-test` runs the files adapter. `--init <dir>` and `--seed <dir> <seed.json>` create a files store. The files adapter keeps Markdown bodies with frontmatter, and a SQLite FTS5 index derived from them (`index.sqlite`). |
-| `skills/evidence-study/scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
+| `<skills>/evidence-study/scripts/post-facts.js` | Parse a markdown ledger (compound `F1.7/F1.8` headings expand to one fact each; wrapped titles and fields are continued properly). With `--as-items` (itsaplan only): each fact is a child item of `[LEDGER]` titled `F1.7 — claim`, created with `createChildNode`, with one `relates` link through `linkNodes` to each `Cites` key; a key that is not an item refuses that fact, and the command exits 1. Without the flag (legacy): each fact is appended as a comment through `appendNote` (an MCP `add_comment`). Both forms are idempotent: they read the ledger first and write only what is absent, and stop if that read is incomplete. |
+| `<skills>/evidence-study/scripts/validate-run.js` | The completeness check above, through the store contract. Runs under bun (`bun`, not `node`: its store imports are TypeScript). |
+| `<skills>/store-contract/scripts/study-store.ts` | The store contract in code: `createStore({kind: 'itsaplan' \| 'files'})` with the seven operations of `../../store-contract/references/store-contract.md`. `--self-test` runs the files adapter. `--init <dir>` and `--seed <dir> <seed.json>` create a files store. The files adapter keeps Markdown bodies with frontmatter, and a SQLite FTS5 index derived from them (`index.sqlite`). |
+| `<skills>/evidence-study/scripts/test-files-store.sh` | Runs the validator on a files-store fixture with no service: one clean study that must pass, and three seeded defects that must each fail. |
 
 **Drive itsaplan through MCP, not REST.** The server exposes a generated toolset at
 `<base>/api/mcp` — 248 tools including `create_issue`, `list_issues`, `add_comment`,
@@ -76,7 +78,7 @@ four traps that make a correct run look broken — is `references/runbook.md`.
 
 ## Publishing and validating (moved from SKILL.md)
 
-The tools read and write through the store contract (`skills/store-contract/scripts/study-store.ts`). Pick the store with
+The tools read and write through the store contract (`<skills>/store-contract/scripts/study-store.ts`). Pick the store with
 `--store itsaplan` or `--store files --store-dir <dir>`. For itsaplan, the object mapping
 is in `references/itsaplan-object-model.md` and commands are in `references/runbook.md`. Two facts
 decide the shape of an itsaplan run: issues come back flat, and nothing excludes children from the list, so a tree does not de-clutter; and label
@@ -86,16 +88,16 @@ Validate before the report is final. Two checks, both dependency-free:
 
 | Script | Checks | Exit 1 means |
 |---|---|---|
-| `skills/evidence-study/scripts/validate-run.js` | structure: one root, scaffolding, every cited fact on the ledger; with `--map-doc`, the map's citations, the decision register (status, replacement, matching `[Dk]` nodes) and the report document's citations; a sentence that calls a study or issue "current" must name a live node, unless a reply marks that note superseded. Any store. `--quotes` adds the quote check per fact (a network call per source; opt-in) | findings live in files, not the store |
-| `skills/evidence-study/scripts/validate-quotes.js` | evidence: each fact's quoted span is still at its cited URL | a quote the source no longer contains, or a dead URL |
+| `<skills>/evidence-study/scripts/validate-run.js` | structure: one root, scaffolding, every cited fact on the ledger; with `--map-doc`, the map's citations, the decision register (status, replacement, matching `[Dk]` nodes) and the report document's citations; a sentence that calls a study or issue "current" must name a live node, unless a reply marks that note superseded. Any store. `--quotes` adds the quote check per fact (a network call per source; opt-in) | findings live in files, not the store |
+| `<skills>/evidence-study/scripts/validate-quotes.js` | evidence: each fact's quoted span is still at its cited URL | a quote the source no longer contains, or a dead URL |
 
 `validate-quotes.js` reports `verified` / `failed` / `unverifiable` separately, and a source that
 cannot be quoted says `Quote: none — <why>`. A failed quote that has been triaged (a checker error, or a
 substantively correct paraphrase) is recorded on the fact as `- **Quote check:** accepted — <reason>`, and
-`validate-run.js --quotes` then accepts it. The quote logic lives in `skills/evidence-study/scripts/quote-check.js`. The rationale for the third outcome is not written down yet.
+`validate-run.js --quotes` then accepts it. The quote logic lives in `<skills>/evidence-study/scripts/quote-check.js`. The rationale for the third outcome is not written down yet.
 The adapter-specific behaviours that corrupt a ledger if assumed away (for itsaplan, the 100-row cap and
 the stuck feed cursor), and the helper scripts, are in this file.
-`skills/evidence-study/scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.
+`<skills>/evidence-study/scripts/test-files-store.sh` runs the validator against a files-store fixture with no service behind it.
 
 ## Column writes
 

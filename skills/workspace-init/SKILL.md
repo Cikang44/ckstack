@@ -5,6 +5,8 @@ description: Prepare a git workspace to run the ckstack skills. Checks bun, pyth
 
 # Workspace init
 
+`<skills>` is the folder that holds the skills: the parent of this skill's base directory (`skills/` inside ckstack). Run commands from the project's root.
+
 Make a git workspace ready for the ckstack skills. The check is read-only. Only `--apply` changes anything, and then only the
 two local edits that are safe to repeat. Everything else is printed as a `todo` line with the command to run.
 
@@ -25,7 +27,7 @@ two local edits that are safe to repeat. Everything else is printed as a `todo` 
 ## Steps
 
 1. **Find the repo.** The skill works on the git repo that holds the current folder. Outside git it stops.
-2. **Check.** Run `bash skills/workspace-init/scripts/init-workspace.sh --check`. It changes nothing. Exit 0 means every
+2. **Check.** Run `bash <skills>/workspace-init/scripts/init-workspace.sh --check`. It changes nothing. Exit 0 means every
    required item is ok.
 3. **Apply the local fixes**, when the user asks for setup: `--apply`. It adds `node_modules/` and `.ckstack/` to
    `.gitignore`, once each, and sets `core.hooksPath` to `.githooks` when the repo has a pre-commit hook. It makes no other change.
@@ -39,14 +41,14 @@ two local edits that are safe to repeat. Everything else is printed as a `todo` 
    never its value; `config.json`'s port and each project's key-file path; and whether the port listens on `127.0.0.1`.
    A key file is checked by presence and mode and never opened. `--apply` creates the home with mode 700 and sets the token
    and config to mode 600. It never changes a key file's mode, and never starts the daemon. The todo lines name the rest:
-   restore a missing key file (the owner's step); start the daemon with `bun skills/store-contract/scripts/store-daemon.ts`;
+   restore a missing key file (the owner's step); start the daemon with `bun <skills>/store-contract/scripts/store-daemon.ts`;
    or enable the systemd user unit after replacing its placeholder paths (see its header). Starting the daemon and
    installing the unit need the user's confirmation.
 6. **Contract.** If the contract is missing, or its sha256 differs from `openapi.lock.json` in the itsaplan folder of `skills/store-contract`,
    tell the owner. The owner fetches it with the owner's key and records the hash in the lock. The fetch script refuses to
    fetch, and this skill never fetches.
 7. **Store.** This skill does not choose one. If the session has no store, run `store-select`. A files store folder is
-   created only after the user chooses it, with `bun skills/store-contract/scripts/study-store.ts --init <folder>`. For
+   created only after the user chooses it, with `bun <skills>/store-contract/scripts/study-store.ts --init <folder>`. For
    itsaplan, the key file stays where it is; no skill reads or prints it.
 8. **Verify.** Run `--check` again, and `python3 scripts/check-skills.py` and `python3 scripts/check-skill-paths.py`. The
    full suite (`bash scripts/run-all-tests.sh`, about 45 seconds) runs in the pre-commit gate; run it directly when the user

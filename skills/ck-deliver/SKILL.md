@@ -40,7 +40,16 @@ Human-only items stop in any mode and never proceed on a recommendation. The hum
 
 ### 1. Intake
 
-`python3 <skills>/ck-deliver/scripts/intake.py classify "<prompt>"`.
+Read the prompt and label it, then `python3 <skills>/ck-deliver/scripts/intake.py classify --kind <label> "<prompt>"`.
+
+| label | when |
+|---|---|
+| `task` | the requester wants something changed, in any wording |
+| `question` | they want an answer or an explanation, and no change |
+| `study` | they want research commissioned before a decision (a feature that is about studies is a `task`) |
+| `unsure` | you cannot tell, or the request asks for a change and a study together |
+
+The result is one of:
 
 - `task`: go on.
 - `question`: answer it on the item (the `ask` or `research` command, factory-router, Run rules). Do not deliver it.

@@ -22,12 +22,33 @@ skills/
   factory-router/     reads artefacts, names the next skill
   task-lead/          lead side of routed tasks: route, promote, wait, read, ack
   task-worker/        worker side of a routed task: profile, work, one return
+  prd-to-mockup/      locked UI requirements -> single-file HTML mockup
+  skill-evolution/    change a skill from counted evidence
+  store-contract/     the study store contract, its tools and daemon
+  store-select/       choose the store for a session
+  workspace-init/     prepare a clone or worktree to run the skills
 ```
 
 ## Scope
 
 In scope: office documents and scientific research. Out of scope: design and brand, finance,
 life sciences and marketing.
+
+## Requirements
+
+- Git, and Git Bash on Windows.
+- [Bun](https://bun.sh) 1.1.20 or later, for the store tools. `bun install --frozen-lockfile` at the repo root.
+- `python3` with PyYAML, for the gates and the skill checks.
+
+## Tests
+
+```sh
+bash scripts/run-all-tests.sh        # JOBS=1 runs one test at a time
+git config core.hooksPath .githooks  # once per clone: run the checks before each commit
+```
+
+CI runs the same suite on Linux and Windows. The itsaplan client check needs a private contract file
+(`ITSAPLAN_CONTRACT`); CI and the hook skip it where the file is absent.
 
 ## Install
 
@@ -68,7 +89,7 @@ compare it with `diff -r` before relying on it.
 ## Verify
 
 ```sh
-omp skill list            # 16 skills, source agents:user
+omp skill list            # one entry per folder under skills/, source agents:user
 realpath skill://ck-ship  # -> <repo>/skills/ck-ship
 python3 scripts/check-skills.py  # frontmatter rules; documented exceptions in scripts/skill-frontmatter-exceptions.json
 ```

@@ -18,10 +18,8 @@ taste change. Record it as a proposal with no evidence, and do not test it as if
 
 ## Where the evidence lives
 
-Evidence goes to the **project's study store**, through its store contract. The contract is
-`../store-contract/references/store-contract.md`. This skill does not choose a store. On this project the
-store is itsaplan, which is the contract's default. A directory store is used only when the project
-opts in with `--store files --store-dir <dir>`.
+Evidence goes to the **study store chosen for the session** (`store-select`), through its store contract,
+`../store-contract/references/store-contract.md`. There is no default store, and this skill does not choose one.
 
 Each evolution cycle is a **work item** (an issue), titled `[EVOLVE] <skill> — cycle <n>`. It is a
 child of the skill's own work item, and it carries the labels `evolve` and `evolve:<skill>`.
@@ -144,10 +142,9 @@ test of the method, and its result is recorded as that, not as a proven change.
 ## Never
 
 - Edit a skill inside a plugin cache or an installed copy. Edit the source repo.
-- Keep evidence only in local files when the project has a study store. Files are the store only
-  when the project opted in.
+- Keep evidence outside the chosen store.
 - Record a fact as a note. Facts are work items, so they can be filtered by label.
-- Use a store other than the project's. Read the store the project uses; do not assume one.
+- Use a store other than the one the user chose; do not assume one.
 - Count an errored run as a pass, or a missing row as a non-trigger.
 - Test with a model other than haiku, at high effort, for this work.
 - Change the sets after the baseline has run.
@@ -155,6 +152,6 @@ test of the method, and its result is recorded as that, not as a proven change.
 
 ## Output
 
-The `[EVOLVE]` cycle work item in the project's tracker, with its fact work items, the proposal document,
+The `[EVOLVE]` cycle work item in the chosen store, with its fact work items, the proposal document,
 the frozen set document, the test results with n and discordant counts as comments, and the framed issue. A cycle that ends in
 "rejected, the facts do not support it" is a complete cycle.

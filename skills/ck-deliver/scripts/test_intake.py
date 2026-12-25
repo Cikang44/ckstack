@@ -21,36 +21,18 @@ def check(name, ok, detail=""):
         print(f"FAIL {name} {detail}")
 
 
-def kind(prompt):
-    return intake.classify(prompt)["kind"]
-
-
-# Prompts that must go to the slice loop.
-for p in ["Wire the router and delete the scratch directories",
-          "Fix the plan coverage bug in chain.py",
-          "Please add a retry budget to the slice loop",
-          "Can you rename deliver to ck-deliver",
-          "implement the tier 3 disposition check"]:
-    check(f"task: {p!r}", kind(p) == "task", kind(p))
-
-# Questions are answered on the item, never delivered.
-for p in ["How does the router decide the next skill?",
-          "Where is retry backoff configured?",
-          "Should there be a skill that picks the tier?",
-          "What is the difference between ck-ship and prd-pipeline"]:
-    check(f"question: {p!r}", kind(p) == "question", kind(p))
-
-# A study is never started here.
-for p in ["Run an evidence study on router designs",
-          "We need a study comparing the two parsers",
-          "Commission a study of oracle families"]:
-    check(f"study: {p!r}", kind(p) == "study", kind(p))
-
-# Anything else asks one question: fail closed.
-for p in ["", "  ", "router", "thoughts?? maybe", "Fix it", "Add the retry budget and run a study on it"]:
-    check(f"unclear: {p!r}", kind(p) == "unclear", kind(p))
-
-check("a classification always carries a reason", all(intake.classify(p)["reason"] for p in ["", "fix x", "why?"]))
+# The agent labels the prompt; the code maps the label and fails closed.
+for label, want in [("task", "task"), ("question", "question"), ("study", "study"), ("unsure", "unclear")]:
+    got = intake.classify("Optimize the query in listNodes", label)
+    check(f"label {label!r} gives {want!r} with a reason", got["kind"] == want and bool(got["reason"]), str(got))
+for p in ["", "   "]:
+    check(f"an empty prompt {p!r} is unclear whatever the label", intake.classify(p, "task")["kind"] == "unclear")
+check("a study mention does not override the label", intake.classify("Add a case study page", "task")["kind"] == "task")
+try:
+    intake.classify("x y z", "maybe")
+    check("an unknown label is rejected", False)
+except ValueError:
+    check("an unknown label is rejected", True)
 
 GOOD = """# Frame
 - **Requirement id:** FR-103
@@ -90,7 +72,7 @@ check("a field written twice is rejected, not silently the first", not r["ok"], 
 def cli(*args, stdin=None):
     return subprocess.run([sys.executable, "-I", str(HERE / "intake.py"), *args], capture_output=True, text=True, timeout=60, input=stdin)
 
-p = cli("classify", "Fix the plan coverage bug")
+p = cli("classify", "--kind", "task", "Fix the plan coverage bug")
 check("classify prints one JSON object", p.returncode == 0 and json.loads(p.stdout)["kind"] == "task", p.stdout + p.stderr)
 f = HERE / "_frame_fixture.md"
 f.write_text(GOOD)
@@ -102,6 +84,8 @@ try:
     check("frame exits 1 for an incomplete frame", p.returncode == 1 and json.loads(p.stdout)["ok"] is False, p.stdout + p.stderr)
 finally:
     f.unlink()
+q = cli("classify", "Fix the plan coverage bug")
+check("classify without a label is a usage error", q.returncode == 2, q.stdout + q.stderr)
 p = cli("frame", str(HERE / "no-such-file.md"))
 check("a missing frame file is an error with exit 2", p.returncode == 2, p.stdout + p.stderr)
 

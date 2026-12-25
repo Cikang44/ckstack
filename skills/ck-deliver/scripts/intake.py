@@ -1,48 +1,35 @@
 #!/usr/bin/env python3
 """Intake for ck-deliver. S2 of the plan.
 
-classify: is a prompt a task, a question, a study request, or unclear? Fails closed: anything that is
-not clearly a task or a question asks the requester. A study request is never started here.
+classify: the agent reads the prompt and labels it; this code checks the label. "unsure" asks the requester.
+          A study request is never started here.
 frame:    does a drafted frame carry the fields `ck-ship` step 1 requires, and has a human confirmed the tier?
 
 The agent drafts the frame; this code decides whether it is complete. It cannot tell who wrote the
 confirmation, so a confirmation is only as trustworthy as the person who may edit the file.
 
-Usage: intake.py classify "<prompt>"   |   intake.py frame <frame file>
+Usage: intake.py classify --kind task|question|study|unsure "<prompt>"   |   intake.py frame <frame file>
 """
 import json
 import re
 import sys
 from pathlib import Path
 
-TASK_VERBS = {"add", "fix", "implement", "build", "create", "remove", "rename", "change", "update", "write",
-              "wire", "make", "refactor", "migrate", "delete", "replace", "move", "extract", "split", "drop",
-              "introduce", "support", "enable", "disable", "revert", "port"}
-QUESTION_STARTS = {"what", "why", "how", "where", "when", "which", "who", "whom", "whose", "does", "do", "is",
-                   "are", "was", "were", "can", "could", "should", "would", "will", "shall", "did"}
-STUDY = re.compile(r"\bstud(?:y|ies)\b", re.IGNORECASE)
-POLITE = re.compile(r"^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?", re.IGNORECASE)
+# What each label leads to. Fails closed: an empty prompt or "unsure" asks the requester.
+LABELS = {
+    "task": "the agent read this as a change to deliver",
+    "question": "a question is answered on the item, not delivered",
+    "study": "a study spends money and time, so a human decides; it is not started here",
+    "unsure": "the agent could not tell a change from a question; ask the requester",
+}
 
 
-def classify(prompt: str) -> dict:
-    text = (prompt or "").strip()
-    words = re.findall(r"[a-z0-9'-]+", text.lower())
-    if len(words) < 3:
-        return {"kind": "unclear", "reason": "too short to be a request; ask the requester what they want"}
-    stripped = POLITE.sub("", text)
-    polite = stripped != text
-    rest = re.findall(r"[a-z0-9'-]+", stripped.lower())
-    first = rest[0] if rest else ""
-    task_first = first in TASK_VERBS
-    if STUDY.search(text):
-        if task_first:
-            return {"kind": "unclear", "reason": "asks for a change and a study together; split them, because a human commissions a study"}
-        return {"kind": "study", "reason": "a study spends money and time, so a human decides; it is not started here"}
-    if task_first:
-        return {"kind": "task", "reason": f"starts with the change verb '{first}'"}
-    if (not polite and first in QUESTION_STARTS) or text.endswith("?"):
-        return {"kind": "question", "reason": "a question is answered on the item, not delivered"}
-    return {"kind": "unclear", "reason": "neither a clear change nor a clear question; ask the requester"}
+def classify(prompt: str, label: str) -> dict:
+    if label not in LABELS:
+        raise ValueError(f"unknown label {label!r}: use one of {', '.join(LABELS)}")
+    if not (prompt or "").strip():
+        return {"kind": "unclear", "reason": "the prompt is empty; ask the requester what they want"}
+    return {"kind": "unclear" if label == "unsure" else label, "reason": LABELS[label]}
 
 
 FIELDS = [("requirement id", r"Requirement id"), ("problem", r"Problem"), ("non-goals", r"Non-goals"),
@@ -83,8 +70,8 @@ def validate_frame(text: str) -> dict:
 
 
 def main(argv: list) -> int:
-    if len(argv) == 2 and argv[0] == "classify":
-        print(json.dumps(classify(argv[1])))
+    if len(argv) == 4 and argv[0] == "classify" and argv[1] == "--kind" and argv[2] in LABELS:
+        print(json.dumps(classify(argv[3], argv[2])))
         return 0
     if len(argv) == 2 and argv[0] == "frame":
         try:

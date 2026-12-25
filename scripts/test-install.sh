@@ -119,7 +119,7 @@ fi
 mkdir -p "$T/elsewhere"
 (cd "$T/elsewhere" && bun "$T/claude/skills/store-contract/scripts/check-study.ts" >"$T/out6.txt" 2>&1)
 if grep -qiE "cannot find (module|package)|module not found" "$T/out6.txt"; then bad "an installed script cannot resolve its imports"; head -3 "$T/out6.txt"; else ok "an installed script runs from another directory"; fi
-(cd "$T/elsewhere" && python3 -I "$T/claude/skills/ck-deliver/scripts/intake.py" classify "add a button" >"$T/out7.txt" 2>&1)
+(cd "$T/elsewhere" && python3 -I "$T/claude/skills/ck-deliver/scripts/intake.py" classify --kind task "add a button" >"$T/out7.txt" 2>&1)
 if grep -q '"' "$T/out7.txt" && ! grep -q Traceback "$T/out7.txt"; then ok "an installed Python script runs from another directory"; else bad "installed Python script failed"; head -3 "$T/out7.txt"; fi
 
 if [[ $fail == 0 ]]; then echo "test-install: all checks passed"; else echo "test-install: FAILED"; fi

@@ -72,3 +72,27 @@ A level is honest only if it says what it gives up. Quote the cost in the charte
 
 Do not invent other levels. If a run needs something between two rows, pick the higher one and
 note why in the charter.
+
+## Where the rules came from
+
+Moved out of `SKILL.md`, which keeps the rules.
+
+- **Two grade fields, not one letter.** `primary + contradicted` (the vendor's own page contradicts the claim) and
+  `secondary + corroborated` (three field reports agree, stronger than `primary + partial`) cannot be said with one
+  letter, and `unknown + unjudgeable` is the honest thin-evidence case, distinct from "we found nothing".
+- **Corrections are supersessions.** Two defects found this way in the origin study: a fact charged a per-session fee
+  that was the code-interpreter meter, not the service being priced; and a cost scenario recomputed $0.11 different.
+- **Quote every passage.** The measured failure it guards: 41.3% of citing papers state a stronger claim than the
+  source they cite, and 19.8% of citation-claims in generated reviews were fabrications attached to citations that
+  resolved to real papers.
+- **Check the checker.** In the origin study, checkers were wrong more often than the artefacts:
+
+| Checker claimed | Reality |
+|---|---|
+| Boundary semantics missing from 86% of requirements | A *point* predicate has no range; the check passed vacuously and penalised correctly written text |
+| Three requirements lost their obligations | Those three already carried the attribute; the comparison truncated them and manufactured a mismatch |
+| Audit findings missing from a rendered page | They rendered as code spans, not bold; the verifier searched for the wrong markup |
+| Subagents failed to persist findings | The write tool did not accept filesystem paths; the failures were tool probes, not agent errors |
+
+Each false positive, if "fixed" in the document, would have introduced a real defect.
+

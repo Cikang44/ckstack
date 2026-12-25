@@ -25,6 +25,8 @@ fail() {
   exit 1
 }
 
+# The hook and CI set CKSTACK_SKIP_CONTRACT=1 where the private contract is not available. Run by hand, it still fails.
+if [ -z "$contract" ] && [ "${CKSTACK_SKIP_CONTRACT:-}" = 1 ]; then echo "SKIP itsaplan client check: no contract on this machine"; exit 0; fi
 [ -n "$contract" ] || fail "set ITSAPLAN_CONTRACT to the path of the pinned itsaplan contract (openapi-1.15.0.json)"
 [ -f "$contract" ] || fail "contract not found at $contract (set ITSAPLAN_CONTRACT)"
 [ -f "$lock" ] || fail "lock file missing: $lock"

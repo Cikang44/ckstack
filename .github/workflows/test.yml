@@ -1,0 +1,43 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The itsaplan contract is private and not in the repo.
+      CKSTACK_SKIP_CONTRACT: "1"
+    steps:
+      # The shell scripts need LF line endings on Windows too.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.1.20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          command -v python3 >/dev/null || cp "$(command -v python)" "$(dirname "$(command -v python)")/python3.exe"
+          python3 -m pip install pyyaml
+          bun install --frozen-lockfile
+      - run: python3 scripts/check-skills.py
+      - run: python3 scripts/check-skill-paths.py
+      - run: bash scripts/run-all-tests.sh

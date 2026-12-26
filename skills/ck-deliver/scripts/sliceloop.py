@@ -2,20 +2,26 @@
 """The deterministic parts of the slice loop. S3 of the ck-deliver plan.
 
 The agent is injected, so everything here is testable without one: the retry budget and escalation, the
-gates (a command, the diff scope, the batch bound), the merge packet, and the guard on the local merge.
+gates (a command, the diff scope, the batch bound), the merge packet, the guard on the local merge, and the
+run record kept in the session's store.
 Fail closed throughout: a gate that raises fails, and an attempt that raises counts as an attempt.
 """
 import argparse
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 BUDGET = 3          # attempts per slice (decision D-5)
 BATCH_LIMIT = 400   # changed lines a reviewer can read in one sitting (ck-ship, step 2)
+# The stop-reason table of ck-deliver's SKILL.md; test_slice.py fails when the two differ.
+STOP_REASONS = ("done-local", "stopped-human", "stopped-refused", "stopped-unfinished", "stopped-budget",
+                "stopped-gate", "stopped-merge", "stopped-no-protocol", "stopped-limit", "stopped-time")
 
 
 def run_slice(attempt, gates, budget: int = BUDGET, precheck=None) -> dict:
@@ -145,7 +151,7 @@ def _waivers(path) -> dict:
     return {str(e["id"]): str(e["reason"]).strip() for e in entries if str(e.get("reason", "")).strip()}
 
 
-def mutation_gate(command, tier: str, cwd, base=None, waivers=None, found=None, timeout: int = 600):
+def mutation_gate(command, tier: str, cwd, base=None, waivers=None, found=None, timeout: int = 600, ignore=()):
     """Passes on a mutation report with no surviving mutant left unwaived (FR-001, FR-002). Exit 0 alone is
     not enough, and no score is read. Tiers 2 and 3 need a command; tier 1 may go without one, and the result
     says so. `found`, if given, receives the waived mutants and the files not mutated, for the merge packet."""
@@ -163,7 +169,7 @@ def mutation_gate(command, tier: str, cwd, base=None, waivers=None, found=None, 
             return False, "no mutation report on the last line of the output"
         skipped = report["not_mutated"]
         if report["mutants"] == 0:
-            missed = sorted(changed_files(cwd, base) - set(skipped))
+            missed = sorted(changed_files(cwd, base, ignore) - set(skipped))
             if missed or not skipped:
                 return False, "0 mutants ran, and these changed files are not listed as not mutated: " + ", ".join(missed)
         reasons = _waivers(waivers)
@@ -198,38 +204,54 @@ def _root(repo) -> str:
     return _git_out(repo, "rev-parse", "--show-toplevel").strip()
 
 
-def _untracked(root) -> list:
-    return [n for n in _git_out(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0") if n]
+def _untracked(root, ignore=()) -> list:
+    out = _git_out(root, "ls-files", "-z", "--others", "--exclude-standard", "--", *ignore)
+    return [n for n in out.split("\0") if n]
 
 
-def changed_files(repo, base: str) -> set:
+def store_excludes(repo, store_dir) -> list:
+    """Pathspecs that leave a files store's own entries out of the gates, when the store is a folder inside the
+    gated tree (FR-140). Only its entries, and never for a store at the root, so the flag cannot hide other work."""
+    if not store_dir:
+        return []
+    try:
+        rel = os.path.relpath(Path(store_dir).resolve(), Path(_root(repo)).resolve())
+    except ValueError:  # another drive
+        return []
+    if rel == "." or rel == ".." or rel.startswith(".." + os.sep):
+        return []
+    rel = rel.replace(os.sep, "/")
+    return [f":(exclude,top){rel}/{entry}" for entry in ("study-store.json", "nodes", "documents", "notes", "index.sqlite*", ".lock*")]
+
+
+def changed_files(repo, base: str, ignore=()) -> set:
     """Tracked changes since `base` (committed, staged or not) plus untracked files. A rename lists both
     names, and names are NUL-separated, so a space in one stays part of it."""
     root = _root(repo)
-    tracked = _git_out(root, "diff", "--name-only", "-z", "--no-renames", base, "--").split("\0")
-    return {n for n in tracked if n} | set(_untracked(root))
+    tracked = _git_out(root, "diff", "--name-only", "-z", "--no-renames", base, "--", *ignore).split("\0")
+    return {n for n in tracked if n} | set(_untracked(root, ignore))
 
 
-def scope_gate(repo, base: str, declared):
+def scope_gate(repo, base: str, declared, ignore=()):
     """Passes when the change touches only the files the slice declared."""
     def gate():
-        extra = sorted(changed_files(repo, base) - set(declared))
+        extra = sorted(changed_files(repo, base, ignore) - set(declared))
         return (not extra), ("touched undeclared files: " + ", ".join(extra)) if extra else "only declared files changed"
     return gate
 
 
-def size_gate(repo, base: str, limit: int = BATCH_LIMIT):
+def size_gate(repo, base: str, limit: int = BATCH_LIMIT, ignore=()):
     """Passes when added plus deleted lines are within the batch bound."""
     def gate():
         root = _root(repo)
         total = 0
         # With -z a rename record is "added<TAB>deleted<TAB>" followed by the two names as their own fields.
-        for record in _git_out(root, "diff", "--numstat", "-z", base, "--").split("\0"):
+        for record in _git_out(root, "diff", "--numstat", "-z", base, "--", *ignore).split("\0"):
             fields = record.split("\t", 2)
             if len(fields) == 3:
                 total += sum(0 if n == "-" else int(n) for n in fields[:2])
         # `git diff` cannot see untracked files, and a new file is new code: count its lines too (FR-026).
-        for name in _untracked(root):
+        for name in _untracked(root, ignore):
             try:
                 with open(os.path.join(root, name), "rb") as handle:
                     data = handle.read()
@@ -307,6 +329,83 @@ def record_attempt(state: Path, failure: str, budget: int = BUDGET) -> dict:
             "failures": data["failures"]}
 
 
+# ---- the run record (FR-140 to FR-143): one store node per slice, one note per step
+
+def _store_flags(args) -> list:
+    flags = []
+    for name in ("store", "store_dir", "project", "base_url"):
+        value = getattr(args, name, None)
+        if value:
+            flags += ["--" + ("base" if name == "base_url" else name.replace("_", "-")), value]
+    return flags
+
+
+def _store(args, *command, body: str = "") -> dict:
+    """Run record.ts, the bridge to the store adapters. Raises when the store did not do what was asked."""
+    bun = shutil.which("bun")
+    if not bun:
+        raise RuntimeError("bun is not on PATH")
+    p = subprocess.run([bun, str(Path(__file__).with_name("record.ts")), *command, *_store_flags(args)],
+                       input=body, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    if p.returncode != 0:
+        raise RuntimeError(p.stderr.strip()[-400:] or f"exit {p.returncode}")
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def _append(args, entry: dict) -> None:
+    body = json.dumps({"time": datetime.now(timezone.utc).isoformat(), **entry})
+    _store(args, "append", "--node", args.record_node, body=body)
+
+
+def _record(args, out: dict, entry: dict) -> None:
+    """Note this step when a record node was given. A failed write is said in the output, never in the verdict."""
+    if not args.record_node:
+        return
+    try:
+        _append(args, entry)
+        out["record"] = "written"
+    except Exception as error:
+        out["record"] = f"not written: {error}"
+
+
+def _entries(notes: list) -> list:
+    entries = []
+    for note in notes:
+        try:
+            entry = json.loads(note)
+            datetime.fromisoformat(entry["time"])
+        except (ValueError, KeyError, TypeError):
+            continue  # a note a person wrote on the node
+        entries.append(entry)
+    return sorted(entries, key=lambda e: datetime.fromisoformat(e["time"]))
+
+
+def lead_time(repo, base, head, default: str):
+    """Seconds from the slice's first commit to the commit that brought it into the default branch, or "unknown"
+    when git cannot show both (not merged, squashed, rebased, or a commit that is gone)."""
+    try:
+        written = [int(t) for t in _git_out(repo, "log", "--format=%at", f"{base}..{head}").split()]
+        for commit in _git_out(repo, "rev-list", "--first-parent", "--reverse", f"{base}..{default}").split():
+            if written and _git(repo, "merge-base", "--is-ancestor", head, commit).returncode == 0:
+                return int(_git_out(repo, "log", "-1", "--format=%ct", commit)) - min(written)
+    except (RuntimeError, ValueError):
+        pass
+    return "unknown"
+
+
+def report(repo, slices: list, default: str) -> dict:
+    rows, stopped, spent = [], 0, 0
+    for item in slices:
+        entries = _entries(item["notes"])
+        stop = next((e["reason"] for e in reversed(entries) if e.get("command") == "stop"), None)
+        gated = next((e for e in reversed(entries) if e.get("command") == "gates" and e.get("head")), None)
+        lead = lead_time(repo, gated["base"], gated["head"], default) if gated else "unknown"
+        rows.append({"slice": item["title"], "stop": stop, "lead_time_to_merge_seconds": lead})
+        stopped += stop is not None
+        spent += stop in ("stopped-gate", "stopped-budget")
+    return {"slices": rows, "stopped_on_gate_or_budget": f"{spent} of {stopped}"}
+
+
 def main(argv: list) -> int:
     parser = argparse.ArgumentParser(description="Slice loop helpers for ck-deliver.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -326,22 +425,58 @@ def main(argv: list) -> int:
     merge = sub.add_parser("merge", help="merge a branch into a local integration branch")
     merge.add_argument("--repo", required=True); merge.add_argument("--branch", required=True)
     merge.add_argument("--into", required=True)
+    stop = sub.add_parser("stop", help="record why a slice stopped")
+    stop.add_argument("--reason", required=True)
+    rep = sub.add_parser("report", help="lead time to merge and stop shares, from the records and git")
+    rep.add_argument("--repo", required=True); rep.add_argument("--default", required=True, help="the default branch")
+    rep.add_argument("--run-node", required=True, help="the node whose children are the slice nodes")
+    for p in (red, gates, attempt, merge, stop):
+        p.add_argument("--record-node", required=p is stop, help="the slice's node in the store")
+    for p in (red, gates, attempt, merge, stop, rep):
+        p.add_argument("--store", choices=["files", "itsaplan"]); p.add_argument("--store-dir")
+        p.add_argument("--project"); p.add_argument("--base-url", help="the itsaplan origin (--base is a commit here)")
+    attempt.add_argument("--wall-limit", type=int, help="seconds since the slice's first record note")
     args = parser.parse_args(argv)
 
+    if args.cmd == "stop":
+        if args.reason not in STOP_REASONS:
+            print(json.dumps({"error": f"unknown stop reason {args.reason!r}: use one of {', '.join(STOP_REASONS)}"}))
+            return 2
+        try:
+            _append(args, {"command": "stop", "reason": args.reason})
+        except Exception as error:
+            print(json.dumps({"error": f"not written: {error}"}))
+            return 2
+        print(json.dumps({"record": "written", "reason": args.reason}))
+        return 0
+    if args.cmd == "report":
+        try:
+            slices = _store(args, "report", "--run-node", args.run_node)["slices"]
+            print(json.dumps(report(args.repo, slices, args.default)))
+        except Exception as error:
+            print(json.dumps({"error": str(error)}))
+            return 2
+        return 0
     if args.cmd == "red":
         status, detail = run_command(args.oracle, args.repo)
         reason = {"passed": "the oracle already passes: there is no failing test for this change",
                   "failed": "the oracle fails before the change",
                   "did-not-run": "the oracle did not run, so it is not a failing test"}[status]
-        print(json.dumps({"ready": status == "failed", "reason": reason, "detail": detail}))
+        out = {"ready": status == "failed", "reason": reason, "detail": detail}
+        _record(args, out, {"command": "red", "status": status})
+        print(json.dumps(out))
         return {"failed": 0, "passed": 1}.get(status, 2)
     if args.cmd == "gates":
-        gate_list = [("scope", scope_gate(args.repo, args.base, [f for f in args.declare.split(",") if f])),
-                     ("size", size_gate(args.repo, args.base, args.limit)),
+        try:
+            ignore = store_excludes(args.repo, args.store_dir)
+        except RuntimeError:
+            ignore = []  # not a repository: the gates below say so
+        gate_list = [("scope", scope_gate(args.repo, args.base, [f for f in args.declare.split(",") if f], ignore)),
+                     ("size", size_gate(args.repo, args.base, args.limit, ignore)),
                      ("oracle", command_gate(args.oracle, args.repo))]
         found: dict = {}
         gate_list.append(("mutation", mutation_gate(args.mutation, args.tier, args.repo, args.base,
-                                                    args.waivers, found)))
+                                                    args.waivers, found, ignore=ignore)))
         if args.model_check:
             gate_list.append(("model-check", command_gate(args.model_check, args.repo)))
         results = []
@@ -351,18 +486,36 @@ def main(argv: list) -> int:
             if not ok:
                 break
         done = all(r["ok"] for r in results)
-        print(json.dumps({"ok": done, "results": results, "mutation": found}))
+        out = {"ok": done, "results": results, "mutation": found}
+        if args.record_node:
+            _record(args, out, {"command": "gates", "ok": done, "base": args.base,
+                                "head": _git(args.repo, "rev-parse", "HEAD").stdout.strip(),
+                                "gates": [{"name": r["name"], "ok": r["ok"]} for r in results]})
+        print(json.dumps(out))
         return 0 if done else 1
     if args.cmd == "attempt":
+        if args.wall_limit is not None and not args.record_node:
+            print(json.dumps({"error": "--wall-limit is measured from the record: give --record-node and the store"}))
+            return 2
         try:
             out = record_attempt(Path(args.state), args.failure, args.budget)
         except (OSError, ValueError) as error:
             print(json.dumps({"error": str(error)}))
             return 2
+        _record(args, out, {"command": "attempt", "attempts": out["attempts"], "failure": args.failure})
+        if args.wall_limit is not None:
+            try:
+                first = _entries(_store(args, "notes", "--node", args.record_node)["notes"])[0]["time"]
+            except Exception as error:
+                out["error"] = f"the wall-time limit could not be checked: {error}"
+                print(json.dumps(out))
+                return 2
+            if (datetime.now(timezone.utc) - datetime.fromisoformat(first)).total_seconds() > args.wall_limit:
+                out.update(escalate=True, stop="stopped-time")
         print(json.dumps(out))
         return 1 if out["escalate"] else 0
     result = merge_local(args.repo, args.branch, args.into)
-    print(json.dumps(result))
+    _record(args, result, {"command": "merge", "status": result["status"], "branch": args.branch, "into": args.into})
     return {"merged": 0, "conflict": 1}.get(result["status"], 2)
 
 

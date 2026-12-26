@@ -58,7 +58,7 @@ five ingredients of its own [S22]; these five are this stack's.
 | **3. Staged** | weeks | payments, auth, migrations, anything a regulator reads | full spec/plan, staged cascade | oracle + mutation + agent review + your merge |
 
 Move up a tier by **blast radius**, never by ambition. Tier 3 is the `prd-pipeline` skills; use
-them there and do not feel bad about it — for a payment path, the ceremony is correct.
+them there — for a payment path, the ceremony is correct.
 
 The tier follows from the blast radius. Take the highest that applies: **tier 3** for bulk writes to a store, a
 migration, or a payment or auth path; **tier 2** for a new module or a change with callers outside it; **tier 1**
@@ -213,6 +213,10 @@ The rule-of-three shortcut: to detect a 1% rate at 95% confidence, sample 300 �
 plan to expect three bad objects.
 
 This gives a **lot-level** outgoing-quality estimate. It never certifies an individual change.
+
+Log each finding as a `backlog` node naming its change.
+
+Real users, shipped defect or hand rollback: [`references/incidents.md`](references/incidents.md).
 
 ## What slop is
 

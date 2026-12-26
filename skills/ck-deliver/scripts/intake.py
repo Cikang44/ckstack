@@ -8,6 +8,8 @@ frame:    does a drafted frame carry the fields `ck-ship` step 1 requires, and h
 The agent drafts the frame; this code decides whether it is complete. It cannot tell who wrote the
 confirmation, so a confirmation is only as trustworthy as the person who may edit the file.
 
+A frame marked "Vulnerability fix: yes" also names the root cause and where the same class of bug was searched for.
+
 Usage: intake.py classify --kind task|question|study|unsure "<prompt>"   |   intake.py frame <frame file>
 """
 import json
@@ -43,11 +45,21 @@ def _clean(value: str) -> str:
     return value.strip().strip("*`").strip().rstrip(".").strip()
 
 
+VULNERABILITY_FIELDS = [("root cause", r"Root cause"), ("same class searched", r"Same class searched")]
+
+
+def _values(name: str, text: str) -> list:
+    rx = re.compile(rf"^[ \t]*(?:[-*][ \t]+)?\**{name}[ \t]*:[ \t]*\**[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+    return rx.findall(text)
+
+
 def validate_frame(text: str) -> dict:
     found, missing = {}, []
-    for label, name in FIELDS:
-        rx = re.compile(rf"^[ \t]*(?:[-*][ \t]+)?\**{name}[ \t]*:[ \t]*\**[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
-        values = rx.findall(text)
+    marks = {_clean(v).lower() for v in _values("Vulnerability fix", text)}
+    if marks - {"yes", "no"}:
+        missing.append("vulnerability fix: write yes or no, or leave the line out")
+    for label, name in FIELDS + (VULNERABILITY_FIELDS if "yes" in marks else []):
+        values = _values(name, text)
         if len(values) > 1:
             missing.append(f"{label}: written {len(values)} times; one value is required")
         elif not values or _clean(values[0]).lower() in PLACEHOLDERS:

@@ -46,7 +46,7 @@ read_saves() { # read_saves <file> <text>: inbox.ts read --to saves the return's
 acks() { cli ack --lead lead-a --file "$1" --note "$2" --store-dir "$store_dir" >/dev/null 2>&1; } # acks <file> <note id>
 refused_ack() { refuses cli ack --lead lead-a --file "$1" --note "$2" --store-dir "$store_dir"; } # refused_ack <file> <note id>
 
-# The fixture: one task, T1, which the test routes. The lead records the return as note T1-1 after it reads the return.
+# The fixture: one task, T1, which the test routes. The lead records the return as a note on T1 after it reads the return.
 store_dir="$tmp/store"
 echo '{"nodes":[{"id":"T1","title":"[TASK] restart fixture","parent":null,"labels":[],"body":""}]}' > "$tmp/seed.json"
 bun "$here/skills/store-contract/scripts/study-store.ts" --seed "$store_dir" "$tmp/seed.json" >/dev/null 2>&1 || { echo "FAIL: could not seed the fixture store"; exit 1; }
@@ -78,10 +78,11 @@ expect "(2) reading does not acknowledge: the return is still unread" state_list
 expect "(3) an ack with a note that is not in the store is refused" refused_ack "$file" "T1-99"
 expect "(3) the refused ack leaves the return unread" state_listed "$file" unread
 
-# (4) The lead records the return as a note on T1 (T1-1). An ack with that note sets the return to read, and it stays read.
+# (4) The lead records the return as a note on T1. An ack with that note sets the return to read, and it stays read.
 rpc store_append_note "{\"store\":$store,\"nodeId\":\"T1\",\"body\":\"Return recorded: $file\"}"
-expect "(4) the store records the return as note T1-1" ok_call "$reply"
-expect "(4) an ack with the note that exists is accepted" acks "$file" "T1-1"
+expect "(4) the store records the return as a note on T1" ok_call "$reply"
+note_id="$(grep -oE 'T1-[0-9]+-r[0-9a-f]{8}' "$reply" | head -1)"
+expect "(4) an ack with the note that exists is accepted" acks "$file" "$note_id"
 expect "(4) the return is listed as read" state_listed "$file" read
 restart
 expect "(4) after another restart the return stays read" state_listed "$file" read

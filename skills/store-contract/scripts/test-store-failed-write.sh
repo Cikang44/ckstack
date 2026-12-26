@@ -49,12 +49,12 @@ initFilesStore(dir);
 {
   const store = filesStore({ dir, testFault: "after-file" });
   check((await errorOf(store.appendNote("2", "B-failed"))) !== null, "the injected fault did not fail the note write");
-  check(!fs.existsSync(path.join(dir, "notes", "2", "2-2.md")), "the failed note's file is still on disk");
+  check(!fs.readdirSync(path.join(dir, "notes", "2")).some((f) => f.startsWith("2-2-")), "the failed note's file is still on disk");
   check(!fs.existsSync(path.join(dir, ".lock")), "the folder lock was not released after the failed write");
   check((await bodiesOf(store, "2")) === "A-first-write", `listNotes shows the failed note: ${await bodiesOf(store, "2")}`);
   check((await store.searchNotes("B-failed")).notes.length === 0, "the index finds the failed note");
   const retry = await store.appendNote("2", "B-retry");
-  check(retry.id === "2-2", `the retry should take the seq the failed write left free, got ${retry.id}`);
+  check(/^2-2-r[0-9a-f]{8}$/.test(retry.id), `the retry should take the seq the failed write left free, got ${retry.id}`);
   check((await bodiesOf(store, "2")) === "A-first-write|B-retry", `the retry did not land once: ${await bodiesOf(store, "2")}`);
   store.close();
 }
@@ -64,12 +64,12 @@ initFilesStore(dir);
 {
   const store = filesStore({ dir, testFault: "after-index" });
   check((await errorOf(store.appendNote("2", "C-after-index"))) !== null, "the injected fault did not fail the note write after its index rows");
-  check(!fs.existsSync(path.join(dir, "notes", "2", "2-3.md")), "the failed note's file is still on disk");
+  check(!fs.readdirSync(path.join(dir, "notes", "2")).some((f) => f.startsWith("2-3-")), "the failed note's file is still on disk");
   check((await store.searchNotes("C-after-index")).notes.length === 0, "the index still holds the failed note");
   check((await store.searchNodes("C-after-index")).ids.length === 0, "the node's index row still holds the failed note's text");
   check((await bodiesOf(store, "2")) === "A-first-write|B-retry", `listNotes shows the failed note: ${await bodiesOf(store, "2")}`);
   const retry = await store.appendNote("2", "C-retry");
-  check(retry.id === "2-3", `the retry should take the seq the failed write left free, got ${retry.id}`);
+  check(/^2-3-r[0-9a-f]{8}$/.test(retry.id), `the retry should take the seq the failed write left free, got ${retry.id}`);
   check((await store.searchNodes("C-retry")).ids.join() === "2", "the retried note is not in the node's index row");
   check((await bodiesOf(store, "2")) === "A-first-write|B-retry|C-retry", `the retry did not land once: ${await bodiesOf(store, "2")}`);
   store.close();

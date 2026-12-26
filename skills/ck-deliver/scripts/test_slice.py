@@ -4,9 +4,14 @@
 Retry budget and escalation, the diff-scope and size gates, the command gate, the merge packet, and the
 local merge guard. The agent is a stub; git is real, in a temporary repository. Exits 0 only if all hold.
 """
+import argparse
+import json
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -165,6 +170,80 @@ with tempfile.TemporaryDirectory() as root:
     check("a conflicting merge is aborted and leaves the integration branch unchanged",
           res["status"] == "conflict" and git(repo, "rev-parse", "ck-integration").stdout == tip, str(res))
     check("no worktree is left behind after a conflict", len(git(repo, "worktree", "list").stdout.strip().splitlines()) == 1)
+
+# --- the run record (FR-140 to FR-143), against a real files store -------------------------------------
+store_module = (HERE.parent.parent / "store-contract" / "scripts" / "study-store.ts").as_uri()
+
+
+def cli(*args):
+    p = subprocess.run([sys.executable, "-I", str(HERE / "sliceloop.py"), *args], capture_output=True, text=True)
+    lines = p.stdout.strip().splitlines()
+    return p.returncode, json.loads(lines[-1]) if lines else {"stderr": p.stderr}
+
+
+skill = (HERE.parent / "SKILL.md").read_text(encoding="utf-8")
+table = re.findall(r"^\| `(done-local|stopped-[a-z-]+)` \|", skill, re.MULTILINE)
+check("the stop reasons are the ones in the skill's table", tuple(table) == sl.STOP_REASONS, str(table))
+
+with tempfile.TemporaryDirectory() as tmp:
+    repo = make_repo(tmp, "recorded")
+    base = git(repo, "rev-parse", "HEAD").stdout.strip()
+    (repo / ".gitignore").write_text("")
+    git(repo, "add", "-A"); git(repo, "commit", "-q", "--allow-empty", "-m", "ignore")
+    base = git(repo, "rev-parse", "HEAD").stdout.strip()
+    folder = repo / ".store"   # inside the gated tree, and not ignored
+    seed = {"nodes": [{"id": "run", "title": "run"}] + [{"id": f"s{i}", "title": f"S{i}", "parent": "run"} for i in range(1, 5)]}
+    script = Path(tmp) / "seed.ts"
+    script.write_text(f"import {{ seedStore }} from {json.dumps(store_module)};\nawait seedStore({json.dumps(str(folder))}, {json.dumps(seed)});\n")
+    seeded = subprocess.run([shutil.which("bun") or "bun", str(script)], capture_output=True, text=True)
+    check("the fixture store is seeded", seeded.returncode == 0, seeded.stderr)
+    store = ["--store", "files", "--store-dir", str(folder)]
+
+    def gates(node, *extra):
+        return cli("gates", "--repo", str(repo), "--base", base, "--tier", "1", "--declare", "a.txt",
+                   "--oracle", "git --version", "--record-node", node, *store, *extra)
+
+    def notes(node):
+        return sl._entries(sl._store(argparse.Namespace(store="files", store_dir=str(folder)), "notes", "--node", node)["notes"])
+
+    git(repo, "checkout", "-q", "-b", "slice")
+    (repo / "a.txt").write_text("one\ntwo\nthree\n")
+    git(repo, "commit", "-q", "-am", "work")
+    code, out = gates("s1", "--limit", "1")
+    last = notes("s1")[-1]
+    check("a failed gate run is recorded with its time and gate",
+          code == 1 and out["record"] == "written" and last["time"] and {"name": "size", "ok": False} in last["gates"], str(out))
+    code, out = gates("s1")
+    check("a files store inside the gated tree is neither undeclared nor counted", code == 0 and "2 changed lines" in out["results"][1]["detail"], str(out))
+    (folder / "stray.txt").write_text("x\n")
+    code, out = gates("s1")
+    check("a file in the store folder that is not the store's is still gated", code == 1, str(out))
+    (folder / "stray.txt").unlink()
+    code, out = gates("missing")
+    check("a refused write is reported and leaves the verdict", code == 0 and out["record"].startswith("not written"), str(out))
+
+    code, _ = cli("stop", "--reason", "gave-up", "--record-node", "s2", *store)
+    check("an unknown stop reason exits 2 and appends nothing", code == 2 and notes("s2") == [])
+
+    counter = str(Path(tmp) / "attempts.json")
+    old = json.dumps({"time": (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(), "command": "red"})
+    sl._store(argparse.Namespace(store="files", store_dir=str(folder)), "append", "--node", "s3", body=old)
+    code, out = cli("attempt", "--state", counter, "--failure", "red", "--wall-limit", "3600", "--record-node", "s3", *store)
+    check("a passed wall-time limit stops with budget left", code == 1 and out.get("stop") == "stopped-time" and out["attempts"] == 1, str(out))
+    code, _ = cli("attempt", "--state", counter, "--failure", "red", "--wall-limit", "1", *store)
+    check("a wall limit with no record is an error", code == 2)
+
+    for node, reason in (("s1", "done-local"), ("s2", "stopped-budget"), ("s3", "stopped-gate"), ("s4", "stopped-human")):
+        cli("stop", "--reason", reason, "--record-node", node, *store)
+    code, out = cli("report", "--repo", str(repo), "--default", "master", "--run-node", "run", *store)
+    rows = {r["slice"]: r for r in out.get("slices", [])}
+    check("two of four stopped slices ended on a gate or the budget", out.get("stopped_on_gate_or_budget") == "2 of 4", str(out))
+    check("a slice not on the default branch has an unknown lead time", rows.get("S1", {}).get("lead_time_to_merge_seconds") == "unknown", str(out))
+    git(repo, "checkout", "-q", "master")
+    git(repo, "merge", "-q", "--no-ff", "-m", "land", "slice")
+    code, out = cli("report", "--repo", str(repo), "--default", "master", "--run-node", "run", *store)
+    lead = {r["slice"]: r for r in out.get("slices", [])}.get("S1", {}).get("lead_time_to_merge_seconds")
+    check("a merged slice has a lead time in seconds", isinstance(lead, int) and lead >= 0, str(out))
 
 print()
 print("slice: all checks passed" if failures == 0 else f"slice: {failures} check(s) failed")

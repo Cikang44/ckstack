@@ -26,7 +26,7 @@ done
 for s in ask stop needs-human handoff pending-invoke no-progress max-steps; do
   grep -q "^| \`$s\` |" "$md" && pass "status documented: $s" || fail "status not documented: $s"
 done
-for c in "intake.py classify" "intake.py frame" "drive.py --tier" "sliceloop.py red" "sliceloop.py gates" "sliceloop.py attempt" "sliceloop.py merge"; do
+for c in "intake.py classify" "intake.py frame" "drive.py --tier" "sliceloop.py red" "sliceloop.py gates" "sliceloop.py attempt" "sliceloop.py merge" "sliceloop.py stop" "sliceloop.py report"; do
   grep -q "$c" "$md" && pass "command documented: $c" || fail "command not documented: $c"
 done
 

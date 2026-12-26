@@ -58,6 +58,10 @@ Only a deterministic program can block a merge. Partition deliberately:
 | diff-scope (touched only what it declared) | |
 | surviving mutants on the changed lines killed or waived (gates the tests, per `ck-ship`) | |
 
+Machine-decidable does not mean built. `ck-deliver`'s `sliceloop.py` runs the scope, size, oracle and mutation gates.
+No script here runs SAST, dependency, licence, provenance or signature checks, or a turn or cost cap: each gates only
+where the project's own CI or harness runs it. Report one that did not run as not checked.
+
 Coverage is reported and never gated: it records what ran, not what was verified. Sampling is a
 lot-level disposition after merge, never the per-change gate (`ck-ship`, steps 5 and 8).
 
@@ -105,7 +109,7 @@ Then:
 - **Automated review is advisory.** Its findings never block a merge; only a required check can.
   A reviewer that blocks merges gets switched off (`ck-ship`, step 6).
 
-The round limit and the repeat-finding stop are enforced in code and are not restated here.
+No script here enforces a review round limit or stops on a repeated finding.
 
 Expect roughly half of automated review suggestions to be wrong at a tuned operating point, and
 expect review latency to rise. Automated review buys detection at the cost of time — budget it.
@@ -117,8 +121,8 @@ protected branch. A human reads the diff and the criterion checks, and merges.
 
 **Acceptance is not completion, and the board now says so.** When the reviewer accepts, the
 run parks in review, not in Done. `Done` is
-written only when a merge is observed: an approval on the item, or a forge webhook if one is wired. A run that waits past the route's merge window fails with `no merge observed`
-rather than sitting live forever.
+written only when a merge is observed: an approval on the item, or a forge webhook if one is wired. No deadline is built: a run that is never merged stays
+in review.
 
 So there are two distinct operator actions, and conflating them is the failure this gate prevents:
 
@@ -136,15 +140,14 @@ of them. And know the limit: at volume, human merge gates decay — in the busie
 projects 70% of merges receive no human approval at all. A gate that is routinely bypassed is not a
 control; the machine gates above carry the weight, and this one catches intent.
 
-**Do not restate the mechanism in prose.** The round cap, the repeat-finding stop, the criteria
-runs, the one-writer rule and the slice isolation are all enforced in code. Repeating them here
-creates a second source of truth that drifts — two such drifts have already been found.
+**Know what code enforces.** `ck-deliver`'s `sliceloop.py` enforces the gates above and a budget of 3 attempts per
+slice. The one-writer rule and slice isolation are followed by the agent; no script checks them.
 
 ## Fail loudly
 
 - A malformed artefact gets **one** repair attempt, then the run fails.
 - A timeout is a failure, not a pause. "Agent stopped responding" is never "done".
-- Budget caps are per role and reserved **before** the role runs, not reconciled after.
+- A slice gets 3 attempts. No per-role budget and no cost ceiling is built.
 
 ## The lane is the tier, not the size
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Oracle for S2 of the ck-deliver plan: intake classification and frame validation. Exits 0 only if all hold."""
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -72,6 +73,15 @@ check("a field written twice is rejected, not silently the first", not r["ok"], 
 def cli(*args, stdin=None):
     return subprocess.run([sys.executable, "-I", str(HERE / "intake.py"), *args], capture_output=True, text=True, timeout=60, input=stdin)
 
+fix = GOOD + "- **Vulnerability fix:** yes\n"
+whole = fix + "- **Root cause:** the path is joined unchecked\n- **Same class searched:** every path join in scripts/\n"
+check("a vulnerability fix with both lines passes", intake.validate_frame(whole)["ok"])
+for line, name in (("Root cause", "root cause"), ("Same class searched", "same class searched")):
+    r = intake.validate_frame(re.sub(rf"(\*\*{line}:\*\*).*", r"\1 tbd", whole))
+    check(f"a vulnerability fix with a placeholder {name} is refused", not r["ok"] and name in r["missing"][0], str(r))
+check("a vulnerability fix with neither line is refused", len(intake.validate_frame(fix)["missing"]) == 2)
+check("an ordinary change needs neither line", intake.validate_frame(GOOD)["ok"])
+check("a mark that is not yes or no is refused", not intake.validate_frame(GOOD + "- **Vulnerability fix:** maybe\n")["ok"])
 p = cli("classify", "--kind", "task", "Fix the plan coverage bug")
 check("classify prints one JSON object", p.returncode == 0 and json.loads(p.stdout)["kind"] == "task", p.stdout + p.stderr)
 f = HERE / "_frame_fixture.md"

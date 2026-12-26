@@ -34,6 +34,19 @@ skills/
 In scope: office documents and scientific research. Out of scope: design and brand, finance,
 life sciences and marketing.
 
+## What ckstack leaves to others
+
+ckstack covers a change from request to a verified, human-merged commit. It does not provide the following; set them
+up where they belong.
+
+| Not provided | Belongs to |
+|---|---|
+| Sandbox and outbound network limits for agents | the agent harness or operating system |
+| Secret, code and dependency scanning; release signing | each project's CI and forge |
+| Branch protection on the default branch | the forge |
+| Deploy, rollback, monitoring and incident response | the project that is deployed |
+| Cost ceiling; deployment frequency, recovery time and change failure rate | not built |
+
 ## Requirements
 
 - Git, and Git Bash on Windows.

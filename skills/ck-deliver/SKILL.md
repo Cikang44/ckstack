@@ -63,7 +63,8 @@ Write `specs/<feature>/frame.md`: requirement id (the next free `FR-nnn` in `spe
 one success measure, blast radius.
 
 Set the tier by ck-ship's blast-radius rule and write the trigger on the frame (`Tier rule: <trigger> -> tier N`).
-At tiers 1 and 2 write `Tier confirmed by: agent (rule <trigger>), tier N`. At tier 3 ask a human to confirm and to
+For a vulnerability fix also write `Vulnerability fix: yes`, `Root cause:` and `Same class searched:` (where you looked
+for the same kind of bug, and what you found). At tiers 1 and 2 write `Tier confirmed by: agent (rule <trigger>), tier N`. At tier 3 ask a human to confirm and to
 write that line. Then `python3 <skills>/ck-deliver/scripts/intake.py frame <file>`. Exit 1 means the frame is not
 finished; it refuses a tier 3 frame that an agent confirmed.
 
@@ -101,6 +102,20 @@ depend on each other run in sequence; the others may run in parallel.
 
 A check that runs the whole suite is the orchestrator's: it runs on the integration head after each merge, never in a
 worker's worktree.
+
+### The run record
+
+Records go to the store the user chose for this session (`store-select`). Create one node for the run, and under it one
+node per slice, titled with the slice id. Add `--record-node <slice node>` and the store flags to every `red`, `gates`,
+`attempt` and `merge` below: `--store files --store-dir <folder>`, or `--store itsaplan --project <key> --base-url <origin>`.
+Each call then appends one note. If its output says the record was `not written`, say so in the merge packet; the
+verdict stands.
+
+When a slice stops, `python3 <skills>/ck-deliver/scripts/sliceloop.py stop --reason <reason> --record-node <node> <store flags>`
+records why, with a reason from the table below.
+`python3 <skills>/ck-deliver/scripts/sliceloop.py report --repo . --default <default branch> --run-node <run node> <store flags>`
+prints each slice's lead time to merge (first commit to its merge into the default branch, `unknown` when git cannot
+show it) and the share of stopped slices that ended `stopped-gate` or `stopped-budget`.
 
 ### 5. Settle it
 
@@ -150,6 +165,7 @@ when that merge is observed.
 | `stopped-merge` | a conflict could not be resolved with its gates passing |
 | `stopped-no-protocol` | a worker ended without its final line, after one reminder |
 | `stopped-limit` | the account's usage limit was reached |
+| `stopped-time` | a slice passed its wall-time limit |
 
 ## Never
 
@@ -168,7 +184,8 @@ recommendation carries the flag `proceeding on recommendation`.
 
 Nothing calls this skill automatically. Waiting with a deadline and stopping a run are not built, so a run stops on its
 budget, its step cap or a refusal. No script checks the oracle hash, or that the oracle writer was a different agent.
-There is no cost ceiling.
+There is no cost ceiling. Wall time is limited only when `attempt` is given `--wall-limit <seconds>` with the record
+flags: it is checked between attempts, exits 1 with `stopped-time`, and does not interrupt a running attempt.
 
 ## Oracle
 

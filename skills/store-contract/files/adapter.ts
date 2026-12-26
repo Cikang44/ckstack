@@ -1,5 +1,7 @@
+import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { Database } from "bun:sqlite";
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
@@ -13,7 +15,8 @@ import { entries, labels as labelTable } from "./schema";
  * Layout under <dir>:
  *   study-store.json           the folder marker: { format, created }
  *   nodes/<id>.md              frontmatter: id, title, parent, labels; body = the node's body
- *   notes/<nodeId>/<id>.md     frontmatter: id, nodeId, seq, replyTo, createdAt; body = the note's body
+ *   notes/<nodeId>/<id>.md     frontmatter: id, nodeId, seq, replyTo, createdAt, author; body = the note's body.
+ *                              A new note's id is <nodeId>-<seq>-r<8 hex>, so two copies of a store cannot name one file
  *   documents/<id>.md          frontmatter: id, title, parent, version; body = the document's text
  *   index.sqlite               derived: FTS5 over the bodies, plus entries and labels. Rebuilt from the files.
  *   .lock                      the pid of the one writer, while a write is in progress
@@ -45,6 +48,7 @@ interface Note {
   body: string;
   replyTo: string | null;
   createdAt: string;
+  author: string | null;
 }
 /** One index row, as putRows writes it. */
 interface IndexRow {
@@ -73,6 +77,34 @@ export function initFilesStore(dir: string): string {
     fs.writeFileSync(marker, `${JSON.stringify({ format: FORMAT, created: new Date().toISOString() }, null, 2)}\n`, "utf8");
   }
   return root;
+}
+
+/** The three lines git leaves in an unresolved merge, each at the start of a line and in this order. */
+const CONFLICT = /^<<<<<<< [\s\S]*?^=======\r?$[\s\S]*?^>>>>>>> /m;
+
+/** Refuses text read from, or about to be written to, a store file that holds unresolved conflict markers. */
+function refuseConflict(text: string, what: string): void {
+  if (CONFLICT.test(text)) throw new StoreError(`${what} holds git conflict markers: resolve the conflict, or indent the marker lines if they are a quotation`);
+}
+
+/** A store file's text. A conflicted file is never read as content. */
+function readText(file: string): string {
+  const text = fs.readFileSync(file, "utf8");
+  refuseConflict(text, file);
+  return text;
+}
+
+/** Who a new note is by: CKSTACK_AUTHOR, else git's user.name at the store, else the operating system's user. */
+function authorOf(root: string): string | null {
+  const named = process.env.CKSTACK_AUTHOR?.trim();
+  if (named) return named;
+  const git = spawnSync("git", ["config", "user.name"], { cwd: root, encoding: "utf8" });
+  if (git.status === 0 && git.stdout.trim()) return git.stdout.trim();
+  try {
+    return os.userInfo().username || null;
+  } catch {
+    return null;
+  }
 }
 
 function parseFront(text: string): { meta: Frontmatter; body: string } {
@@ -127,17 +159,18 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
 
   const nodeIdentifier = (id: Id): string | null => {
     const file = fileFor.node(id);
-    return fs.existsSync(file) ? (parseFront(fs.readFileSync(file, "utf8")).meta.identifier ?? null) : null;
+    return fs.existsSync(file) ? (parseFront(readText(file)).meta.identifier ?? null) : null;
   };
 
   function notesOf(nodeId: Id): Note[] {
     const dir = path.join(notesDir, safe(nodeId));
     return mdFiles(dir)
       .map((f) => {
-        const { meta, body } = parseFront(fs.readFileSync(path.join(dir, f), "utf8"));
-        return { seq: Number(meta.seq), id: String(meta.id), body, replyTo: meta.replyTo ?? null, createdAt: meta.createdAt };
+        const { meta, body } = parseFront(readText(path.join(dir, f)));
+        return { seq: Number(meta.seq), id: String(meta.id), body, replyTo: meta.replyTo ?? null, createdAt: meta.createdAt, author: meta.author ?? null };
       })
-      .sort((a, b) => a.seq - b.seq);
+      // Two merged copies can hold the same seq, so the time and then the id settle the order.
+      .sort((a, b) => a.seq - b.seq || String(a.createdAt).localeCompare(String(b.createdAt)) || a.id.localeCompare(b.id));
   }
 
   /** A node's searchable text, as itsaplan's search sees an issue: identifier, title, body and comments. */
@@ -168,21 +201,21 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
       removeRows("node", String(nodeId));
       return;
     }
-    const text = fs.readFileSync(file, "utf8");
+    const text = readText(file);
     const { meta } = parseFront(text);
     const full = nodeText(nodeId, text);
     putRows("node", String(nodeId), { parent: idOf(meta.parent), title: meta.title ?? "", version: null, hash: hashOf(full), labels: meta.labels ?? [], text: full, archived: meta.archived === true, state: meta.state ?? null, initiative: meta.initiative ?? null });
   }
 
   function indexNote(nodeId: Id, noteId: Id, file: string): void {
-    const text = fs.readFileSync(file, "utf8");
+    const text = readText(file);
     const { body } = parseFront(text);
     putRows("note", `${nodeId}/${noteId}`, { parent: String(nodeId), title: null, version: null, hash: hashOf(text), text: body });
   }
 
   function indexDocument(id: Id): void {
     const file = fileFor.document(id);
-    const text = fs.readFileSync(file, "utf8");
+    const text = readText(file);
     const { meta, body } = parseFront(text);
     putRows("document", String(meta.id), { parent: idOf(meta.parent), title: meta.title ?? "", version: Number(meta.version), hash: hashOf(text), text: `${meta.title ?? ""}\n${body}` });
   }
@@ -207,7 +240,7 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
     for (const f of mdFiles(nodesDir)) {
       const nodeId = f.slice(0, -3);
       seen.node.add(nodeId);
-      const text = fs.readFileSync(path.join(nodesDir, f), "utf8");
+      const text = readText(path.join(nodesDir, f));
       const full = nodeText(nodeId, text);
       const current = row("node", nodeId);
       if (!current || current.hash !== hashOf(full)) indexNode(nodeId);
@@ -215,7 +248,7 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
     for (const f of mdFiles(docsDir)) {
       const id = f.slice(0, -3);
       seen.document.add(id);
-      const text = fs.readFileSync(path.join(docsDir, f), "utf8");
+      const text = readText(path.join(docsDir, f));
       const current = row("document", id);
       if (!current || current.hash !== hashOf(text)) indexDocument(id);
     }
@@ -225,7 +258,7 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
           const key = `${d}/${f.slice(0, -3)}`;
           seen.note.add(key);
           const file = path.join(notesDir, d, f);
-          const text = fs.readFileSync(file, "utf8");
+          const text = readText(file);
           const current = row("note", key);
           if (!current || current.hash !== hashOf(text)) indexNote(d, f.slice(0, -3), file);
         }
@@ -404,6 +437,9 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
     fs.renameSync(tmp, file);
   }
 
+  let author: string | null | undefined;
+  const noteAuthor = (): string | null => (author === undefined ? (author = authorOf(root)) : author);
+
   // The test-only fault (FR-110): the named point throws once, so the write in progress fails there.
   let fault = testFault;
   const checkpoint = (point: FaultPoint): void => {
@@ -471,7 +507,7 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
     async readNode(id: Id) {
       const file = fileFor.node(id);
       if (!fs.existsSync(file)) throw new StoreError(`node ${id} not found in ${root}`);
-      const { meta, body } = parseFront(fs.readFileSync(file, "utf8"));
+      const { meta, body } = parseFront(readText(file));
       return { id: String(meta.id), title: meta.title ?? "", parent: idOf(meta.parent), body };
     },
 
@@ -480,12 +516,13 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
     },
 
     async appendNote(nodeId: Id, body: string, { replyTo = null }: { replyTo?: Id | null } = {}) {
+      refuseConflict(String(body), "the note");
       return locked(() => {
         const seq = (notesOf(nodeId).at(-1)?.seq ?? 0) + 1;
-        const id = `${safe(nodeId)}-${seq}`;
+        const id = `${safe(nodeId)}-${seq}-r${crypto.randomBytes(4).toString("hex")}`;
         const file = fileFor.note(nodeId, id);
         return unitOfWork([file], () => { reindexNote(nodeId, id); indexNode(nodeId); }, () => {
-          writeFile(file, renderFront({ id, nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString() }, String(body)), { exclusive: true });
+          writeFile(file, renderFront({ id, nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString(), author: noteAuthor() }, String(body)), { exclusive: true });
           checkpoint("after-file");
           indexNote(nodeId, id, file);
           indexNode(nodeId);
@@ -502,15 +539,16 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
     async readDocument(id: Id) {
       const file = fileFor.document(id);
       if (!fs.existsSync(file)) throw new StoreError(`document ${id} not found in ${root}`);
-      const { meta, body } = parseFront(fs.readFileSync(file, "utf8"));
+      const { meta, body } = parseFront(readText(file));
       return { id: String(meta.id), title: meta.title ?? "", parent: idOf(meta.parent), text: body, version: Number(meta.version) };
     },
 
     async writeDocument(id: Id, text: string, version: Id) {
+      refuseConflict(String(text), "the document");
       return locked(() => {
         const file = fileFor.document(id);
         if (!fs.existsSync(file)) throw new StoreError(`document ${id} not found in ${root}`);
-        const { meta } = parseFront(fs.readFileSync(file, "utf8"));
+        const { meta } = parseFront(readText(file));
         if (Number(version) !== Number(meta.version)) {
           throw new StoreError(`stale write to ${id}: expected version ${version}, store has ${meta.version}`);
         }
@@ -572,10 +610,10 @@ export function filesStore({ dir, testFault }: { dir: string; testFault?: FaultP
     /** Writes a note. With `index: false` the caller reindexes later (a bulk import reopens the store). */
     async importNote(nodeId: Id, id: Id, body: string, replyTo: Id | null = null, { index = true }: { index?: boolean } = {}) {
       return locked(() => {
-        const seq = Number(String(id).split("-").pop());
+        const seq = Number(String(id).replace(/-r[0-9a-f]{8}$/, "").split("-").pop());
         const file = fileFor.note(nodeId, id);
         return unitOfWork([file], () => { if (index) { reindexNote(nodeId, id); indexNode(nodeId); } }, () => {
-          writeFile(file, renderFront({ id: String(id), nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString() }, String(body)), { exclusive: true });
+          writeFile(file, renderFront({ id: String(id), nodeId: String(nodeId), seq, replyTo: idOf(replyTo), createdAt: new Date().toISOString(), author: noteAuthor() }, String(body)), { exclusive: true });
           checkpoint("after-file");
           if (index) {
             indexNote(nodeId, id, file);

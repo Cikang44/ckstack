@@ -42,7 +42,7 @@ The operations below are the whole surface a tool may use. `study-store.ts` impl
 |---|---|---|
 | `listNodes()` | `{ nodes: [{id, identifier, title, parent, state, initiative}], complete }` | the scope's nodes, flat; `parent` is an id or null; `identifier` is the store's human key (itsaplan `PROJ-93`) or null where the store has none; `state` is one of the states in section 6, or null where the store has none; `initiative` is the id of the initiative the node belongs to, or null. An initiative groups delivery items; it is not a parent, so a node in an initiative still has its own parent (or none) |
 | `readNode(id)` | `{ id, title, parent, body }` | the body is read by id, never from a list row |
-| `listNotes(nodeId)` | `{ notes: [{id, body, replyTo, createdAt}], complete }` | every note on the node, not a page of them |
+| `listNotes(nodeId)` | `{ notes: [{id, body, replyTo, createdAt}], complete }` | every note on the node, not a page of them. The files store also returns `author` (null for a note written before it recorded one) |
 | `appendNote(nodeId, body, {replyTo})` | `{ id }` | the write for a note: a finding, a review, a pointer, and a fact in the legacy form. A fact item is not a note: it is written with `createChildNode` and `linkNodes` (below) |
 | `listDocuments()` | `{ documents: [{id, title, parent}], complete }` | |
 | `readDocument(id)` | `{ id, title, parent, text, version }` | |

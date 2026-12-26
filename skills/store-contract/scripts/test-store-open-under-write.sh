@@ -89,7 +89,7 @@ if (!listed.includes("2-2")) fail(`the note written during the write is missing 
 const hits = (await second.searchNotes("written during")).notes.map((n) => n.id);
 if (!hits.includes("2-2")) fail(`the index does not find the note written during the write: ${hits.join(", ")}`);
 const later = await second.appendNote("2", "F-after-the-open");
-if (later.id !== "2-3") fail(`a write after the open should be 2-3, got ${later.id}`);
+if (!/^2-3-r[0-9a-f]{8}$/.test(later.id)) fail(`a write after the open should take seq 3, got ${later.id}`);
 if ((await holder.exited) !== 0) fail("the holder exited with an error");
 clearTimeout(guard);
 second.close();

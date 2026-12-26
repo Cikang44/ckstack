@@ -3,7 +3,7 @@
 # It checks that the text is there, not that anyone follows it.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
-text="$(cat "$root/skills/ck-ship/SKILL.md" "$root/skills/ck-ship/references/incidents.md" | tr '\r\n' '  ')"
+text="$(cat "$root/skills/ck-ship/SKILL.md" "$root/skills/ck-ship/references/incidents.md" | tr -d '\r' | tr '\n' ' ')"
 fails=0
 expect() { case "$text" in *"$2"*) echo "ok   $1";; *) echo "FAIL $1"; fails=$((fails + 1));; esac; }
 expect "a sample finding is a backlog node naming the change" 'Log each finding as a `backlog` node naming its change'

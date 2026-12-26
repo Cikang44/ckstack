@@ -56,7 +56,7 @@ Only a deterministic program can block a merge. Partition deliberately:
 | provenance / signature | |
 | budget and turn caps | |
 | diff-scope (touched only what it declared) | |
-| mutation score on the changed lines (gates the tests, per `ck-ship`) | |
+| surviving mutants on the changed lines killed or waived (gates the tests, per `ck-ship`) | |
 
 Coverage is reported and never gated: it records what ran, not what was verified. Sampling is a
 lot-level disposition after merge, never the per-change gate (`ck-ship`, steps 5 and 8).

@@ -1,6 +1,6 @@
 ---
 name: ck-ship
-description: Take one change from a framed issue to a merged, oracle-verified commit in hours — the default workflow for shipping product work. Gates on a declared oracle and a mutation score on the changed lines, bounds the batch, and escalates a tier by blast radius.
+description: Take one change from a framed issue to a merged, oracle-verified commit in hours — the default workflow for shipping product work. Gates on a declared oracle and no unexplained surviving mutant on the changed lines, bounds the batch, and escalates a tier by blast radius.
 user-invocable: true
 ---
 
@@ -11,7 +11,7 @@ user-invocable: true
 The default workflow. One change, one batch, one oracle, merged in hours — not a cascade of
 documents, and not a free-for-all.
 
-**Ends with:** a merged commit whose declared oracle passes, a mutation score on the changed
+**Ends with:** a merged commit whose declared oracle passes, no unexplained surviving mutant on the changed
 lines, and a batch small enough that a human actually read it.
 
 ## The one rule
@@ -158,11 +158,13 @@ static lint calls clean [S3]. Coverage cannot catch this: it records what *ran*,
 | Check | Gate? |
 |---|---|
 | declared oracle passes | **yes** |
-| mutation score on changed lines | **yes at tiers 2 and 3**; reported when run at tier 1 |
+| mutants on changed lines killed or waived | **yes at tiers 2 and 3**; optional at tier 1 |
 | issue-derived tests fail-before/pass-after | **yes** |
 | diff scope (touched only declared files) | **yes** |
 | coverage percentage | **no** — report it, never gate on it |
 | LLM reviewer approval | **no** — advisory, see step 6 |
+
+Gate on the mutation report, not a score or exit 0. A model check is extra; it never replaces mutation.
 
 **A threshold is a trade.** On one company's incident history, gates stopped 81–91% of incident changes while
 approving only 48–71% of clean ones [S1]. A gate tuned to catch everything blocks clean work and gets removed. **Tune
@@ -172,7 +174,7 @@ per context:** one simulated test-skipping policy let 0.2% of defects escape in 
 **Do not report process compliance as evidence.** Review coverage and participation did not relate to
 defect-proneness at one large company [S10]. Report the gate result, not that the gate ran.
 
-**The honest ceiling.** A green mutation score evidences *assertion strength*, not correctness: 27% of real faults
+**The honest ceiling.** A green mutation gate evidences *assertion strength*, not correctness: 27% of real faults
 were not coupled to any common mutant [S4]. Say that when you report it.
 
 **Do not use sampling here.** Auditing a fraction *k* of changes lets each bad change through with probability
@@ -180,7 +182,7 @@ were not coupled to any common mutant [S4]. Say that when you report it.
 
 ## 6 — Bounded review
 
-A human reads the diff, the oracle result, and the mutation score. At tiers 2 and 3 a separate agent also reviews
+A human reads the diff, the oracle result, the waived mutants and the files not mutated. At tiers 2 and 3 a separate agent also reviews
 the change (`review-code`) and its findings go to that human; they are advice. At tier 3 the human's merge to the
 default branch is the approval.
 
@@ -230,7 +232,7 @@ Gate on **mutation and semantic redundancy**, not on duplicated lines.
 
 - [ ] declared oracle passes
 - [ ] issue-derived test failed before the change and passes after
-- [ ] mutation score on changed lines is at or above the repo's threshold
+- [ ] no surviving mutant is left unwaived, and unmutated files are listed
 - [ ] diff touches only declared files
 - [ ] change is under the batch bound, or was split
 - [ ] a human read the diff with the evidence, not the rationale

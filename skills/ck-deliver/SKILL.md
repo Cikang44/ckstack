@@ -107,9 +107,15 @@ worker's worktree.
 Use only your own gate runs, never the worker's word.
 
 1. Compare the oracle's hash with `oracle.sha`. A changed oracle fails the slice.
-2. `python3 <skills>/ck-deliver/scripts/sliceloop.py gates --repo <worktree> --tier <1|2|3> --base <slice base commit> --declare <exact files> --oracle "<command>" [--mutation "<command>"]`.
+2. `python3 <skills>/ck-deliver/scripts/sliceloop.py gates --repo <worktree> --tier <1|2|3> --base <slice base commit> --declare <exact files> --oracle "<command>" [--mutation "<command>"] [--waivers <file>] [--model-check "<command>"]`.
    It checks scope, size, the oracle and mutation, in that order, and stops at the first failure. Read `ok` from its
    output: a gate that did not run has not passed.
+   The mutation command mutates only the changed lines and prints, as its last line,
+   `{"mutants": N, "survived": [{"id", "file", "line"}], "not_mutated": [<changed files>]}`. Exit 0 without that
+   line fails. Each survivor is killed by a test or waived in the `--waivers` file (`[{"id", "reason"}]`, kept in
+   `specs/<feature>/`). Zero mutants passes only when every changed file is listed in `not_mutated`, as for a
+   language with no mutation tool. A change to concurrent state or a protocol may add `--model-check`: it is an
+   extra gate and never replaces `--mutation`. Write its property from the requirement, not from the code.
 3. At tiers 2 and 3, have the reviewer run `review-code` and attach its findings to the merge packet.
 4. On a failure, `python3 <skills>/ck-deliver/scripts/sliceloop.py attempt --state specs/<feature>/attempts.json --failure "<what failed>"`
    and start a fresh worker with the failure in its brief. Exit 1 means the budget of 3 attempts is spent: stop with
@@ -126,7 +132,8 @@ hand-written change that could be split is split.
 
 ### 6. Done
 
-Write the merge packet: oracle first, then gate results, review findings, attempts, and what was not checked. (Prose: no
+Write the merge packet: oracle first, then gate results, review findings, attempts, every waived mutant with its
+reason, and what was not checked, including each file in `not_mutated`. (Prose: no
 script checks the packet.) Stop with `done-local`. The merge to the default branch is the human's. Mark the item done only
 when that merge is observed.
 
@@ -165,7 +172,7 @@ There is no cost ceiling.
 
 ## Oracle
 
-`--oracle` and `--mutation` commands run without a shell. They are split into arguments, so pipes, `&&`, `$()` and
+`--oracle`, `--mutation` and `--model-check` commands run without a shell. They are split into arguments, so pipes, `&&`, `$()` and
 redirects do not work in them; put such a check in a script and name the script.
 
 `scripts/test-wiring.sh` runs every command written above. `test-drive.sh`, `test-slice.sh` and `test-intake.sh` cover

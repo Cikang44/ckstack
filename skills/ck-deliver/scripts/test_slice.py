@@ -132,6 +132,12 @@ with tempfile.TemporaryDirectory() as root:
     check("the packet shows the oracle before the gate results", 0 <= text.find("npm test -- theme.persistence") < text.find("oracle: pass"), text)
     check("the packet has a not-checked section", "Not checked" in text and "mutation on untouched files" in text)
 
+    text = sl.packet("Persist theme", "npm test", result, [("mutation", True, "ok")], [],
+                     {"waived": [{"id": "m1", "file": "a.ts", "line": 4, "reason": "log text only"}],
+                      "not_mutated": ["run.sh"]})
+    check("a waiver is shown with its location and reason", "a.ts:4 (m1): log text only" in text, text)
+    check("a file that was not mutated is under Not checked", text.find("## Not checked") < text.find("not mutated: run.sh"), text)
+
     # --- the local merge guard -------------------------------------------------------------------------
     repo = make_repo(root, "merge")
     git(repo, "branch", "ck-integration")

@@ -20,7 +20,7 @@ want "tier 1 passes without mutation" 0 gates --tier 1
 if grep -q '"mutation".*skipped' "$work/out"; then ok "tier 1 reports the skipped mutation gate"; else bad "tier 1 reports the skipped mutation gate"; fi
 want "tier 2 fails without mutation" 1 gates --tier 2
 want "tier 3 fails without mutation" 1 gates --tier 3
-want "tier 2 passes with mutation" 0 gates --tier 2 --mutation true
+want "tier 2 fails on a command that exits 0 with no report" 1 gates --tier 2 --mutation true
 want "tier 2 fails on a failing mutation command" 1 gates --tier 2 --mutation false
 
 frame() { # frame <tier> <confirmed by>

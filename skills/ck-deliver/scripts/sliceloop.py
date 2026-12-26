@@ -79,30 +79,35 @@ def _missing_script(argv: list, cwd):
 
 
 def run_command(command: str, cwd, timeout: int = 600):
-    """Run `command` without a shell and return (status, detail). The status is "passed", "failed", or
+    """The (status, detail) of `_run`, for a caller that does not read the command's output."""
+    return _run(command, cwd, timeout)[:2]
+
+
+def _run(command: str, cwd, timeout: int = 600):
+    """Run `command` without a shell and return (status, detail, stdout). The status is "passed", "failed", or
     "did-not-run" when no test verdict was produced: the command did not parse or start, timed out, named
     a script that is not there, or exited 126 or 127 (a shell that could not run something)."""
     try:
         argv = shlex.split(command)
     except ValueError as error:
-        return "did-not-run", f"could not parse the command: {error}"
+        return "did-not-run", f"could not parse the command: {error}", ""
     if not argv:
-        return "did-not-run", "empty command"
+        return "did-not-run", "empty command", ""
     missing = _missing_script(argv, cwd)
     if missing is not None:
-        return "did-not-run", f"script not found: {missing}"
+        return "did-not-run", f"script not found: {missing}", ""
     try:
         p = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
-        return "did-not-run", f"timed out after {timeout}s: {command}"
+        return "did-not-run", f"timed out after {timeout}s: {command}", ""
     except OSError as error:
-        return "did-not-run", f"could not run {argv[0]}: {error}"
+        return "did-not-run", f"could not run {argv[0]}: {error}", ""
     tail = (p.stdout + p.stderr).strip()[-600:] or f"exit {p.returncode}"
     if p.returncode == 0:
-        return "passed", tail
+        return "passed", tail, p.stdout
     if p.returncode in (126, 127) or ("pytest" in argv[:3] and p.returncode in (4, 5)):
-        return "did-not-run", f"exit {p.returncode}: {tail}"
-    return "failed", tail
+        return "did-not-run", f"exit {p.returncode}: {tail}", p.stdout
+    return "failed", tail, p.stdout
 
 
 def command_gate(command: str, cwd, timeout: int = 600):
@@ -115,13 +120,63 @@ def command_gate(command: str, cwd, timeout: int = 600):
     return gate
 
 
-def mutation_gate(command, tier: str, cwd):
-    """Tiers 2 and 3 need a mutation command. Tier 1 may go without one, and the result says so."""
-    if command:
-        return command_gate(command, cwd)
-    if tier == "1":
-        return lambda: (True, "skipped: tier 1 with no --mutation command")
-    return lambda: (False, f"tier {tier} requires --mutation")
+def _report(stdout: str):
+    """The mutation report on the last non-empty line of the output, or None when there is none."""
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    try:
+        data = json.loads(lines[-1])
+        mutants, survived, skipped = data["mutants"], data["survived"], data["not_mutated"]
+        if type(mutants) is not int or mutants < 0 or not isinstance(survived, list) or not isinstance(skipped, list):
+            return None
+        if not all(isinstance(s, dict) and {"id", "file", "line"} <= s.keys() for s in survived):
+            return None
+        if not all(isinstance(name, str) for name in skipped):
+            return None
+    except (IndexError, KeyError, TypeError, ValueError):
+        return None
+    return data
+
+
+def _waivers(path) -> dict:
+    """{mutant id: reason} from a JSON list of {"id", "reason"}. A waiver with no written reason is not one."""
+    if not path:
+        return {}
+    entries = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {str(e["id"]): str(e["reason"]).strip() for e in entries if str(e.get("reason", "")).strip()}
+
+
+def mutation_gate(command, tier: str, cwd, base=None, waivers=None, found=None, timeout: int = 600):
+    """Passes on a mutation report with no surviving mutant left unwaived (FR-001, FR-002). Exit 0 alone is
+    not enough, and no score is read. Tiers 2 and 3 need a command; tier 1 may go without one, and the result
+    says so. `found`, if given, receives the waived mutants and the files not mutated, for the merge packet."""
+    if not command:
+        if tier == "1":
+            return lambda: (True, "skipped: tier 1 with no --mutation command")
+        return lambda: (False, f"tier {tier} requires --mutation")
+
+    def gate():
+        status, detail, stdout = _run(command, cwd, timeout)
+        if status != "passed":
+            return False, detail
+        report = _report(stdout)
+        if report is None:
+            return False, "no mutation report on the last line of the output"
+        skipped = report["not_mutated"]
+        if report["mutants"] == 0:
+            missed = sorted(changed_files(cwd, base) - set(skipped))
+            if missed or not skipped:
+                return False, "0 mutants ran, and these changed files are not listed as not mutated: " + ", ".join(missed)
+        reasons = _waivers(waivers)
+        survived = report["survived"]
+        unwaived = [s for s in survived if str(s["id"]) not in reasons]
+        waived = [{**s, "reason": reasons[str(s["id"])]} for s in survived if str(s["id"]) in reasons]
+        if found is not None:
+            found.update(waived=waived, not_mutated=skipped)
+        if unwaived:
+            where = ", ".join(f"{s['file']}:{s['line']}" for s in unwaived)
+            return False, "surviving mutants, not killed or waived: " + where
+        return True, f"{report['mutants']} mutants, {len(waived)} waived, {len(skipped)} files not mutated"
+    return gate
 
 
 def _git(repo, *args):
@@ -185,7 +240,7 @@ def size_gate(repo, base: str, limit: int = BATCH_LIMIT):
     return gate
 
 
-def packet(title: str, oracle: str, result: dict, gate_results, not_checked) -> str:
+def packet(title: str, oracle: str, result: dict, gate_results, not_checked, mutation=None) -> str:
     """The merge packet a human reads. The oracle comes first: with the agent writing it (D-3), it is the one
     independent thing left for the reader to check."""
     lines = [f"# Merge packet: {title}", "", "## Oracle (read this first)", "", f"    {oracle}", "",
@@ -193,7 +248,12 @@ def packet(title: str, oracle: str, result: dict, gate_results, not_checked) -> 
     lines += [f"- {name}: {'pass' if ok else 'FAIL'} ({detail})" for name, ok, detail in gate_results]
     lines += ["", f"## Attempts: {len(result['attempts'])}, status {result['status']}", ""]
     lines += [f"- attempt {a['n']}: " + (a["failure"] or "passed") for a in result["attempts"]]
+    mutation = mutation or {}
+    if mutation.get("waived"):
+        lines += ["", "## Waived mutants", ""]
+        lines += [f"- {w['file']}:{w['line']} ({w['id']}): {w['reason']}" for w in mutation["waived"]]
     lines += ["", "## Not checked", ""] + [f"- {item}" for item in not_checked]
+    lines += [f"- not mutated: {name}" for name in mutation.get("not_mutated", [])]
     return "\n".join(lines) + "\n"
 
 
@@ -257,6 +317,8 @@ def main(argv: list) -> int:
     gates.add_argument("--tier", required=True, choices=["1", "2", "3"], help="mutation is required at 2 and 3")
     gates.add_argument("--declare", required=True, help="comma-separated declared files")
     gates.add_argument("--oracle", required=True); gates.add_argument("--mutation")
+    gates.add_argument("--waivers", help='JSON list of {"id", "reason"} for surviving mutants')
+    gates.add_argument("--model-check", help="optional extra gate; it never stands in for --mutation")
     gates.add_argument("--limit", type=int, default=BATCH_LIMIT)
     attempt = sub.add_parser("attempt", help="count a failed attempt; escalate when the budget is spent")
     attempt.add_argument("--state", required=True); attempt.add_argument("--failure", required=True)
@@ -277,7 +339,11 @@ def main(argv: list) -> int:
         gate_list = [("scope", scope_gate(args.repo, args.base, [f for f in args.declare.split(",") if f])),
                      ("size", size_gate(args.repo, args.base, args.limit)),
                      ("oracle", command_gate(args.oracle, args.repo))]
-        gate_list.append(("mutation", mutation_gate(args.mutation, args.tier, args.repo)))
+        found: dict = {}
+        gate_list.append(("mutation", mutation_gate(args.mutation, args.tier, args.repo, args.base,
+                                                    args.waivers, found)))
+        if args.model_check:
+            gate_list.append(("model-check", command_gate(args.model_check, args.repo)))
         results = []
         for name, gate in gate_list:
             ok, detail = _safe(gate)
@@ -285,7 +351,7 @@ def main(argv: list) -> int:
             if not ok:
                 break
         done = all(r["ok"] for r in results)
-        print(json.dumps({"ok": done, "results": results}))
+        print(json.dumps({"ok": done, "results": results, "mutation": found}))
         return 0 if done else 1
     if args.cmd == "attempt":
         try:

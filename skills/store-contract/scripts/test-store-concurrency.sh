@@ -1,18 +1,12 @@
 #!/usr/bin/env bash
-# Oracle for FR-105 (S-005): two stdio store shims share one store daemon and one study store. Each shim appends forty
-# notes and writes the same document once, at the same time as the other. Every write a shim reports as applied is in
+# Oracle for FR-105 (S-005): two stdio store servers share one files store. Each server appends forty
+# notes and writes the same document once, at the same time as the other. Every write a server reports as applied is in
 # the store, no write it reports as failed is in the store, and the document holds the text of the applied write at one version.
 set -u
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 scripts="$here/skills/store-contract/scripts"
 tmp="$(mktemp -d)"
-trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
-
-# One daemon on a temporary home, on the port it picks (port 0), so the test never uses the default port.
-home="$tmp/home"; mkdir -p "$home"; echo '{"port": 0}' > "$home/config.json"
-CKSTACK_DAEMON_HOME="$home" bun "$scripts/store-daemon.ts" > "$tmp/daemon.log" 2>&1 &
-for _ in $(seq 200); do grep -q "listening on" "$tmp/daemon.log" && break; sleep 0.1; done
-grep -q "listening on" "$tmp/daemon.log" || { echo "FAIL: the daemon did not start"; cat "$tmp/daemon.log"; exit 1; }
+trap 'rm -rf "$tmp"' EXIT
 
 store="$tmp/store"
 echo '{"nodes":[{"id":"1","title":"[STUDY] concurrency fixture","parent":null,"labels":[],"body":""},{"id":"3","title":"[LEDGER] Facts","parent":"1","labels":["ledger"],"body":""}],"notes":[],"documents":[{"id":"doc","title":"Map","parent":"1","text":"seed","version":1}]}' > "$tmp/seed.json"
@@ -34,35 +28,21 @@ with open(f"{tmp}/in-read.jsonl", "w") as f:
     f.write(call(2, "store_read_document", {"id": "doc"}) + "\n")
 PY
 
-# A shim whose daemon is not running must write nothing, and must say where the daemon's home is and how to start it.
-orphan="$tmp/orphan"; mkdir -p "$orphan"
-python3 -I - "$orphan" "$store" <<'PY' || { echo "FAIL: could not set up a shim with no daemon"; exit 1; }
-import json, socket, sys
-orphan, store = sys.argv[1], sys.argv[2]
-s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()  # a loopback port nothing listens on
-with open(f"{orphan}/config.json", "w") as f: f.write(json.dumps({"port": port}))
-with open(f"{orphan}/token", "w") as f: f.write("no-daemon-token\n")
-call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "store_append_note", "arguments": {"store": {"kind": "files", "dir": store}, "nodeId": "3", "body": "orphan-note"}}}
-with open(f"{orphan}/in.jsonl", "w") as f: f.write(json.dumps(call) + "\n")
-PY
-CKSTACK_DAEMON_HOME="$orphan" bun "$scripts/store-mcp.ts" < "$orphan/in.jsonl" > "$tmp/out-orphan.jsonl" 2>/dev/null \
-  || { echo "FAIL: the shim with no daemon exited with an error"; exit 1; }
-
-# Both shims run at once, against the same daemon.
+# Both servers run at once.
 pids=()
 for who in A B; do
-  CKSTACK_DAEMON_HOME="$home" bun "$scripts/store-mcp.ts" < "$tmp/in-$who.jsonl" > "$tmp/out-$who.jsonl" 2> "$tmp/err-$who.log" &
+  bun "$scripts/store-mcp.ts" < "$tmp/in-$who.jsonl" > "$tmp/out-$who.jsonl" 2> "$tmp/err-$who.log" &
   pids+=($!)
 done
 rc=0
 for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
-[ "$rc" = 0 ] || { echo "FAIL: a shim exited with an error"; cat "$tmp"/err-*.log; exit 1; }
-CKSTACK_DAEMON_HOME="$home" bun "$scripts/store-mcp.ts" < "$tmp/in-read.jsonl" > "$tmp/read.jsonl" 2> "$tmp/err-read.log" \
-  || { echo "FAIL: the read shim failed"; cat "$tmp/err-read.log"; exit 1; }
+[ "$rc" = 0 ] || { echo "FAIL: a server exited with an error"; cat "$tmp"/err-*.log; exit 1; }
+bun "$scripts/store-mcp.ts" < "$tmp/in-read.jsonl" > "$tmp/read.jsonl" 2> "$tmp/err-read.log" \
+  || { echo "FAIL: the read server failed"; cat "$tmp/err-read.log"; exit 1; }
 
-python3 -I - "$tmp" "$orphan" <<'PY' || { echo "FAIL: the writes the shims reported do not match the store"; exit 1; }
+python3 -I - "$tmp" <<'PY' || { echo "FAIL: the writes the servers reported do not match the store"; exit 1; }
 import json, sys
-tmp, ORPHAN = sys.argv[1], sys.argv[2]
+tmp = sys.argv[1]
 def replies(name):
     rows = {}
     with open(f"{tmp}/{name}") as f:
@@ -83,22 +63,13 @@ applied_notes, failed_notes, applied_docs, failed_docs = set(), set(), [], []
 for who in ("A", "B"):
     rows = replies(f"out-{who}.jsonl")
     if sorted(rows) != list(range(1, 42)):
-        problems.append(f"shim {who} answered {len(rows)} of its 41 requests")
+        problems.append(f"server {who} answered {len(rows)} of its 41 requests")
         continue
     for i in range(1, 41):
         ok, _ = outcome(rows[i])
         (applied_notes if ok else failed_notes).add(f"{who}-note-{i}")
     ok, _ = outcome(rows[41])
     (applied_docs if ok else failed_docs).append(f"{who}-doc")
-
-orphan_reply = replies("out-orphan.jsonl").get(1)
-failed_notes.add("orphan-note")  # a shim with no daemon must not have written its note
-if orphan_reply is None:
-    problems.append("the shim with no daemon answered nothing")
-else:
-    ok, text = outcome(orphan_reply)
-    if ok or ORPHAN not in text or "store-daemon.ts" not in text:
-        problems.append(f"the shim with no daemon did not refuse the write, naming its home and start command: {text}")
 
 ok1, listed = outcome(replies("read.jsonl")[1])
 ok2, doc = outcome(replies("read.jsonl")[2])
@@ -124,6 +95,6 @@ else:
 if problems:
     print("FAIL: " + "; ".join(problems))
     sys.exit(1)
-print(f"store concurrency: two shims on one daemon: {len(applied_notes)} of 80 appends applied, all in the store; "
-      f"no failed append is; the document holds {applied_docs[0]!r} at version 2; a shim with no daemon wrote nothing")
+print(f"store concurrency: two servers on one store: {len(applied_notes)} of 80 appends applied, all in the store; "
+      f"no failed append is; the document holds {applied_docs[0]!r} at version 2")
 PY

@@ -1,5 +1,7 @@
 # Spec: a shared store server and a session inbox
 
+**Retired** on 2026-12-27 by `specs/delivery-orchestrator/spec.md`. Kept as a record; none of it is current.
+
 Source: `specs/session-inbox/prd.md`, decided 2026-12-17. Intent lives in the PRD; this file holds only what must be true. Design belongs in plan.md.
 
 ## Requirements

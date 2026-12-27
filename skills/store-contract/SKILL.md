@@ -1,6 +1,6 @@
 ---
 name: store-contract
-description: Reference for the project's study store contract and the rules for reading and writing it. Read when a skill reads or writes a study or tracker store (evidence-study, study-review, study-synthesis, ck-ship, ck-deliver, tasks-to-mvp), or when choosing between the itsaplan store and a file store. Reference only; it is not a workflow.
+description: Reference for the project's study store contract and the rules for reading and writing it. Read when a skill reads or writes a study or tracker store (evidence-study, study-review, study-synthesis, ck-ship, deliver-subagent, deliver-roles, tasks-to-mvp), or when choosing between the itsaplan store and a file store. Reference only; it is not a workflow.
 ---
 
 # Store contract
@@ -12,7 +12,6 @@ writes one. Both are reference files, not steps:
   operations and the search and filter operations, the invariants, and what each adapter does.
 - `references/store-rules.md`: how to choose a store (the project's tracker, else `.ckstack/`), when to
   read and write, what counts as finished, and the exceptions with their reasons.
-- `references/inbox.md`: how a lead routes tasks to workers through the daemon's inbox, how it reads and acks the returns, and the worker's brief.
 
 ## The two solutions
 

@@ -108,7 +108,7 @@ mkdir -p "$T/c5/agents/skills/ck-ship" "$T/c5/agents/skills/mine"
 echo keep >"$T/c5/agents/skills/mine/SKILL.md"
 AGENTS_ROOT="$T/c5/agents" CLAUDE_ROOT="$T/c5/claude" bash "$INSTALL" >"$T/out5.txt" 2>&1
 rc=$?
-if [[ $rc == 0 && ! -L "$T/c5/agents/skills" && -L "$T/c5/agents/skills/ck-ship" && -L "$T/c5/agents/skills/task-lead" \
+if [[ $rc == 0 && ! -L "$T/c5/agents/skills" && -L "$T/c5/agents/skills/ck-ship" && -L "$T/c5/agents/skills/deliver-roles" \
       && -d "$T/c5/agents/skills/mine" && ! -L "$T/c5/agents/skills/mine" ]]; then
   ok "a shared agents root gets per-skill links and keeps the other skill"
 else
@@ -119,7 +119,7 @@ fi
 mkdir -p "$T/elsewhere"
 (cd "$T/elsewhere" && bun "$T/claude/skills/store-contract/scripts/check-study.ts" >"$T/out6.txt" 2>&1)
 if grep -qiE "cannot find (module|package)|module not found" "$T/out6.txt"; then bad "an installed script cannot resolve its imports"; head -3 "$T/out6.txt"; else ok "an installed script runs from another directory"; fi
-(cd "$T/elsewhere" && python3 -I "$T/claude/skills/ck-deliver/scripts/intake.py" classify --kind task "add a button" >"$T/out7.txt" 2>&1)
+(cd "$T/elsewhere" && python3 -I "$T/claude/skills/delivery-core/scripts/intake.py" classify --kind task "add a button" >"$T/out7.txt" 2>&1)
 if grep -q '"' "$T/out7.txt" && ! grep -q Traceback "$T/out7.txt"; then ok "an installed Python script runs from another directory"; else bad "installed Python script failed"; head -3 "$T/out7.txt"; fi
 
 if [[ $fail == 0 ]]; then echo "test-install: all checks passed"; else echo "test-install: FAILED"; fi

@@ -18,13 +18,13 @@ skills/
   prd-pipeline/       chain reference + chain.py validator
   review-code/        diff review ordered by measured catch rate
   ck-ship/            framed issue -> merged oracle-verified commit
-  ck-deliver/         prompt -> merged commit, hands off, human final decision
+  deliver-subagent/   prompt -> merged commit, a fresh agent for every task
+  deliver-roles/      prompt -> merged commit, one long-lived agent for each role
+  delivery-core/      their shared procedure, gates and orchestrator contract (reference)
   factory-router/     reads artefacts, names the next skill
-  task-lead/          lead side of routed tasks: route, promote, wait, read, ack
-  task-worker/        worker side of a routed task: profile, work, one return
   prd-to-mockup/      locked UI requirements -> single-file HTML mockup
   skill-evolution/    change a skill from counted evidence
-  store-contract/     the study store contract, its tools and daemon
+  store-contract/     the study store contract and its tools
   store-select/       choose the store for a session
   workspace-init/     prepare a clone or worktree to run the skills
 ```

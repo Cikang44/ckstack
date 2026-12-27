@@ -2,7 +2,7 @@
 
 `<skills>` is the folder that holds the skills: the parent of the base directory of the skill that led here (`skills/` inside ckstack). Run commands from the project's root.
 
-The project's tracker. Choose it when the project has an itsaplan project and its studies or work items should live there. It needs a project key and an origin; the store daemon holds the project's key, so a session passes none (never printed).
+The project's tracker. Choose it when the project has an itsaplan project and its studies or work items should live there. It needs a project key and an origin; a session also names the file holding the project's key (`--key-file <path>`, or `keyFile` on the MCP server's `store` argument). The key's value is never printed.
 
 Code: `adapter.js` in this folder. Its operations are in [../references/store-contract.md](../references/store-contract.md), section 4.
 

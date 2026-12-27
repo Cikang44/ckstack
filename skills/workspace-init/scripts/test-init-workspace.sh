@@ -10,8 +10,6 @@ here="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
 script="$here/init-workspace.sh"
 tmp="$(tmpdir)"
 trap 'rm -rf "$tmp"' EXIT
-# Every run uses a temporary daemon home, never the owner's real one.
-export CKSTACK_DAEMON_HOME="$tmp/daemon-default"
 fails=0
 expect() { if "${@:2}"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 
@@ -84,77 +82,7 @@ ITSAPLAN_CONTRACT="$tmp/contract.json" bash "$script" --check "$r4" > "$tmp/cont
 contract_mismatch() { grep -q "todo: itsaplan contract does not match openapi.lock.json" "$tmp/contract2.out"; }
 expect "a contract whose sha256 differs from the lock is reported" contract_mismatch
 
-# 8. The daemon home: --check reports a missing home and creates nothing; --apply creates it with mode 700.
-dh="$tmp/daemon-a"
-export CKSTACK_DAEMON_HOME="$dh"
-r5="$tmp/repo5"; new_repo "$r5"
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d1.out" 2>&1
-home_todo_no_create() { grep -q "todo: create the daemon home: mkdir -m 700 $dh" "$tmp/d1.out" && [ ! -e "$dh" ]; }
-expect "--check reports a missing daemon home and creates nothing" home_todo_no_create
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --apply "$r5" > "$tmp/d2.out" 2>&1
-home_created() { private_as "$dh" 700 && grep -q "created: daemon home $dh" "$tmp/d2.out"; }
-expect "--apply creates the daemon home private to its owner (mode 700 on POSIX)" home_created
-
-# 9. A token that is too open is made private to its owner, and its value reaches no output.
-tok_value="token-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-printf '%s\n' "$tok_value" > "$dh/token"
-loosen "$dh/token"
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --apply "$r5" > "$tmp/d3.out" 2>&1
-token_fixed() { private_as "$dh/token" 600 && grep -q "set: daemon token private to its owner" "$tmp/d3.out"; }
-expect "--apply makes the daemon token private to its owner" token_fixed
-token_hidden() { ! grep -qF -- "$tok_value" "$tmp/d1.out" "$tmp/d2.out" "$tmp/d3.out"; }
-expect "the token value reaches no output" token_hidden
-
-# 10. No config, then an invalid config.
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d4.out" 2>&1
-config_missing_reported() { grep -q "todo: daemon config missing at $dh/config.json" "$tmp/d4.out"; }
-expect "a missing daemon config is reported" config_missing_reported
-printf '{not json' > "$dh/config.json"
-restrict "$dh/config.json" 600
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d5.out" 2>&1
-invalid_config_reported() { grep -q "todo: daemon config is not valid JSON" "$tmp/d5.out"; }
-expect "an invalid daemon config is reported" invalid_config_reported
-
-# 11. A valid config with a project key file. The key file is checked by mode and never opened: its content reaches no output.
-port="$(python3 -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1]); s.close()")"
-mkdir -p "$tmp/keys"
-kf="$tmp/keys/apipe.key"
-secret="sentinel-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-printf '%s\n' "$secret" > "$kf"
-restrict "$kf" 600
-python3 -c 'import json, sys; json.dump({"port": int(sys.argv[1]), "leadTaskLimit": 4, "projects": {"APIPE": {"base": "https://example.invalid", "keyFile": sys.argv[2]}}}, open(sys.argv[3], "w"))' "$port" "$kf" "$dh/config.json"
-restrict "$dh/config.json" 600
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d6.out" 2>&1
-key_ok_not_printed() { grep -q "ok:   project APIPE key file present (private to its owner; not read)" "$tmp/d6.out"; }
-expect "a project key file at mode 600 is present" key_ok_not_printed
-not_listening() { grep -q "todo: daemon not listening on 127.0.0.1:$port" "$tmp/d6.out"; }
-expect "a daemon that is not listening is reported" not_listening
-
-# 12. A process listening on the configured port is reported as listening.
-python3 -c 'import socket, sys, time; s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(); time.sleep(20)' "$port" &
-listener=$!
-sleep 1
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d7.out" 2>&1
-kill "$listener" 2>/dev/null
-wait "$listener" 2>/dev/null
-listening() { grep -q "ok:   daemon listening on 127.0.0.1:$port" "$tmp/d7.out"; }
-expect "a daemon listening on its port is ok" listening
-
-# 13. A key file open to others is reported, and --apply leaves its mode alone.
-loosen "$kf"
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --apply "$r5" > "$tmp/d8.out" 2>&1
-key_mode_untouched() { ! private_as "$kf" 600 && grep -q "todo: project APIPE key file is not private to its owner" "$tmp/d8.out"; }
-expect "--apply leaves a key file's mode alone and reports it" key_mode_untouched
-
-# 14. A key file that is missing is reported.
-rm -f "$kf"
-ITSAPLAN_CONTRACT="$tmp/none.json" bash "$script" --check "$r5" > "$tmp/d9.out" 2>&1
-key_missing_reported() { grep -q "todo: project APIPE: key file missing at $kf" "$tmp/d9.out"; }
-expect "a missing key file is reported" key_missing_reported
-key_content_hidden() { ! grep -qF -- "$secret" "$tmp"/d*.out; }
-expect "the key file's content reaches no output in any run" key_content_hidden
-
-# 15. Skill links: a missing link is a todo; a link into this workspace is ok; a link into another checkout is ok, with a note.
+# 8. Skill links: a missing link is a todo; a link into this workspace is ok; a link into another checkout is ok, with a note.
 lr="$tmp/linkrepo"; new_repo "$lr"; mkdir -p "$lr/scripts" "$lr/skills/alpha" "$lr/skills/beta"
 printf '#!/usr/bin/env bash\n' > "$lr/scripts/install.sh"; chmod +x "$lr/scripts/install.sh"
 touch "$lr/skills/alpha/SKILL.md" "$lr/skills/beta/SKILL.md"

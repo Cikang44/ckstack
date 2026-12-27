@@ -16,7 +16,7 @@ check() { # check <label> <file> <extended-regex> : one line of the file must ma
 }
 
 PRD=skills/prd-authoring/SKILL.md
-DELIVER=skills/ck-deliver/SKILL.md
+DELIVER=skills/delivery-core/SKILL.md
 ROUTER=skills/factory-router/SKILL.md
 STUDY=skills/evidence-study/SKILL.md
 
@@ -29,13 +29,13 @@ done
 check "two-options rule in $PRD" "$PRD" 'at least two options|two or more options'
 check "two-options rule in $STUDY" "$STUDY" 'at least two options|two or more options'
 
-# 3. ck-deliver and factory-router: an auto or orchestrated run proceeds on the recommendation, flagged.
+# 3. delivery-core and factory-router: an auto or orchestrated run proceeds on the recommendation, flagged.
 for f in "$DELIVER" "$ROUTER"; do
   check "proceed rule names auto or orchestrated in $f" "$f" 'auto.deliver|orchestrated'
   check "proceed flag \"proceeding on recommendation\" in $f" "$f" 'proceeding on recommendation'
 done
 
-# 4. ck-deliver and factory-router: human-only items still stop, and never proceed on a recommendation.
+# 4. delivery-core and factory-router: human-only items still stop, and never proceed on a recommendation.
 for f in "$DELIVER" "$ROUTER"; do
   check "human-only stop in $f" "$f" 'human-only.*(stop|never proceed)|(stop|never proceed).*human-only'
   check "human-only never proceeds on a recommendation in $f" "$f" 'human-only.*recommendation|recommendation.*human-only'

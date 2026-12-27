@@ -28,7 +28,7 @@ By default, `.ckstack/` at the git root, or in the working directory outside git
 The files store assumes trusted writers on one machine. The lock protects only writers that use the same folder on the same machine, and nothing here merges two copies. If a store is committed and two copies are merged:
 
 - New notes keep both sides: each file name has a random suffix. Two notes can still have the same sequence number; they are then ordered by time.
-- Each note records its author: `CKSTACK_AUTHOR`, else git's `user.name`, else the operating system's user. Through the store daemon that is the daemon's user, not the caller. It is a label, not a proof of identity.
+- Each note records its author: `CKSTACK_AUTHOR`, else git's `user.name`, else the operating system's user. It is a label, not a proof of identity.
 - **A file with unresolved conflict markers is refused:** the store does not open until it is resolved.
 - Two nodes or documents given the same id on both sides conflict in git. Two facts can end up with the same ID; `validate-run` reports this.
 - Edits to different parts of one document merge with no sign that two writers made them.

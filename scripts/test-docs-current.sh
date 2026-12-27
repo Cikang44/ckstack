@@ -25,9 +25,9 @@ gone=""
 for p in $(grep -rhoE 'plans/[A-Za-z0-9_.-]+\.md' --include='*.md' skills | sort -u); do [ -f "$p" ] || gone="$gone $p"; done
 [ -z "$gone" ] && ok "cited plan files exist" || bad "cited plan files are missing:$gone"
 
-out="$(python3 -I skills/ck-deliver/scripts/intake.py classify --kind task "Optimize the query in listNodes")"
+out="$(python3 -I skills/delivery-core/scripts/intake.py classify --kind task "Optimize the query in listNodes")"
 printf '%s' "$out" | grep -q '"kind": "task"' && ok "intake accepts the agent's label" || bad "intake rejected the agent's label: $out"
-grep -q 'classify --kind' skills/ck-deliver/SKILL.md && ok "ck-deliver documents the label" || bad "ck-deliver does not document the label"
+grep -q 'classify --kind' skills/delivery-core/SKILL.md && ok "delivery-core documents the label" || bad "delivery-core does not document the label"
 
 [ "$fails" = 0 ] && { echo "test-docs-current: all checks passed"; exit 0; }
 echo "test-docs-current: $fails FAILED"; exit 1

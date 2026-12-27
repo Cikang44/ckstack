@@ -20,11 +20,9 @@
  * be certified. Every failure exits 2 with a message; none prints a stack trace.
  */
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { StoreError } from "./common.js";
 // study-store.js is still JavaScript (converted in T-013), so TypeScript has no types for this import yet.
-import { openStore } from "./study-store.js";
+import { openStore, readKey } from "./study-store.js";
 import { studyName, studyRules } from "./study-rules.js";
 
 // The node and document records the store lists, and the calls this generator makes (store contract, section 3).
@@ -52,40 +50,6 @@ const arg = (name: string): string | undefined => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
-// FR-108: the tracker is reached through the store daemon, which holds the key; this CLI reads none.
-function daemonStore(project: string, base: string | undefined) {
-  if (!project || !base) throw new StoreError("the itsaplan store needs a project and a base (the origin)");
-  const home = process.env.CKSTACK_DAEMON_HOME ?? path.join(os.homedir(), ".ckstack", "store-daemon");
-  const config = path.join(home, "config.json");
-  const port: number = fs.existsSync(config) ? (JSON.parse(fs.readFileSync(config, "utf8")).port ?? 47964) : 47964;
-  const tokenFile = path.join(home, "token");
-  const token = fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, "utf8").trim() : "";
-  const call = async (tool: string, args: Record<string, unknown>): Promise<any> => {
-    const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: { ...args, store: { kind: "itsaplan", project, base } } } }),
-    }).catch((error) => {
-      throw new StoreError(`the store daemon is not reachable on 127.0.0.1:${port}: ${(error as Error).message}; start it with bun skills/store-contract/scripts/store-daemon.ts`);
-    });
-    const reply = await response.json();
-    if (reply.error) throw new StoreError(reply.error.message);
-    if (reply.result.isError) throw new StoreError(reply.result.content[0].text);
-    return JSON.parse(reply.result.content[0].text);
-  };
-  return {
-    kind: "itsaplan",
-    describe: () => `itsaplan project ${project}`,
-    listNodes: (query: object = {}) => call("store_list_nodes", { ...query }),
-    readNode: (id: unknown) => call("store_read_node", { id: String(id) }),
-    listNotes: (nodeId: unknown) => call("store_list_notes", { nodeId: String(nodeId) }),
-    appendNote: (nodeId: unknown, body: string, opts: { replyTo?: string | null } = {}) => call("store_append_note", { nodeId: String(nodeId), body, replyTo: opts.replyTo ?? null }),
-    listDocuments: (query: object = {}) => call("store_list_documents", { ...query }),
-    readDocument: (id: unknown) => call("store_read_document", { id: String(id) }),
-    writeDocument: (id: unknown, text: string, version: number) => call("store_write_document", { id: String(id), text, version }),
-  };
-}
-
 const START = "<!-- index:start -->";
 const END = "<!-- index:end -->";
 
@@ -108,7 +72,7 @@ const numberOf = (n: { identifier?: string | null; id: string | number | null })
 async function main(): Promise<void> {
   const kind = arg("store");
   if (kind !== "files" && kind !== "itsaplan") {
-    fail("usage: build-index.ts --store files --store-dir <folder> | --store itsaplan --project <key> --base <origin>  (--print | --write <doc id>) [--states <file>]");
+    fail("usage: build-index.ts --store files --store-dir <folder> | --store itsaplan --project <key> --base <origin> --key-file <path>  (--print | --write <doc id>) [--states <file>]");
   }
   const writeId = arg("write");
   if (writeId !== undefined && writeId.startsWith("--")) fail("--write needs a document id, not a flag");
@@ -125,7 +89,7 @@ async function main(): Promise<void> {
 
   let store: GeneratorStore;
   try {
-    store = kind === "files" ? await openStore({ kind, dir: arg("store-dir") }) : daemonStore(arg("project") ?? "", arg("base"));
+    store = kind === "files" ? await openStore({ kind, dir: arg("store-dir") }) : await openStore({ kind: "itsaplan", base: arg("base"), scope: arg("project"), key: readKey(arg("key-file")) });
   } catch (error) {
     fail(error instanceof StoreError ? error.message : `cannot open the store: ${(error as Error).message}`);
   }

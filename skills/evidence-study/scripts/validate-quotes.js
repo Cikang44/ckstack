@@ -8,10 +8,10 @@
  * fails a run on these results is `validate-run.js --quotes`.
  *
  * Usage:
- *   validate-quotes.js --ledger <nodeId> [--store itsaplan --project KEY --base URL | --store files --store-dir DIR]
+ *   validate-quotes.js --ledger <nodeId> [--store itsaplan --project KEY --base URL --key-file PATH | --store files --store-dir DIR]
  *                      [--sample N] [--json]
  *
- * An itsaplan store is read through the store daemon (FR-108), which holds the project's key; this CLI reads no key.
+ * An itsaplan store also takes --key-file <path>, the file holding the project's key.
  *
  * Exit codes: 0 no failed quotes, 1 some failed, 2 usage or read error.
  */
@@ -31,7 +31,7 @@ const flag = (name) => args.includes(`--${name}`);
 
 const kind = arg("store");
 if (kind !== "files" && kind !== "itsaplan") {
-  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url>");
+  console.error("choose a store: --store files --store-dir <folder>, or --store itsaplan --project <key> --base <url> --key-file <path>");
   process.exit(2);
 }
 const ledgerId = arg('ledger');
@@ -46,37 +46,8 @@ const sample = Number(arg('sample', '0'));
 const jsonOut = flag('json');
 
 if (!ledgerId) {
-  console.error('usage: validate-quotes.js --ledger <nodeId> [--store itsaplan --project KEY --base URL | --store files --store-dir DIR] [--sample N] [--json]');
+  console.error('usage: validate-quotes.js --ledger <nodeId> [--store itsaplan --project KEY --base URL --key-file PATH | --store files --store-dir DIR] [--sample N] [--json]');
   process.exit(2);
-}
-
-// FR-108: the tracker is reached through the store daemon, which holds the project's key. This CLI names and reads no key.
-function daemonStore(project, base) {
-  if (!project || !base) throw new Error('the itsaplan store needs --project and --base (the origin)');
-  const home = process.env.CKSTACK_DAEMON_HOME ?? path.join(os.homedir(), '.ckstack', 'store-daemon');
-  const config = path.join(home, 'config.json');
-  const port = fs.existsSync(config) ? (JSON.parse(fs.readFileSync(config, 'utf8')).port ?? 47964) : 47964;
-  const tokenFile = path.join(home, 'token');
-  const token = fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8').trim() : '';
-  const call = async (tool, args) => {
-    const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: { ...args, store: { kind: 'itsaplan', project, base } } } }),
-    }).catch((error) => {
-      throw new Error(`the store daemon is not reachable on 127.0.0.1:${port}: ${error.message}; start it with bun skills/store-contract/scripts/store-daemon.ts`);
-    });
-    const reply = await response.json();
-    if (reply.error) throw new Error(reply.error.message);
-    if (!reply.result) throw new Error('the store daemon sent no result');
-    if (reply.result.isError) throw new Error(reply.result.content[0].text);
-    return JSON.parse(reply.result.content[0].text);
-  };
-  return {
-    kind: 'itsaplan',
-    describe: () => `itsaplan project ${project}`,
-    listNotes: (nodeId) => call('store_list_notes', { nodeId: String(nodeId) }),
-  };
 }
 
 (async () => {
@@ -86,8 +57,8 @@ function daemonStore(project, base) {
   try {
     const quote = await import(pathToFileURL(path.join(__dirname, 'quote-check.js')).href);
     ({ checkFact, FACT } = quote);
-    const { openStore } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'store-contract', 'scripts', 'study-store.ts')).href);
-    const store = kind === 'files' ? await openStore({ kind, dir: storeDir }) : daemonStore(project, base);
+    const { openStore, readKey } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'store-contract', 'scripts', 'study-store.ts')).href);
+    const store = kind === 'files' ? await openStore({ kind, dir: storeDir }) : await openStore({ kind: 'itsaplan', base, scope: project, key: readKey(arg('key-file')) });
     console.error(`store: ${store.describe()}`);
     const ledger = await store.listNotes(ledgerId);
     if (!ledger.complete) {

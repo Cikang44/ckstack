@@ -275,7 +275,7 @@ Stage-specific, and only what differs at this stage: `done` is projected only wh
 observed. A merge you perform is the observation; an approval without a merge claims shipped work
 that is not shipped.
 
-Who runs the code change: ck-deliver carries a code change through worker threads and the gates.
+Who runs the code change: deliver-subagent or deliver-roles carries a code change through agents and the gates.
 Use it for the run; this stage's record is still required.
 
 ## Store

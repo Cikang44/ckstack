@@ -58,7 +58,7 @@ Only a deterministic program can block a merge. Partition deliberately:
 | diff-scope (touched only what it declared) | |
 | surviving mutants on the changed lines killed or waived (gates the tests, per `ck-ship`) | |
 
-Machine-decidable does not mean built. `ck-deliver`'s `sliceloop.py` runs the scope, size, oracle and mutation gates.
+Machine-decidable does not mean built. `delivery-core`'s `sliceloop.py` runs the scope, size, oracle and mutation gates.
 No script here runs SAST, dependency, licence, provenance or signature checks, or a turn or cost cap: each gates only
 where the project's own CI or harness runs it. Report one that did not run as not checked.
 
@@ -140,7 +140,7 @@ of them. And know the limit: at volume, human merge gates decay — in the busie
 projects 70% of merges receive no human approval at all. A gate that is routinely bypassed is not a
 control; the machine gates above carry the weight, and this one catches intent.
 
-**Know what code enforces.** `ck-deliver`'s `sliceloop.py` enforces the gates above and a budget of 3 attempts per
+**Know what code enforces.** `delivery-core`'s `sliceloop.py` enforces the gates above and a budget of 3 attempts per
 slice. The one-writer rule and slice isolation are followed by the agent; no script checks them.
 
 ## Fail loudly
@@ -175,7 +175,7 @@ capacity, and split tasks until each is reviewable in one sitting.
 The run rules — trigger, states, labels, the command table, the comment convention and
 who may write — are identical at every stage and are defined once, in [factory-router](../factory-router/SKILL.md#run-rules). Read them there; do not restate them.
 
-Stage-specific, and only what differs at this stage: a code run is ck-deliver's: it runs the change through T3 worker threads and the gates. `done` is projected only
+Stage-specific, and only what differs at this stage: a code run is deliver-subagent or deliver-roles's: it runs the change through agents and the gates. `done` is projected only
 when a merge is observed, and no role holds the tracker token, pushes, or merges — the worker's
 authority ends at a commit on its worktree branch.
 

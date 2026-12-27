@@ -2,7 +2,7 @@
 /**
  * Pins the itsaplan OpenAPI contract (DEC-003), and checks the pin.
  *
- * Fetch: refused (FR-108; DEC-001, DEC-005). The store daemon serves MCP, not the REST document at /api/docs/json, and no
+ * Fetch: refused (FR-108; DEC-001, DEC-005). No tool here fetches the document, and no
  *   session holds the tracker key. Fetching the document is an owner step: the owner fetches it with the owner's key, then
  *   records its sha256 and fetchedAt in openapi.lock.json. This script reads no key and makes no request.
  *
@@ -26,7 +26,7 @@ const CONTRACT_NAME = "It's a Plan API";
 const SOURCE_PATH = "/api/docs/json";
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const AREAS = new Set(["issue", "document"]);
-const REFUSAL = "refused: fetching the itsaplan contract is an owner step. The store daemon serves MCP, not the REST document at /api/docs/json, and no session holds the tracker key (FR-108). The owner fetches the document with the owner's key, then records its sha256 and fetchedAt in openapi.lock.json.";
+const REFUSAL = "refused: fetching the itsaplan contract is an owner step. No tool here fetches /api/docs/json. The owner fetches the document with the owner's key, then records its sha256 and fetchedAt in openapi.lock.json.";
 
 class UsageError extends Error {}
 

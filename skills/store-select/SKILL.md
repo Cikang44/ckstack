@@ -1,6 +1,6 @@
 ---
 name: store-select
-description: Choose the study or tracker store for this session, once, before any skill reads or writes it. Use at the start of any session that will use the study store (evidence-study, study-review, study-synthesis, ck-ship, ck-deliver, tasks-to-mvp, skill-evolution). Asks the user to pick itsaplan (with a project key) or a file store (with a folder), and makes that choice the store for every call in the session.
+description: Choose the study or tracker store for this session, once, before any skill reads or writes it. Use at the start of any session that will use the study store (evidence-study, study-review, study-synthesis, ck-ship, deliver-subagent, deliver-roles, tasks-to-mvp, skill-evolution). Asks the user to pick itsaplan (with a project key) or a file store (with a folder), and makes that choice the store for every call in the session.
 ---
 
 # Choose the store
@@ -10,14 +10,14 @@ The store is the user's choice, made once per session. No skill picks one, and n
 ## Steps
 
 1. **Ask once per session.** Ask the user which store to use, with the question tool, and offer two options:
-   - **itsaplan:** ask for the project key and the origin (for example https://<your-itsaplan-origin>). The store daemon holds the project's key, so the session asks for no key file and passes none.
+   - **itsaplan:** ask for the project key, the origin (for example https://<your-itsaplan-origin>) and the path to the key file. Ask for the path, never the key.
    - **files:** ask for the folder. Suggest `.ckstack/` at the git root, and accept any folder the user names.
 2. **Compare only when the user has not picked.** If the reply names one of the two stores, carry on without the comparison. If it asks which to use, says they are not sure, or answers with anything else, show this comparison in chat and ask again. Do not choose for them; if they ask for a recommendation, give one with its reason, from what they have told you about their work, and let them decide.
 
    | | itsaplan | files |
    |---|---|---|
    | Pros | One shared server, so several people and machines write without merging. Studies sit beside the project's tracked work. Facts can be linked to the items they cite. | Nothing to run or set up beyond a folder. Plain Markdown you can read and search by hand. Works offline. |
-   | Cons | Needs an itsaplan project, its origin and a key held by the store daemon. Needs the server to be reachable. Each fact stored as an item adds to the project's issue list. | Trusted writers on one machine only. No backup or history unless you make one. Two copies merged through git can conflict. No parent-child fact items or links between items. |
+   | Cons | Needs an itsaplan project, its origin and a key file that the session's tools read. Needs the server to be reachable. Each fact stored as an item adds to the project's issue list. | Trusted writers on one machine only. No backup or history unless you make one. Two copies merged through git can conflict. No parent-child fact items or links between items. |
    | Choose it when | several people work on the studies, or the project already uses itsaplan | one person on one machine, or a project with no tracker |
 
 3. **Refuse to proceed without an answer.** If the user does not answer, stop. Do not fall back to a store from an earlier session, from a config file, or from a guess.

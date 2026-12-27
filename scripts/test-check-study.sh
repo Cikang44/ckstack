@@ -110,9 +110,8 @@ bun "$check" --store itsaplan --project UNREACHABLE --base http://127.0.0.1:5999
   >"$tmp/unreach.out" 2>"$tmp/unreach.err"
 got=$?
 [ "$got" -eq 2 ] || { echo "FAIL an unreachable itsaplan store: exit $got, want 2"; cat "$tmp/unreach.err"; exit 1; }
-# The check reads through the store daemon (FR-108). With no daemon the refusal is a fetch failure; with a daemon
-# running, it refuses a project it does not hold. Either names the refused request.
-grep -qE -- "fetch failed|ECONNREFUSED|not in the daemon's config|not reachable" "$tmp/unreach.err" || { echo "FAIL an unreachable itsaplan store: the refused request is not named"; cat "$tmp/unreach.err"; exit 1; }
+# The refusal is a failed request, named.
+grep -qE -- "fetch failed|ECONNREFUSED|Unable to connect" "$tmp/unreach.err" || { echo "FAIL an unreachable itsaplan store: the refused request is not named"; cat "$tmp/unreach.err"; exit 1; }
 uncertified_ok "an unreachable itsaplan store is not certified" "$tmp/unreach.err"
 
 # A files store whose node file is corrupt: the store cannot be read, so it is not certified, with the same output.

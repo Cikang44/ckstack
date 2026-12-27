@@ -32,30 +32,27 @@ own contract, so a study's scripts do not pin URL shapes.
 ```bash
 export ITSAPLAN_BASE="https://<your-itsaplan-origin>"    # required: the origin of your itsaplan instance
 export ITSAPLAN_PROJECT="<project-key>"                    # a project KEY, not a uuid
-export CKSTACK_DAEMON_HOME="${CKSTACK_DAEMON_HOME:-$HOME/.ckstack/store-daemon}"   # the store daemon's home
-DAEMON_PORT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["port"])' "$CKSTACK_DAEMON_HOME/config.json")"
+export ITSAPLAN_KEY_FILE="<path-to-the-key-file>"          # the file holding the key; never the key itself
 ```
 
-The tracker key is held by the store daemon, which reads it from its own config at start. No shell,
-file or command here holds it. A call goes to the daemon with its token (`$CKSTACK_DAEMON_HOME/token`)
-and its port, and the daemon adds the key when it calls itsaplan. The daemon serves each configured
-project at `http://127.0.0.1:$DAEMON_PORT/itsaplan/<project>/mcp`. One key spans projects; the project is
-selected by key in the path or tool argument.
+The store tools and the scripts below read the key from that file and send it only to `$ITSAPLAN_BASE`. Never print it,
+and never put its value on a command line. One key spans projects.
 
 Placeholders: `<project-key>` is the project's key, and `<column-id>` is its Todo column id, read
 from `get_project`. Column ids differ per project, so never hard-code one.
 
-**MCP handshake.** JSON-RPC over POST. The daemon answers with one JSON reply, so read `result` from it. No
-session header, no initialization state to carry between calls.
+**Calling itsaplan.** JSON-RPC over POST to the instance's own MCP endpoint. It answers with one reply, so read `result`
+from it.
 
 ```bash
-mcp() {  # mcp <tool> <json-args>; the token is read from its file, so it stays out of curl's arguments
-  curl -s "http://127.0.0.1:$DAEMON_PORT/itsaplan/$ITSAPLAN_PROJECT/mcp" \
-    -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$CKSTACK_DAEMON_HOME/token")") \
+mcp() {  # mcp <tool> <json-args>; the key is read from its file, so it stays out of curl's arguments
+  curl -s "$ITSAPLAN_BASE/api/mcp" \
+    -H @<(printf 'x-api-key: %s\n' "$(cat "$ITSAPLAN_KEY_FILE")") \
     -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",
          \"params\":{\"name\":\"$1\",\"arguments\":$2}}" \
+  | sed 's/^data: //' | grep '^{' | tail -n 1 \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["content"][0]["text"])'
 }
 
@@ -121,17 +118,10 @@ convention the validator depends on — write it with the brackets.
 
 ## 3. Post the facts
 
-### Save each return first
+### Save each result first
 
-A worker's return is in the lead's inbox, not in its reply. Save each return into its WS file before
-posting. `--project` is the project key in `ITSAPLAN_PROJECT`:
-
-```bash
-# bounded: at most 45000 ms; a pending result means call it again
-bun <skills>/store-contract/scripts/inbox.ts wait --lead "$LEAD" --tasks "$TASK_IDS" --timeout-ms 30000 --project "$ITSAPLAN_PROJECT"
-# $FILE is a returned entry's file from that result; this saves its text and acknowledges nothing
-bun <skills>/store-contract/scripts/inbox.ts read --lead "$LEAD" --file "$FILE" --to <repo>/WS1.md --project "$ITSAPLAN_PROJECT"
-```
+A worker's findings are its final answer. Save each one into its WS file before posting, as `SKILL.md` says under
+*Collecting findings*.
 
 Then post the facts with the script below. Pass `--as-items` for a new run: each fact becomes a
 **child item** of `[LEDGER]`, described in the item form below. Without the flag the same command writes
@@ -142,7 +132,7 @@ scripts/post-facts.js \
   --ledger <repo>/LEDGER.md \
   --extra <repo>/WS1.md \
   --extra <repo>/WS2.md \
-  --node "$LEDGER" --store itsaplan --project "$ITSAPLAN_PROJECT" --as-items
+  --node "$LEDGER" --store itsaplan --project "$ITSAPLAN_PROJECT" --key-file "$ITSAPLAN_KEY_FILE" --as-items
 ```
 
 Handles `### F12 Title` and compound `### F1.7/F1.8 Title`. Idempotent in both forms: it reads the ledger
@@ -169,20 +159,10 @@ ledger run onto a second line before the first field, and most `Detail:` values 
 Reading only the heading's first line truncates half the claims mid-sentence — the parser
 consults the following lines until it meets a `Name:` field or the next heading.
 
-### Record and acknowledge each return
+### Note each result on its task
 
-After the facts are posted, record each return on its task node, then acknowledge it. The daemon refuses
-the ack unless the note is on that node, so the return stays unread until this step:
-
-```bash
-# 1. Record the return on its task node with the study store tool store_append_note:
-#    {"nodeId":"<taskId>","body":"return <file> saved to WS1.md","store":{"kind":"itsaplan","project":"<project-key>"}}
-#    Its result's id is NOTE_ID.
-# 2. Acknowledge it, with that note's id:
-bun <skills>/store-contract/scripts/inbox.ts ack --lead "$LEAD" --file "$FILE" --note "$NOTE_ID" --project "$ITSAPLAN_PROJECT"
-```
-
-`inbox.ts list --lead "$LEAD"` shows each return as `unread` or `read`.
+After the facts are posted, append one note to the task node with `store_append_note`:
+`{"nodeId":"<taskId>","body":"findings saved to WS1.md","store":{"kind":"itsaplan","project":"<project-key>","base":"<origin>","keyFile":"<path>"}}`.
 
 ---
 
@@ -196,7 +176,7 @@ passes none. The title carries the fact's ID; the item is cited by its key.
 scripts/post-facts.js \
   --ledger <repo>/LEDGER.md \
   --extra <repo>/WS1.md \
-  --node "$LEDGER" --store itsaplan --project "$ITSAPLAN_PROJECT" --as-items
+  --node "$LEDGER" --store itsaplan --project "$ITSAPLAN_PROJECT" --key-file "$ITSAPLAN_KEY_FILE" --as-items
 ```
 
 - **Title and body.** The title is `F16 — <claim>`. The body carries the `Grade:`, `Sources:`,

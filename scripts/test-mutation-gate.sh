@@ -2,7 +2,7 @@
 # Oracle: specs/mutation-gate FR-001, FR-002 and FR-004. The mutation gate passes on a report, not on exit 0.
 set -u
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-S="$root/skills/ck-deliver/scripts"
+S="$root/skills/delivery-core/scripts"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 fails=0
 ok() { echo "ok   $1"; }

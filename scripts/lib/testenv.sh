@@ -4,7 +4,7 @@
 #   abs_dir <dir>           the directory as a path Bun and Node can open (C:/... on Windows, not /c/... or /tmp)
 #   tmpdir                  a new temporary directory, in the same form
 #   private_as <path> <oct> exactly that mode on POSIX; on Windows, only the owner, SYSTEM and Administrators
-#                           may have access (the ACL rule store-daemon.ts applies to its token files)
+#                           may have access
 #   restrict <path> <oct>   chmod on POSIX; on Windows, the owner-only ACL that private_as checks
 #
 # Windows has no mode 600 or 700: NTFS files read as 666 and directories as 777, whatever chmod says.

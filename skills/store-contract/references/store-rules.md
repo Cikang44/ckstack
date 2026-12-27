@@ -1,7 +1,7 @@
 # Store rules: how a skill reads and writes the project's store
 
 Applies to every skill that reads or writes a study or tracker: evidence-study, study-review,
-study-synthesis (evidence), and ck-ship, ck-deliver, tasks-to-mvp (software engineering).
+study-synthesis (evidence), and ck-ship, delivery-core, tasks-to-mvp (software engineering).
 The contract the stores implement is `store-contract.md`, next to this file.
 
 ## Choosing the store

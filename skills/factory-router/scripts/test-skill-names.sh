@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Oracle for the land -> ck-ship rename (S0 of the ck-deliver plan).
+# Oracle for the land -> ck-ship rename (S0 of the delivery-core plan).
 # Every skill name the router or the driver can emit is a real skill, and nothing still points at `land`.
 # Exits 0 only if every check holds.
 set -u
@@ -20,7 +20,7 @@ done
 # 2. The same for the driver's sets.
 for n in $(python3 -I - <<'PY' | tr -d '\r'
 import re
-s = open("skills/ck-deliver/scripts/drive.py").read()
+s = open("skills/delivery-core/scripts/drive.py").read()
 for block in re.findall(r"(?:HANDOFF|NEEDS_HUMAN)\s*=\s*\{([^}]*)\}", s):
     for name in re.findall(r'"([a-z0-9-]+)"', block):
         print(name)

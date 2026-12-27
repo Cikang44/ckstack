@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# FR-128 (T-003): the store daemon links two items with a relates link, and a repeated request for the same link creates no second
+# FR-128 (T-003): store_link_nodes links two items with a relates link, and a repeated request for the same link creates no second
 # link. Tracker: the itsaplan adapter gets an injected fetch that answers get_issue with each issue's links in the live shape (an
 # entry has id, kind, direction and the other issue, with its id and identifier), and records each link_issues call. link_issues'
 # reply omits the link's details, as the live reply may, so the adapter reads the source back: the link must show there. A request
 # for a link that already exists, in either direction, makes no link_issues call. A link that does not show on read-back fails the
-# call, naming both items. An item is not linked to itself. Through the daemon, a worker's call to store_link_nodes is refused with
-# -32001 and nothing runs.
+# call, naming both items. An item is not linked to itself.
 set -u
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
-daemon="$here/skills/store-contract/scripts/store-daemon.ts"
 tmp="$(mktemp -d)"
-trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 
 cat > "$tmp/link.mjs" <<'JS'
 // argv: <repo root>
@@ -101,7 +99,6 @@ check(relatesBetween(966, 967) === 1 && relatesBetween(967, 966) === 1, "a repea
 const reverse = await storeWith().linkNodes("967", "966");
 check(reverse.created === false && reverse.linkId === first.linkId, `the link asked the other way replies ${JSON.stringify(reverse)}, not the existing link`);
 const tool = storeTool("store_link_nodes");
-check(tool.access === "lead", `store_link_nodes has access ${tool.access}, not lead`);
 const viaTool = await tool.run(store, { source: "966", target: "967" });
 check(viaTool.created === false && viaTool.linkId === first.linkId, `the tool replies ${JSON.stringify(viaTool)}, not the existing link as not created`);
 check(linkCalls.length === 1, `the reverse request or the tool ran link_issues: ${linkCalls.length} calls in all`);
@@ -121,16 +118,4 @@ JS
 
 bun "$tmp/link.mjs" "$here" || exit 1
 
-# The daemon refuses a worker's call before anything runs. The store is a files store that does not exist: a refusal names
-# inbox_return, and an accepted call would have failed differently.
-home="$tmp/home"; mkdir -p "$home"; echo '{"port": 0}' > "$home/config.json"
-CKSTACK_DAEMON_HOME="$home" bun "$daemon" >"$tmp/d.log" 2>&1 &
-for _ in $(seq 200); do grep -q "listening on" "$tmp/d.log" && break; kill -0 $! 2>/dev/null || break; sleep 0.1; done
-port="$(sed -n 's/.*listening on [0-9.]*:\([0-9]*\).*/\1/p' "$tmp/d.log")"
-[ -n "$port" ] || { echo "FAIL: the daemon did not start on port 0"; cat "$tmp/d.log"; exit 1; }
-body='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"store_link_nodes","arguments":{"store":{"kind":"files","dir":"/nonexistent"},"access":"worker","source":"966","target":"967"}}}'
-curl -s --max-time 15 -o "$tmp/worker.json" -X POST -H "Authorization: Bearer $(cat "$home/worker-token")" -H "Content-Type: application/json" --data-binary "$body" "http://127.0.0.1:$port/mcp"
-python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if "result" not in d and d.get("error", {}).get("code") == -32001 and "inbox_return" in d["error"]["message"] else 1)' "$tmp/worker.json" 2>/dev/null \
-  || { echo "FAIL: a worker's store_link_nodes was not refused with -32001 naming inbox_return"; cat "$tmp/worker.json"; exit 1; }
-
-echo "link two nodes (FR-128): the link is made and read back; a repeated request makes none; a worker is refused"
+echo "link two nodes (FR-128): the link is made and read back; a repeated request makes none"

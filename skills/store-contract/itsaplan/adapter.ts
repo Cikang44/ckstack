@@ -118,6 +118,9 @@ export function itsaplanStore({
   // Accept the origin with or without the /api suffix; the routes below are added under /api.
   const origin = base.replace(/\/+$/, "").replace(/\/api$/, "");
 
+  // A tracker that echoes the key back must not get it into an error (FR-151).
+  const redact = (text: string): string => text.split(key).join("[key]");
+
   // REST, covered by the generated client: the response is typed by the caller's `T`.
   const rest = async <T>(route: string, attempt = 0): Promise<T> => {
     const response = await fetchImpl(`${origin}/api${route}`, { headers: { "x-api-key": key } });
@@ -129,7 +132,7 @@ export function itsaplanStore({
         await new Promise((resolve) => setTimeout(resolve, (Number(wait[1]) + 1) * 1000));
         return rest<T>(route, attempt + 1);
       }
-      throw new StoreError(`GET ${route} -> ${response.status} ${body}`);
+      throw new StoreError(`GET ${route} -> ${response.status} ${redact(body)}`);
     }
     return (await response.json()) as T;
   };
@@ -143,7 +146,7 @@ export function itsaplanStore({
     });
     if (!response.ok) {
       const text = await response.text();
-      throw new StoreError(`${method} ${route} -> ${response.status} ${text.slice(0, 200)}`);
+      throw new StoreError(`${method} ${route} -> ${response.status} ${redact(text).slice(0, 200)}`);
     }
   };
 
@@ -178,7 +181,7 @@ export function itsaplanStore({
         await pause((Number(wait[1]) + 1) * 1000);
         return mcp<T>(name, args, attempt + 1);
       }
-      throw new StoreError(`${name}: ${failure.slice(0, 300)}`);
+      throw new StoreError(`${name}: ${redact(failure).slice(0, 300)}`);
     }
     try {
       return JSON.parse(text) as T;
@@ -528,7 +531,7 @@ export function itsaplanStore({
      * direction, nothing is created and that link is reported. Otherwise link_issues makes it, and the source is read back with
      * get_issue, which must show the link. link_issues' reply is not trusted: its fields may be omitted (the create's lesson,
      * FR-127). If link_issues fails, the link may or may not have landed; a retry reads first and finds it if it did, so a caller
-     * may retry. The daemon runs one store's lead tools one at a time (queueWrite), so two requests for one project cannot both
+     * may retry. One server handles its calls one at a time; two servers are not ordered, so requests from two can both
      * find no link.
      */
     async linkNodes(source: Id, target: Id): Promise<{ linkId: string; created: boolean }> {

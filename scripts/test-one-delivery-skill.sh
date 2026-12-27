@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Oracle: one delivery skill (ck-deliver) with ck-ship's rules. The gates need a tier and require mutation at tiers
+# Oracle: one delivery skill (delivery-core) with ck-ship's rules. The gates need a tier and require mutation at tiers
 # 2 and 3, an agent cannot confirm a tier 3 frame, and nothing still points at the removed auto-deliver.
 set -u
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-S="$root/skills/ck-deliver/scripts"
+S="$root/skills/delivery-core/scripts"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 fails=0
 ok() { echo "ok   $1"; }

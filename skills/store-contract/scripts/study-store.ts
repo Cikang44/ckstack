@@ -32,11 +32,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
-import { StoreError } from "./common.js";
+import { readKey, StoreError } from "./common.js";
 import { itsaplanStore } from "../itsaplan/adapter.js";
 import { filesStore, filesStoreInitialised, initFilesStore } from "../files/adapter.js";
 
-export { StoreError, filesStoreInitialised, initFilesStore };
+export { readKey, StoreError, filesStoreInitialised, initFilesStore };
 
 export type FilesStore = ReturnType<typeof filesStore>;
 export type ItsaplanStore = ReturnType<typeof itsaplanStore>;

@@ -78,7 +78,7 @@ The class decides the fix. A description edit can move `wrong-skill` and `none`.
 
 **Same model.** A fact that justifies an edit must come from the model the test will use. A count taken
 on another model describes that model. On the second cycle, opus found 11 of 150 false fires for
-`ck-deliver`, and haiku found 1 to 3 of 150. Before proposing an edit, re-measure the baseline on the
+`deliver-subagent`, and haiku found 1 to 3 of 150. Before proposing an edit, re-measure the baseline on the
 test model.
 
 **Stop gathering** when the top failure class is counted and the next fact would not change the
@@ -128,7 +128,7 @@ Do not tune the sets after seeing results. If a set is wrong, freeze a new one a
 
 ## Phase 4 — Land
 
-Open a framed ck-ship issue (or ck-deliver, for a task the factory can run) with:
+Open a framed ck-ship issue (or deliver-subagent, for a task the factory can run) with:
 
 - the fact IDs, the proposal, the test result and its n;
 - the rollback, which is the previous file in git;

@@ -200,7 +200,7 @@ with tempfile.TemporaryDirectory() as tmp:
     store = ["--store", "files", "--store-dir", str(folder)]
 
     def gates(node, *extra):
-        return cli("gates", "--repo", str(repo), "--base", base, "--tier", "1", "--declare", "a.txt",
+        return cli("gates", "--no-freeze", "record test", "--repo", str(repo), "--base", base, "--tier", "1", "--declare", "a.txt",
                    "--oracle", "git --version", "--record-node", node, *store, *extra)
 
     def notes(node):
@@ -228,9 +228,9 @@ with tempfile.TemporaryDirectory() as tmp:
     counter = str(Path(tmp) / "attempts.json")
     old = json.dumps({"time": (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(), "command": "red"})
     sl._store(argparse.Namespace(store="files", store_dir=str(folder)), "append", "--node", "s3", body=old)
-    code, out = cli("attempt", "--state", counter, "--failure", "red", "--wall-limit", "3600", "--record-node", "s3", *store)
+    code, out = cli("attempt", "--state", counter, "--failure", "red", "--reason", "worker-error", "--wall-limit", "3600", "--record-node", "s3", *store)
     check("a passed wall-time limit stops with budget left", code == 1 and out.get("stop") == "stopped-time" and out["attempts"] == 1, str(out))
-    code, _ = cli("attempt", "--state", counter, "--failure", "red", "--wall-limit", "1", *store)
+    code, _ = cli("attempt", "--state", counter, "--failure", "red", "--reason", "worker-error", "--wall-limit", "1", *store)
     check("a wall limit with no record is an error", code == 2)
 
     for node, reason in (("s1", "done-local"), ("s2", "stopped-budget"), ("s3", "stopped-gate"), ("s4", "stopped-human")):

@@ -14,7 +14,7 @@ g init -q -b master; echo one >"$r/a.txt"; g add -A; g commit -q -m base; base="
 
 # The stand-in for a project's mutation command: it prints the report it is given and exits 0.
 printf 'import sys\nprint("running")\nprint(open(sys.argv[1]).read())\n' >"$work/report.py"
-gates() { python3 -I "$S/sliceloop.py" gates --repo "$r" --base "$base" --declare a.txt --oracle true "$@"; }
+gates() { python3 -I "$S/sliceloop.py" gates --no-freeze test --repo "$r" --base "$base" --declare a.txt --oracle true "$@"; }
 # run <name> <exit code> <text expected in the output> <report json> [gates args...]
 run() {
   local name="$1" code="$2" text="$3" got; printf '%s' "$4" >"$work/report.json"; shift 4

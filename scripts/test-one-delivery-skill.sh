@@ -13,7 +13,7 @@ want() { local name="$1" code="$2" got; shift 2; "$@" >"$work/out" 2>&1; got=$?;
 r="$work/repo"; mkdir "$r"
 g() { git -C "$r" -c user.name=t -c user.email=t@example.invalid "$@"; }
 g init -q -b master; echo one >"$r/a.txt"; g add -A; g commit -q -m base; base="$(g rev-parse HEAD)"; echo two >>"$r/a.txt"
-gates() { python3 -I "$S/sliceloop.py" gates --repo "$r" --base "$base" --declare a.txt --oracle true "$@"; }
+gates() { python3 -I "$S/sliceloop.py" gates --no-freeze test --repo "$r" --base "$base" --declare a.txt --oracle true "$@"; }
 
 want "gates need a tier" 2 gates
 want "tier 1 passes without mutation" 0 gates --tier 1

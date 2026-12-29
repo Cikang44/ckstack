@@ -107,13 +107,19 @@ exactly. Leave out anything that does not bear on the slice.
 - **If something is missing:** change nothing and end `DONE: failed: blocked: <what is missing>`.
 - **Report:** before the final line, a summary, assumptions made, departures from this brief, and what was not checked.
 
+The brief is composed and checked by script. Keep what holds for every slice in `specs/common-brief.md`, write the
+slice's own headings to `specs/<feature>/brief-<slice>.task.md`, and run
+`python3 <skills>/delivery-core/scripts/brief.py --common specs/common-brief.md --task specs/<feature>/brief-<slice>.task.md --out specs/<feature>/brief-<slice>.md`.
+Exit 1 names the empty headings: fill them and run it again. Send the worker the composed file's text unchanged.
+
 ### 4. Run a slice
 
 1. The oracle writer (tier 1: the worker) writes the oracle, and
-   `python3 <skills>/delivery-core/scripts/sliceloop.py red --repo . --oracle "<command>"` must exit 0. Exit 1 means the
+   `python3 <skills>/delivery-core/scripts/sliceloop.py red --repo . --oracle "<command>" --expect "<the failure it should show>" --freeze <oracle files> --frozen <checkout>/specs/<feature>/oracle-<slice>.sha` must exit 0. Exit 1 means the
    oracle already passes, so the slice is not ready. Exit 2 means it did not run (a missing command or script), which is
    not a failing test: fix the oracle. A pure refactor has no failing test; say so. The oracle is committed on the slice
-   branch and its hash recorded in `specs/<feature>/oracle.sha`.
+   branch. Its hash file stays in the orchestrator's checkout, out of the worker's reach. At tier 1, where the worker
+   wrote the oracle, read it yourself before you accept it.
 2. The worker installs the project's dependencies in its worktree, implements within its declared files, commits, and
    ends with one line: `DONE: ready` or `DONE: failed: <reason>`. A slice that needs more than 15 steps is split first.
 
@@ -130,17 +136,23 @@ verdict stands.
 
 When a slice stops, `python3 <skills>/delivery-core/scripts/sliceloop.py stop --reason <reason> --record-node <node> <store flags>`
 records why, with a reason from the table below.
+When a slice's worker is done, `python3 <skills>/delivery-core/scripts/sliceloop.py tokens --worktree <its worktree> --record-node <slice node> <store flags>` records its token totals (Claude Code sessions only).
 `python3 <skills>/delivery-core/scripts/sliceloop.py report --repo . --default <default branch> --run-node <run node> <store flags>`
 prints each slice's lead time to merge (first commit to its merge into the default branch, `unknown` when git cannot
-show it) and the share of stopped slices that ended `stopped-gate` or `stopped-budget`.
+show it) and the share of stopped slices that ended `stopped-gate` or `stopped-budget`. It also prints first pass
+(merged with no attempt and no amendment), seconds to accepted, rework reasons and review outcomes. Pass `--amended`
+to `merge` when you fixed or widened the slice yourself. These are the measures to act on. Record cost, how often the
+requester had to step in, requests for context, test tampering and escaped defects as they happen, but set no target
+on them.
 
 ### 5. Settle it
 
 Use only your own gate runs, never the worker's word.
 
-1. Compare the oracle's hash with `oracle.sha`. A changed oracle fails the slice.
-2. `python3 <skills>/delivery-core/scripts/sliceloop.py gates --repo <worktree> --tier <1|2|3> --base <slice base commit> --declare <exact files> --oracle "<command>" [--mutation "<command>"] [--waivers <file>] [--model-check "<command>"]`.
-   It checks scope, size, the oracle and mutation, in that order, and stops at the first failure. Read `ok` from its
+1. The gates compare the oracle with its hash file. A changed oracle fails the slice.
+2. `python3 <skills>/delivery-core/scripts/sliceloop.py gates --repo <worktree> --tier <1|2|3> --base <slice base commit> --declare <exact files> --oracle "<command>" --frozen <hash file> [--mutation "<command>"] [--waivers <file>] [--model-check "<command>"]`.
+   With no failing test to freeze, such as a pure refactor, give `--no-freeze "<reason>"` instead of `--frozen`.
+   It checks the frozen oracle, scope, size, the oracle and mutation, in that order, and stops at the first failure. Read `ok` from its
    output: a gate that did not run has not passed.
    The mutation command mutates only the changed lines and prints, as its last line,
    `{"mutants": N, "survived": [{"id", "file", "line"}], "not_mutated": [<changed files>]}`. Exit 0 without that
@@ -148,8 +160,13 @@ Use only your own gate runs, never the worker's word.
    `specs/<feature>/`). Zero mutants passes only when every changed file is listed in `not_mutated`, as for a
    language with no mutation tool. A change to concurrent state or a protocol may add `--model-check`: it is an
    extra gate and never replaces `--mutation`. Write its property from the requirement, not from the code.
-3. At tiers 2 and 3, have the reviewer run `review-code` and attach its findings to the merge packet.
-4. On a failure, `python3 <skills>/delivery-core/scripts/sliceloop.py attempt --state specs/<feature>/attempts.json --failure "<what failed>"`
+3. At tiers 2 and 3, review in a throwaway checkout: `python3 <skills>/delivery-core/scripts/sliceloop.py review-setup --repo . --commit <slice branch>`
+   prints its folder. Have the reviewer run `review-code` there, with Edit and Write denied where the host allows it.
+   Then `python3 <skills>/delivery-core/scripts/sliceloop.py review-check --repo . --dir <folder>`: exit 1 means the
+   reviewer changed something, so discard its findings and review again with a new agent. This detects changes to the
+   checkout; it is not a sandbox. Attach the findings to the merge packet. Record what became
+   of each: `python3 <skills>/delivery-core/scripts/sliceloop.py review --finding <id> --outcome <changed|rejected|deferred> --record-node <slice node> <store flags>`.
+4. On a failure, `python3 <skills>/delivery-core/scripts/sliceloop.py attempt --state specs/<feature>/attempts.json --failure "<what failed>" --reason <brief-incomplete|worker-error|spec-gap|test-wrong|environment>`
    and give the failure to the worker, as your skill says. Exit 1 means the budget of 3 attempts is spent: stop with
    `stopped-budget`.
 5. Rebase the branch on the current integration head, run the gates again, then
@@ -200,7 +217,7 @@ recommendation carries the flag `proceeding on recommendation`.
 ## Not built yet
 
 Nothing starts a delivery automatically. Waiting with a deadline and stopping a run are not built, so a run stops on its
-budget, its step cap or a refusal. No script checks the oracle hash, or that the oracle writer was a different agent.
+budget, its step cap or a refusal. No script checks that the oracle writer was a different agent.
 There is no cost ceiling. Wall time is limited only when `attempt` is given `--wall-limit <seconds>` with the record
 flags: it is checked between attempts, exits 1 with `stopped-time`, and does not interrupt a running attempt.
 

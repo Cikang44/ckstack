@@ -7,8 +7,10 @@ run record kept in the session's store.
 Fail closed throughout: a gate that raises fails, and an attempt that raises counts as an attempt.
 """
 import argparse
+import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -22,6 +24,9 @@ BATCH_LIMIT = 400   # changed lines a reviewer can read in one sitting (ck-ship,
 # The stop-reason table of delivery-core's SKILL.md; test_slice.py fails when the two differ.
 STOP_REASONS = ("done-local", "stopped-human", "stopped-refused", "stopped-unfinished", "stopped-budget",
                 "stopped-gate", "stopped-merge", "stopped-no-protocol", "stopped-limit", "stopped-time")
+# Why an attempt was spent (study S2, D2). Fixed codes, so that they can be counted.
+REWORK_REASONS = ("brief-incomplete", "worker-error", "spec-gap", "test-wrong", "environment")
+REVIEW_OUTCOMES = ("changed", "rejected", "deferred")
 
 
 def run_slice(attempt, gates, budget: int = BUDGET, precheck=None) -> dict:
@@ -123,6 +128,30 @@ def command_gate(command: str, cwd, timeout: int = 600):
     def gate():
         status, detail = run_command(command, cwd, timeout)
         return status == "passed", detail
+    return gate
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def freeze(repo, files: list, record: Path) -> None:
+    """Write the oracle files' hashes, as paths from the repository root (study S2, D4)."""
+    root = Path(_root(repo))
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("".join(f"{_digest(root / name)}  {name}\n" for name in files), encoding="utf-8")
+
+
+def frozen_gate(repo, record):
+    """Passes when every frozen oracle file still has the hash it had at red. Keep the record outside the worker's
+    worktree: a worker that can edit it can edit both."""
+    def gate():
+        entries = [line.split("  ", 1) for line in Path(record).read_text(encoding="utf-8").splitlines() if line.strip()]
+        if not entries or any(len(e) != 2 for e in entries):
+            return False, f"no hashes in {record}"
+        root = Path(_root(repo))
+        changed = [name for digest, name in entries if not (root / name).is_file() or _digest(root / name) != digest]
+        return (not changed), ("the oracle changed after red: " + ", ".join(changed)) if changed else "oracle unchanged"
     return gate
 
 
@@ -312,6 +341,56 @@ def merge_local(repo, branch: str, integration: str) -> dict:
             pass
 
 
+REVIEW_PREFIX = "review-checkout."
+
+
+def review_setup(repo, commit: str) -> str:
+    """A throwaway detached checkout for a reviewer (study S2, D3). The commit it started at is kept beside it,
+    outside the checkout, so the check does not rely on anything the reviewer can see in the tree."""
+    sha = _git_out(repo, "rev-parse", "--verify", commit + "^{commit}").strip()
+    holder = Path(tempfile.mkdtemp(prefix=REVIEW_PREFIX))
+    wt = holder / "wt"
+    _git_out(repo, "worktree", "add", "--detach", str(wt), sha)
+    (holder / "commit").write_text(sha, encoding="utf-8")
+    return str(wt)
+
+
+def review_check(repo, directory: str):
+    """(changed, detail). Removes the checkout. It detects edits and commits in the checkout; it does not stop
+    writes elsewhere, and ignored files (installed dependencies) are not looked at."""
+    wt = Path(directory).resolve()
+    holder = wt.parent
+    if wt.name != "wt" or not holder.name.startswith(REVIEW_PREFIX) or not (holder / "commit").is_file():
+        raise RuntimeError(f"{directory} is not a checkout made by review-setup")
+    started = (holder / "commit").read_text(encoding="utf-8").strip()
+    head = _git_out(wt, "rev-parse", "HEAD").strip()
+    status = _git_out(wt, "status", "--porcelain", "--untracked-files=all").strip()
+    hidden = [l for l in _git_out(wt, "ls-files", "-v").splitlines() if l[:1].islower() or l[:1] == "S"]
+    problems = ([f"HEAD moved from {started[:8]} to {head[:8]}"] if head != started else []) + status.splitlines() + hidden
+    _git(repo, "worktree", "remove", "--force", str(wt))
+    _git(repo, "worktree", "prune")
+    shutil.rmtree(holder, ignore_errors=True)
+    return bool(problems), "; ".join(problems)[:600] or "unchanged"
+
+
+def worktree_tokens(worktree: str):
+    """Token totals of the Claude Code sessions run in `worktree`, or None when there is no transcript. A session
+    of another provider leaves none here, so None is not zero. A worktree shared by slices cannot be split."""
+    name = "".join(c if c.isalnum() else "-" for c in str(Path(worktree).resolve()))
+    seen = {}
+    for log in sorted((Path.home() / ".claude" / "projects" / name).glob("**/*.jsonl")):
+        for number, line in enumerate(log.read_text(encoding="utf-8", errors="replace").splitlines()):
+            try:
+                message = json.loads(line)["message"]
+                seen[message.get("id") or f"{log.name}:{number}"] = message["usage"]
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+    if not seen:
+        return None
+    keys = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+    return {k: sum(u.get(k) or 0 for u in seen.values()) for k in keys}
+
+
 def record_attempt(state: Path, failure: str, budget: int = BUDGET) -> dict:
     """Count one failed attempt in a file that survives a restart. A spent budget stays spent."""
     data = {"attempts": 0, "failures": []}
@@ -394,16 +473,32 @@ def lead_time(repo, base, head, default: str):
 
 
 def report(repo, slices: list, default: str) -> dict:
-    rows, stopped, spent = [], 0, 0
+    """Per slice and over the run. A slice is first pass when it merged with no attempt spent and no amendment."""
+    rows, stopped, spent, merged_count, first = [], 0, 0, 0, 0
+    reasons, findings = {}, {}
     for item in slices:
         entries = _entries(item["notes"])
         stop = next((e["reason"] for e in reversed(entries) if e.get("command") == "stop"), None)
         gated = next((e for e in reversed(entries) if e.get("command") == "gates" and e.get("head")), None)
         lead = lead_time(repo, gated["base"], gated["head"], default) if gated else "unknown"
-        rows.append({"slice": item["title"], "stop": stop, "lead_time_to_merge_seconds": lead})
+        attempts = [e for e in entries if e.get("command") == "attempt"]
+        for e in attempts:
+            code = e.get("reason") or "unstated"
+            reasons[code] = reasons.get(code, 0) + 1
+        for e in {e.get("finding"): e for e in entries if e.get("command") == "review"}.values():
+            findings[e["outcome"]] = findings.get(e["outcome"], 0) + 1
+        merge = next((e for e in entries if e.get("command") == "merge" and e.get("status") == "merged"), None)
+        accepted = "unknown"
+        if merge:
+            merged_count += 1
+            first += not attempts and not merge.get("amended")
+            accepted = int((datetime.fromisoformat(merge["time"]) - datetime.fromisoformat(entries[0]["time"])).total_seconds())
+        rows.append({"slice": item["title"], "stop": stop, "lead_time_to_merge_seconds": lead,
+                     "attempts": len(attempts), "seconds_to_accepted": accepted})
         stopped += stop is not None
         spent += stop in ("stopped-gate", "stopped-budget")
-    return {"slices": rows, "stopped_on_gate_or_budget": f"{spent} of {stopped}"}
+    return {"slices": rows, "stopped_on_gate_or_budget": f"{spent} of {stopped}",
+            "first_pass": f"{first} of {merged_count}", "rework_reasons": reasons, "review_findings": findings}
 
 
 def main(argv: list) -> int:
@@ -411,28 +506,43 @@ def main(argv: list) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     red = sub.add_parser("red", help="the oracle must fail before the change")
     red.add_argument("--repo", required=True); red.add_argument("--oracle", required=True)
+    red.add_argument("--expect", help="text the failure must show (a regular expression); required with --freeze")
+    red.add_argument("--freeze", help="comma-separated oracle files to hash"); red.add_argument("--frozen", help="where the hashes go")
     gates = sub.add_parser("gates", help="run the scope, size, oracle and mutation gates, in order")
     gates.add_argument("--repo", required=True); gates.add_argument("--base", required=True)
     gates.add_argument("--tier", required=True, choices=["1", "2", "3"], help="mutation is required at 2 and 3")
     gates.add_argument("--declare", required=True, help="comma-separated declared files")
     gates.add_argument("--oracle", required=True); gates.add_argument("--mutation")
+    how = gates.add_mutually_exclusive_group(required=True)
+    how.add_argument("--frozen", help="the hash file written by red")
+    how.add_argument("--no-freeze", help="why there is no frozen oracle, such as a pure refactor")
     gates.add_argument("--waivers", help='JSON list of {"id", "reason"} for surviving mutants')
     gates.add_argument("--model-check", help="optional extra gate; it never stands in for --mutation")
     gates.add_argument("--limit", type=int, default=BATCH_LIMIT)
     attempt = sub.add_parser("attempt", help="count a failed attempt; escalate when the budget is spent")
     attempt.add_argument("--state", required=True); attempt.add_argument("--failure", required=True)
     attempt.add_argument("--budget", type=int, default=BUDGET)
+    attempt.add_argument("--reason", choices=REWORK_REASONS, help="required with --record-node")
+    review = sub.add_parser("review", help="record what became of a review finding")
+    review.add_argument("--finding", required=True); review.add_argument("--outcome", required=True, choices=REVIEW_OUTCOMES)
+    setup = sub.add_parser("review-setup", help="make a throwaway checkout for a reviewer")
+    setup.add_argument("--repo", required=True); setup.add_argument("--commit", required=True)
+    verify = sub.add_parser("review-check", help="fail if the reviewer changed the checkout, then remove it")
+    verify.add_argument("--repo", required=True); verify.add_argument("--dir", required=True)
+    tok = sub.add_parser("tokens", help="token totals of the sessions run in a worktree")
+    tok.add_argument("--worktree", required=True)
     merge = sub.add_parser("merge", help="merge a branch into a local integration branch")
     merge.add_argument("--repo", required=True); merge.add_argument("--branch", required=True)
     merge.add_argument("--into", required=True)
+    merge.add_argument("--amended", action="store_true", help="the orchestrator fixed or widened the slice itself")
     stop = sub.add_parser("stop", help="record why a slice stopped")
     stop.add_argument("--reason", required=True)
     rep = sub.add_parser("report", help="lead time to merge and stop shares, from the records and git")
     rep.add_argument("--repo", required=True); rep.add_argument("--default", required=True, help="the default branch")
     rep.add_argument("--run-node", required=True, help="the node whose children are the slice nodes")
-    for p in (red, gates, attempt, merge, stop):
-        p.add_argument("--record-node", required=p is stop, help="the slice's node in the store")
-    for p in (red, gates, attempt, merge, stop, rep):
+    for p in (red, gates, attempt, merge, stop, review, tok):
+        p.add_argument("--record-node", required=p in (stop, review), help="the slice's node in the store")
+    for p in (red, gates, attempt, merge, stop, review, tok, rep):
         p.add_argument("--store", choices=["files", "itsaplan"]); p.add_argument("--store-dir")
         p.add_argument("--project"); p.add_argument("--base-url", help="the itsaplan origin (--base is a commit here)")
         p.add_argument("--key-file", help="the file holding the itsaplan key")
@@ -450,6 +560,30 @@ def main(argv: list) -> int:
             return 2
         print(json.dumps({"record": "written", "reason": args.reason}))
         return 0
+    if args.cmd == "tokens":
+        out = {"tokens": worktree_tokens(args.worktree)}
+        _record(args, out, {"command": "tokens", "tokens": out["tokens"]})
+        print(json.dumps(out))
+        return 0
+    if args.cmd == "review":
+        try:
+            _append(args, {"command": "review", "finding": args.finding, "outcome": args.outcome})
+        except Exception as error:
+            print(json.dumps({"error": f"not written: {error}"}))
+            return 2
+        print(json.dumps({"record": "written"}))
+        return 0
+    if args.cmd in ("review-setup", "review-check"):
+        try:
+            if args.cmd == "review-setup":
+                print(json.dumps({"dir": review_setup(args.repo, args.commit)}))
+                return 0
+            changed, detail = review_check(args.repo, args.dir)
+        except (RuntimeError, OSError) as error:
+            print(json.dumps({"error": str(error)}))
+            return 2
+        print(json.dumps({"ok": not changed, "detail": detail}))
+        return 1 if changed else 0
     if args.cmd == "report":
         try:
             slices = _store(args, "report", "--run-node", args.run_node)["slices"]
@@ -459,11 +593,22 @@ def main(argv: list) -> int:
             return 2
         return 0
     if args.cmd == "red":
-        status, detail = run_command(args.oracle, args.repo)
+        if bool(args.freeze) != bool(args.frozen) or (args.freeze and not args.expect):
+            print(json.dumps({"ready": False, "reason": "--freeze, --frozen and --expect go together"}))
+            return 2
+        status, detail, stdout = _run(args.oracle, args.repo)
         reason = {"passed": "the oracle already passes: there is no failing test for this change",
                   "failed": "the oracle fails before the change",
                   "did-not-run": "the oracle did not run, so it is not a failing test"}[status]
+        if status == "failed" and args.expect and not re.search(args.expect, detail + "\n" + stdout):
+            status, reason = "did-not-run", f"the oracle failed, but not with the expected failure {args.expect!r}"
         out = {"ready": status == "failed", "reason": reason, "detail": detail}
+        if out["ready"] and args.freeze:
+            try:
+                freeze(args.repo, [f for f in args.freeze.split(",") if f], Path(args.frozen))
+            except (OSError, RuntimeError) as error:
+                out.update(ready=False, reason=f"the oracle could not be frozen: {error}")
+                status = "did-not-run"
         _record(args, out, {"command": "red", "status": status})
         print(json.dumps(out))
         return {"failed": 0, "passed": 1}.get(status, 2)
@@ -475,6 +620,8 @@ def main(argv: list) -> int:
         gate_list = [("scope", scope_gate(args.repo, args.base, [f for f in args.declare.split(",") if f], ignore)),
                      ("size", size_gate(args.repo, args.base, args.limit, ignore)),
                      ("oracle", command_gate(args.oracle, args.repo))]
+        if args.frozen:
+            gate_list.insert(0, ("oracle-frozen", frozen_gate(args.repo, args.frozen)))
         found: dict = {}
         gate_list.append(("mutation", mutation_gate(args.mutation, args.tier, args.repo, args.base,
                                                     args.waivers, found, ignore=ignore)))
@@ -491,19 +638,23 @@ def main(argv: list) -> int:
         if args.record_node:
             _record(args, out, {"command": "gates", "ok": done, "base": args.base,
                                 "head": _git(args.repo, "rev-parse", "HEAD").stdout.strip(),
-                                "gates": [{"name": r["name"], "ok": r["ok"]} for r in results]})
+                                "gates": [{"name": r["name"], "ok": r["ok"]} for r in results],
+                                "no_freeze": args.no_freeze})
         print(json.dumps(out))
         return 0 if done else 1
     if args.cmd == "attempt":
         if args.wall_limit is not None and not args.record_node:
             print(json.dumps({"error": "--wall-limit is measured from the record: give --record-node and the store"}))
             return 2
+        if args.record_node and not args.reason:
+            print(json.dumps({"error": f"give --reason with a recorded attempt: one of {', '.join(REWORK_REASONS)}"}))
+            return 2
         try:
             out = record_attempt(Path(args.state), args.failure, args.budget)
         except (OSError, ValueError) as error:
             print(json.dumps({"error": str(error)}))
             return 2
-        _record(args, out, {"command": "attempt", "attempts": out["attempts"], "failure": args.failure})
+        _record(args, out, {"command": "attempt", "attempts": out["attempts"], "failure": args.failure, "reason": args.reason})
         if args.wall_limit is not None:
             try:
                 first = _entries(_store(args, "notes", "--node", args.record_node)["notes"])[0]["time"]
@@ -516,7 +667,7 @@ def main(argv: list) -> int:
         print(json.dumps(out))
         return 1 if out["escalate"] else 0
     result = merge_local(args.repo, args.branch, args.into)
-    _record(args, result, {"command": "merge", "status": result["status"], "branch": args.branch, "into": args.into})
+    _record(args, result, {"command": "merge", "status": result["status"], "branch": args.branch, "into": args.into, "amended": args.amended})
     return {"merged": 0, "conflict": 1}.get(result["status"], 2)
 
 

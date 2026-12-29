@@ -90,6 +90,23 @@ Write `specs/<feature>/slices.json`: each slice's id, requirements, dependencies
 commit**, and **hot files** (configuration, lock files, manifests, shared modules). Slices that share a hot file or
 depend on each other run in sequence; the others may run in parallel.
 
+### The brief
+
+Every `start`, and every `send` that hands over work, carries these headings in this order. Write `none` rather than
+drop one. Put each thing you know from the session under its heading, and copy names, numbers, paths and commands
+exactly. Leave out anything that does not bear on the slice.
+
+- **Objective:** what to produce, with the slice and requirement ids.
+- **Intent:** why it is wanted.
+- **Boundaries:** what is out of scope.
+- **Files:** the declared files.
+- **Test command:** the oracle.
+- **Decisions already made:** choices and conventions the worker must not remake.
+- **Known traps:** what has broken before, or cannot be seen from the declared files.
+- **Links:** what to read.
+- **If something is missing:** change nothing and end `DONE: failed: blocked: <what is missing>`.
+- **Report:** before the final line, a summary, assumptions made, departures from this brief, and what was not checked.
+
 ### 4. Run a slice
 
 1. The oracle writer (tier 1: the worker) writes the oracle, and

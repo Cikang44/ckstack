@@ -107,10 +107,9 @@ exactly. Leave out anything that does not bear on the slice.
 - **If something is missing:** change nothing and end `DONE: failed: blocked: <what is missing>`.
 - **Report:** before the final line, a summary, assumptions made, departures from this brief, and what was not checked.
 
-The brief is composed and checked by script. Keep what holds for every slice in `specs/common-brief.md`, write the
-slice's own headings to `specs/<feature>/brief-<slice>.task.md`, and run
-`python3 <skills>/delivery-core/scripts/brief.py --common specs/common-brief.md --task specs/<feature>/brief-<slice>.task.md --out specs/<feature>/brief-<slice>.md`.
-Exit 1 names the empty headings: fill them and run it again. Send the worker the composed file's text unchanged.
+**The common brief** holds what every worker needs: the report to give and when to end blocked, conventions, known
+traps, hard rules and default tools. It can be for a run, a wave or a single turn, and can be a file or part of a
+message. You make sure one exists and that each worker has it; no script checks this.
 
 ### 4. Run a slice
 

@@ -70,16 +70,6 @@ def d4(d):
     (r / "t.sh").unlink(); check(gates("--frozen", str(sha)).returncode == 1, "a deleted oracle fails the gates")
 
 def d5(d):
-    heads = ["Objective", "Intent", "Boundaries", "Files", "Test command", "Decisions already made", "Known traps", "Links", "If something is missing", "Report"]
-    common, task, out = Path(d, "common.md"), Path(d, "task.md"), Path(d, "brief.md")
-    common.write_text("## Known traps\nnone\n## If something is missing\nend blocked\n## Report\nassumptions\n")
-    body = "".join(f"## {h}\nx-{i}\n" for i, h in enumerate(heads) if h not in ("Known traps", "If something is missing", "Report"))
-    def build(): return cli(d, "brief.py", "--common", str(common), "--task", str(task), "--out", str(out))
-    task.write_text(body); p = build()
-    check(p.returncode == 0 and all(f"## {h}" in out.read_text() for h in heads), "common and task parts join into one brief")
-    check(p.returncode == 0 and "brief v1 common=" in out.read_text(), "the brief carries its version marker")
-    out.unlink(missing_ok=True); task.write_text(body.replace("x-1\n", "")); p = build()
-    check(p.returncode == 1 and "Intent" in p.stdout and not out.exists(), "an empty heading is refused and named")
     wt = Path(d, "wt-x.y"); wt.mkdir()
     logs = Path(d, "home", ".claude", "projects", "".join(c if c.isalnum() else "-" for c in str(wt.resolve()))); logs.mkdir(parents=True)
     u = {"input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 4}
